@@ -18,6 +18,7 @@
 import { h, S, api, fmtDay, hue, catStyle, projHue, docName, userName, plainRefs, kindLabel } from './core.js';
 import { parseDate, parseQuick, today, fromYmd, EVENTUALLY } from './parse.js';
 import { tr, trn, LANG } from './i18n.js';
+import { CHAT_COMMANDS } from './chat.js';
 
 const box = h('div.ac', { hidden: true, role: 'listbox' });
 let st = null; // { el, start, end, items, index, token, suffix }
@@ -69,6 +70,11 @@ function update(el) {
   if (pos == null || pos !== el.selectionEnd) return close();
   if (el.dataset.ac === 'email') return updateEmail(el, pos);
   if (['code', 'project', 'cfield', 'after'].includes(el.dataset.ac)) return updateWhole(el);
+  // The chat's commands: / at the start of the message.
+  if (el.dataset.ac === 'chat') {
+    const sl = el.value.slice(0, pos).match(/^\/([a-z]*)$/i);
+    if (sl) return updateSlash(el, pos, sl[1]);
+  }
   const kind = kindOf(el);
   // The bars creating items and projects have no links.
   if (kind !== 'item' && kind !== 'project') {
@@ -114,6 +120,14 @@ function updateWhole(el) {
   draw();
 }
 
+function updateSlash(el, pos, q) {
+  const items = CHAT_COMMANDS.filter(c => c.name.startsWith(lc(q)))
+    .map(c => ({ insert: `/${c.name}`, label: `/${c.name}`, hint: c.args, sub: tr(c.help) }));
+  if (!items.length) return close();
+  st = { el, start: 0, end: pos, items, index: 0, token: `/${q}`, suffix: ' ', narrow: true };
+  draw();
+}
+
 function updateRef(el, pos, q) {
   const ql = lc(q.trim());
   const items = refSuggestions(ql, { bare: el.dataset.acBare != null, self: +el.dataset.acEntry || null });
@@ -139,7 +153,7 @@ export function askMailSearch(ql, done) {
 }
 
 // Kind labels in the links menu, to tell at a glance what is being linked.
-const PILL = { todo: 'todo', mail: 'mail', note: tr('note'), doc: tr('document'), docnote: tr('note on file'), item: tr('item'), project: tr('project'), contact: tr('contact'), conv: tr('conversation'), page: tr('page') };
+const PILL = { todo: 'todo', mail: 'mail', note: tr('note'), doc: tr('document'), docnote: tr('note on file'), item: tr('item'), project: tr('project'), contact: tr('contact'), conv: tr('conversation'), topic: tr('topic'), page: tr('page') };
 
 // Score of several words over several fields (lower = better, null = some word is missing): every word must be in
 // at least one field, the best field counts. Fields: [text, weight, long]. In short fields (titles, names, codes)
@@ -200,6 +214,20 @@ export function findAll(ql, { bare = false, self = null, limit = 12 } = {}) {
         extra: t.archived_at ? tr('archived') : '', pill: 'conv', sort: t.last_at,
         sub: line(topic && lc(topic) !== lc(t.subject) && `topic: ${topic}`, trn(msgs.length, '1 message', '{n} messages'), t.last_at && tr('last {date}', { date: fmtDay(t.last_at.slice(0, 10)) }), snippet(msgs.at(-1)?.snippet)) };
     }),
+    // Whole mail topics ([[topic: shares the reference to all of its conversations): by title, the subjects and the
+    // people of its conversations.
+    scored(D.mailTopics, tp => {
+      const threads = D.threadsOfTopic.get(tp.id) || [];
+      const addrs = threads.flatMap(t => (D.msgsOfThread.get(t.id) || []).map(m => `${m.from_addr},${m.to_addr},${m.cc}`)).join(',');
+      return [[tp.title], ...threads.map(t => [t.subject, 0.3]), [addrs, 0.6, true], [names(addrs), 0.4, true], ['topic', 1], [tr('topic'), 1]];
+    }, tp => {
+      const threads = D.threadsOfTopic.get(tp.id) || [];
+      const last = threads.map(t => t.last_at).filter(Boolean).sort().at(-1);
+      return { insert: `[[topic:${tp.id}]]`, href: `#/t/${tp.id}`, label: plain(tp.title), hint: tp.created_by !== D.me.id ? userName(tp.created_by) : '',
+        extra: '', pill: 'topic', sort: last || tp.created_at,
+        sub: line(trn(threads.length, '1 conversation', '{n} conversations'), last && tr('last {date}', { date: fmtDay(last.slice(0, 10)) }),
+          threads.length > 1 && threads.slice(0, 3).map(t => plain(t.subject)).join(' · ')) };
+    }),
     scored(D.docs.filter(d => D.itemById.has(d.item_id)), d => {
       const it = D.itemById.get(d.item_id);
       return [[docName(d)], [d.filename, 0.3], [kindLabel(d.kind), 0.5], [it.code, 0.3], ...(D.aliasesOf.get(it.id) || []).map(a => [a.code, 0.4]), [it.name, 0.8], [d.version, 1], [tr('document'), 1]];
@@ -234,7 +262,7 @@ export function findAll(ql, { bare = false, self = null, limit = 12 } = {}) {
         sub: line(c.name && c.email, c.role, c.phone, c.timeslot) })),
   ];
   const recent = (a, b) => String(b.sort).localeCompare(String(a.sort));
-  if (!ql) return groups.flatMap((g, i) => g.sort(recent).slice(0, [4, 2, 2, 1, 2, 1, 1][i]));
+  if (!ql) return groups.flatMap((g, i) => g.sort(recent).slice(0, [4, 2, 1, 2, 1, 2, 1, 1][i]));
   return groups.flat().sort((a, b) => a.r - b.r || recent(a, b)).slice(0, limit);
 }
 
@@ -475,7 +503,7 @@ function draw() {
       it.hint && h('span.ac-h', it.hint)),
     it.sub && h('div.ac-sub', { title: it.sub }, it.sub)),
   it.extra && h('span.ac-x', it.extra))));
-  box.classList.toggle('wide', st.items.some(it => it.sub));
+  box.classList.toggle('wide', st.items.some(it => it.sub) && !st.narrow); // the chat's commands: as wide as the field
   box.hidden = false;
   fitPills(box); // after hidden = false: hidden it cannot be measured
   place();

@@ -41,7 +41,7 @@ on)
 EOF
   launchctl bootout "gui/$(id -u)/$AGENT" 2>/dev/null || true
   launchctl bootstrap "gui/$(id -u)" "$PLIST"
-  echo "Automatic backups on: at 01:00 and 13:00 in backups/ (the 2 most recent are kept). Log: $LOG"
+  echo "Automatic backups on: at 01:00 and 13:00 in backups/ or ORGANIZER_BACKUPS of .env (the 2 most recent are kept). Log: $LOG"
   ;;
 off)
   launchctl bootout "gui/$(id -u)/$AGENT" 2>/dev/null || true

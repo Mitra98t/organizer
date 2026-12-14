@@ -26,12 +26,14 @@ if [ -n "$data" ]; then
     echo "Data folder not locked: put it inside a folder of its own (e.g. /Volumes/disk/organizer-data/data)."
   fi
 fi
+B=$(sed -n 's/^ORGANIZER_BACKUPS=//p' .env 2>/dev/null | tail -n 1)
+B=${B:-backups}
 n=0
-for f in backups/*.tgz; do
+for f in "$B"/*.tgz; do
   [ -f "$f" ] || continue
   chflags "$flag" "$f" && n=$((n + 1))
 done
-echo "$what $n backups in backups/"
+echo "$what $n backups in $B/"
 [ -f .env ] && chflags "$flag" .env && echo "$what .env"
 [ "$1" = on ] && echo "To change .env afterwards: make unprotect, change it, make protect."
 exit 0

@@ -4,7 +4,7 @@ import { parseArgs } from 'node:util';
 import { settings } from '../lib/config.js';
 import { createClient, ApiError, VERSION } from '../lib/client.js';
 import { loadData } from '../lib/data.js';
-import { c, fail, UserError } from '../lib/term.js';
+import { c, fail, UserError, AGENT_DIR, notForBots } from '../lib/term.js';
 import auth from '../lib/cmd-auth.js';
 import entries from '../lib/cmd-entries.js';
 import projects from '../lib/cmd-projects.js';
@@ -12,11 +12,14 @@ import items from '../lib/cmd-items.js';
 import docs from '../lib/cmd-docs.js';
 import mail, { contacts } from '../lib/cmd-mail.js';
 import chat from '../lib/cmd-chat.js';
+import notifications from '../lib/cmd-notifications.js';
+import agent from '../lib/cmd-agent.js';
+import mcp from '../lib/cmd-mcp.js';
 import { tr } from '../lib/i18n.js';
 
 // Plain commands and groups (org proj …, org item …): without a subcommand a group runs "ls".
 const COMMANDS = {
-  ...entries, proj: { group: projects }, item: { group: items }, doc: { group: docs }, mail: { group: mail }, contacts, chat: { group: chat }, ...auth,
+  ...entries, proj: { group: projects }, item: { group: items }, doc: { group: docs }, mail: { group: mail }, contacts, chat: { group: chat }, ...notifications, ...agent, ...mcp, ...auth,
 };
 
 const SECTIONS = [
@@ -25,7 +28,8 @@ const SECTIONS = [
   [tr('Inventory'), ['item']],
   [tr('Documents'), ['doc']],
   ['Mail', ['mail', 'contacts']],
-  [tr('Workspace chat'), ['chat']],
+  [tr('Workspace chat'), ['chat', 'notifications']],
+  [tr('Bots'), ['agent', 'mcp']],
   [tr('Trash'), ['trash', 'restore']],
   [tr('Access and more'), ['login', 'logout', 'whoami', 'ws', 'api']],
 ];
@@ -89,6 +93,7 @@ async function main() {
   if (name === '--version' || name === 'version') return console.log(VERSION);
   if (!name || name === 'help') return help();
   let cmd = Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : fail(tr('Unknown command "{name}" (org help for the list)', { name }));
+  if (AGENT_DIR && ['login', 'logout', 'ws', 'agent'].includes(name)) notForBots(); // the agent's sign-in stays as it is
   if (cmd.group) cmd = cmd.group[Object.hasOwn(cmd.group, rest[0] ?? '') ? rest.shift() : 'ls'];
   if (g.help) return usage(cmd);
 

@@ -1,5 +1,11 @@
 // Italian: app.js (shell, quick bar, login, status).
 export default {
+  '{bot} is answering ({where})': '{bot} sta rispondendo ({where})',
+  'Click to see what it is doing': 'Clicca per vedere cosa sta facendo',
+  'No bot is answering now.': 'Nessun bot sta rispondendo adesso.',
+  'Only whoever asked sees the steps.': 'Solo chi ha chiesto vede i passaggi.',
+  'Reading the request…': 'Sta leggendo la richiesta…',
+  'answer finished': 'finito',
   Project: 'Progetto',
   Item: 'Articolo',
   Document: 'Documento',
@@ -99,4 +105,7 @@ export default {
   'Organizer {v} is available (you are using {old}).': 'È disponibile Organizer {v} (stai usando la {old}).',
   'Offline: you are seeing the last synced data': 'Offline: stai vedendo gli ultimi dati sincronizzati',
   'Check the connection and try again.': 'Controlla la connessione e riprova.',
+  'Waiting for your approval': 'In attesa della tua approvazione',
+  'asks: ': 'chiede: ',
+  '{bot} asks for your approval: {what}': '{bot} chiede la tua approvazione: {what}',
 };

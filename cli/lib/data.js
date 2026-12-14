@@ -28,7 +28,7 @@ export async function loadData(api) {
   return D;
 }
 
-// [[doc:12]] [[voce:34]] [[contatto:5]] [[progetto:3]] [[mail:7]] [[nota:9]] → «current name» (like the links in the app).
+// [[doc:12]] [[voce:34]] [[contatto:5]] [[progetto:3]] [[mail:7]] [[topic:4]] [[nota:9]] → «current name» (like the links in the app).
 // The prefixes are the stored format (Italian words: entry, contact, project, note).
 export function refName(D, kind, id) {
   if (kind === 'doc') {
@@ -38,6 +38,7 @@ export function refName(D, kind, id) {
   if (kind === 'voce') return D.entryById.get(id)?.title.replace(/(^|\s)#/g, '$1').replace(/\[\[\w+:\d+\]\]/g, '…') ?? tr('entry {id}', { id });
   if (kind === 'progetto') return D.projectById.get(id)?.name ?? tr('deleted project');
   if (kind === 'mail') return D.mailThreads?.find(t => t.id === id)?.subject ?? tr('mail conversation');
+  if (kind === 'topic') return D.mailTopics?.find(t => t.id === id)?.title ?? tr('mail topic');
   if (kind === 'nota') {
     const n = D.docNotes?.find(x => x.id === id);
     return n ? n.text.split('\n')[0].slice(0, 80) : tr('note');
@@ -47,7 +48,7 @@ export function refName(D, kind, id) {
 }
 
 export const linkRefs = (D, text, color = s => s) =>
-  String(text ?? '').replace(/\[\[(doc|voce|contatto|progetto|mail|nota):(\d+)\]\]/g, (_, kind, id) => color(`«${refName(D, kind, +id)}»`));
+  String(text ?? '').replace(/\[\[(doc|voce|contatto|progetto|mail|topic|nota):(\d+)\]\]/g, (_, kind, id) => color(`«${refName(D, kind, +id)}»`));
 
 export const userName = (D, id) => {
   const u = D.userById.get(id);

@@ -38,6 +38,8 @@ export default {
   'conversation deleted': 'conversazione eliminata',
   'conversation…': 'conversazione…',
   'Mail conversation': 'Conversazione di mail',
+  'Mail topic': 'Topic di mail',
+  'topic deleted': 'topic eliminato',
   '(no subject)': '(senza oggetto)',
   'note deleted': 'nota eliminata',
   'note…': 'nota…',
@@ -121,4 +123,6 @@ export default {
   'still to do': 'ancora da fare',
   '1 waits for it': '1 la aspetta',
   '{n} wait for it': '{n} la aspettano',
+  'All the conversations of the topic, also those that join it later. They read them and can prepare replies, which you send.': 'Tutte le conversazioni del topic, anche quelle che arriveranno dopo. Le leggono e possono preparare risposte, che invii tu.',
+  'From the links field too: +person, +all. They read it and can prepare replies, which you send.': 'Anche dal campo dei collegamenti: +persona, +all. La leggono e possono preparare risposte, che invii tu.',
 };

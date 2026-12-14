@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { loadConfig, saveConfig, removeConfig, CONFIG_FILE } from './config.js';
 import { createClient } from './client.js';
-import { c, fail, ask, askHidden, readStdin, table } from './term.js';
+import { c, fail, ask, askHidden, readStdin, table, localPath } from './term.js';
 import { tr } from './i18n.js';
 
 const API_VERSION = 1;
@@ -42,6 +42,16 @@ export default {
       }
       const me = await createClient({ server, token }).get('/me');
       if (!me.user) fail(tr('Invalid token'));
+      // A token made in the app for the CLI ("cli"): it takes this computer's name and, being ours, org logout
+      // revokes it. Bots' tokens and other programs' ones stay as they are.
+      if (!tokenId && me.user.kind !== 'bot') {
+        const client = createClient({ server, token });
+        const cur = (await client.get('/tokens').catch(() => [])).find(t => t.current);
+        if (cur?.name === 'cli') {
+          await client.request('PATCH', '/tokens/current', { json: { name: `cli ${os.hostname()}`.slice(0, 60) } }).catch(() => {});
+          tokenId = cur.id;
+        }
+      }
       // A new login on the same server replaces the previous token: no forgotten tokens around.
       if (old.token_id && old.token !== token && old.server === server) {
         await createClient({ server, token: old.token }).del(`/tokens/${old.token_id}`).catch(() => {});
@@ -78,6 +88,8 @@ export default {
       if (ctx.json) return ctx.out({ server: api.base, ...me });
       console.log(tr('{user} on {server}', { user: `${c.bold(me.user.username)}${me.user.name !== me.user.username ? ` (${me.user.name})` : ''}`, server: api.base }));
       console.log(me.workspace ? `workspace "${me.workspace.name}" ${c.dim(`(${me.workspace.id}, ${me.workspace.role})`)}` : c.yellow(tr('no workspace')));
+      if (me.user.kind === 'bot') console.log(c.dim(tr('This account is a bot')));
+      if (me.bound) console.log(c.dim(tr('The token works only in this workspace')));
     },
   },
 
@@ -106,7 +118,7 @@ export default {
       if (!method || !url) fail(tr('Usage: org api GET /sync   or   org api PATCH /entries/12 \'{"done":true}\''));
       let json;
       if (body !== undefined) {
-        const text = body === '-' ? await readStdin() : body.startsWith('@') ? fs.readFileSync(body.slice(1), 'utf8') : body;
+        const text = body === '-' ? await readStdin() : body.startsWith('@') ? fs.readFileSync(localPath(body.slice(1)), 'utf8') : body;
         try {
           json = JSON.parse(text);
         } catch {

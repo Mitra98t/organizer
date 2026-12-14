@@ -11,6 +11,9 @@ import { fail } from './util.js';
 const MAX_BYTES = (+process.env.REMOTE_MAX_MB || 60) * 1048576;
 const TIMEOUT_MS = 25000;
 const MAX_REDIRECTS = 4;
+// The external site did not give the file (down, refused, timed out): 424, not 502. Behind Cloudflare a 502 from the
+// app is replaced by Cloudflare's own error page, and the reason written here would never reach the app.
+const SITE_ERROR = 424;
 // REMOTE_ALLOW_LAN=1: also addresses on the local network (an internal wiki or repo). Only if everyone who can use
 // the instance may reach those machines: the server goes there on their behalf.
 const ALLOW_LAN = process.env.REMOTE_ALLOW_LAN === '1';
@@ -36,7 +39,7 @@ export async function checkUrl(raw) {
   }
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) fail(400, 'Only http/https links are allowed');
   const addrs = await dns.lookup(url.hostname, { all: true }).catch(() => []);
-  if (!addrs.length) fail(502, 'Address {host} not reachable', { host: url.hostname });
+  if (!addrs.length) fail(SITE_ERROR, 'Address {host} not reachable', { host: url.hostname });
   if (!ALLOW_LAN && addrs.some(a => isPrivate(a.address))) fail(403, 'Links to the local network are not loaded by the server');
   return url;
 }
@@ -54,15 +57,15 @@ export async function fetchPublic(raw, { accept = '*/*', maxBytes = MAX_BYTES, t
         headers: { 'User-Agent': 'Mozilla/5.0 (Organizer; document preview)', Accept: accept, 'Accept-Language': 'en,it;q=0.8,*;q=0.5' },
       });
     } catch (e) {
-      fail(502, 'The site does not answer ({why})', { why: e.name === 'TimeoutError' ? 'timed out' : e.message });
+      fail(SITE_ERROR, 'The site does not answer ({why})', { why: e.name === 'TimeoutError' ? 'timed out' : e.message });
     }
     const loc = r.status >= 300 && r.status < 400 && r.headers.get('location');
     if (!loc) break;
-    if (i >= MAX_REDIRECTS) fail(502, 'Too many redirects');
+    if (i >= MAX_REDIRECTS) fail(SITE_ERROR, 'Too many redirects');
     url = await checkUrl(new URL(loc, url).href);
   }
   // 401/403/429: often a protection against automatic downloads (only the browser gets the page).
-  if (!r.ok) fail(502, [401, 403, 429].includes(r.status) ? 'The site does not let the server download the page ({status}): open the original link' : 'The site answered {status}', { status: r.status });
+  if (!r.ok) fail(SITE_ERROR, [401, 403, 429].includes(r.status) ? 'The site does not let the server download the page ({status}): open the original link' : 'The site answered {status}', { status: r.status });
   const mb = maxBytes >> 20;
   if (+r.headers.get('content-length') > maxBytes) fail(413, tooLarge, { mb });
   const chunks = [];
@@ -75,7 +78,7 @@ export async function fetchPublic(raw, { accept = '*/*', maxBytes = MAX_BYTES, t
     }
   } catch (e) {
     if (e.status) throw e;
-    fail(502, 'The site does not answer ({why})', { why: e.name === 'TimeoutError' ? 'timed out' : e.message });
+    fail(SITE_ERROR, 'The site does not answer ({why})', { why: e.name === 'TimeoutError' ? 'timed out' : e.message });
   }
   return { buf: Buffer.concat(chunks), url: url.href, type: r.headers.get('content-type') || '' };
 }

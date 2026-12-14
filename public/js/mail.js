@@ -3,12 +3,12 @@
 // With the Thunderbird extension connected (server/thunderbird.js) "Send" opens the mail there, the status updates
 // by itself and the received and sent messages end up in their thread.
 import {
-  h, icon, S, ui, api, act, toast, render, patchEntry, fmtSize, fmtTime, plainRefs, richField, contactStyle, contactNames, can, itemAttrs, docName,
+  h, icon, S, ui, api, act, toast, render, patchEntry, fmtSize, fmtTime, plainRefs, richField, contactStyle, contactNames, can, itemAttrs, docName, userName,
 } from './core.js';
 import { backlinksBox } from './views.js';
 import { pickDoc, pickItem } from './pickers.js';
 import { kindOf, previewBody } from './docview.js';
-import { tr } from './i18n.js';
+import { tr, LANG } from './i18n.js';
 
 const subjectOf = e => plainRefs(e.mail_subject || e.title.replace(/(^|\s)#/g, '$1'));
 
@@ -67,6 +67,12 @@ async function upload(e, files) {
 }
 
 // The mail to write. Attachments are managed in the side column, but they can be dropped here too.
+// The owner of the conversation of a mail written here, when it is not me (a draft I prepared for them).
+const theirs = e => {
+  const t = e.thread_id && S.data.threadById.get(e.thread_id);
+  return t && t.created_by != null && t.created_by !== S.data.me.id ? t.created_by : null;
+};
+
 export function mailComposer(e) {
   const saveField = key => ev => { if (ev.target.value !== (e[key] || '')) patchEntry(e, { [key]: ev.target.value }); };
   const box = h('div.mail',
@@ -85,7 +91,8 @@ export function mailComposer(e) {
       attrs: { 'data-ac': 'mail', 'data-ac-only': '#', 'data-ac-bare': '', 'data-ac-entry': e.id },
       onSave: notes => patchEntry(e, { notes }),
     }),
-    h('div.mail-actions',
+    // A draft in someone else's conversation (shared with me): it leaves from their Thunderbird, they send it.
+    theirs(e) ? h('p.muted.mail-theirs', icon('user'), tr('{name} sends it from their Thunderbird: they already see it.', { name: userName(theirs(e)) })) : h('div.mail-actions',
       // mousedown without effect: the text stays in edit mode and is not redrawn (moving the button) before the click;
       // send reads the fields as they are.
       h('button.btn.primary', { onmousedown: ev => ev.preventDefault(), onclick: () => send(e) }, icon('send'), S.data.mailExt || ui.mailHelper ? tr('Send with Thunderbird') : tr('Send mail')),
@@ -169,7 +176,7 @@ export function outAttachments(e) {
 }
 
 // Forward links: items (#code) and [[…]] written in the mail.
-export const REF_RE = /\[\[(doc|voce|contatto|progetto|mail|nota):(\d+)\]\]/g;
+export const REF_RE = /\[\[(doc|voce|contatto|progetto|mail|topic|nota):(\d+)\]\]/g;
 function linksBlock(itemIds, text) {
   const D = S.data;
   const items = [...new Set(itemIds)].map(id => D.itemById.get(id)).filter(Boolean);
@@ -178,6 +185,7 @@ function linksBlock(itemIds, text) {
     if (kind === 'voce') { const x = D.entryById.get(id); return h('a.ms-link', { href: `#/v/${id}` }, icon('log'), x ? plainRefs(x.title) : tr('entry {id}', { id })); }
     if (kind === 'contatto') { const c = D.contactById.get(id); return c && h('a.ms-link', { href: `#/contatti/${id}` }, icon('user'), c.name || c.email); }
     if (kind === 'mail') { const t = D.threadById.get(id); return t && h('a.ms-link', { href: `#/t/${t.topic_id}?th=${id}` }, icon('mail'), t.subject); }
+    if (kind === 'topic') { const tp = D.topicById.get(id); return tp && h('a.ms-link', { href: `#/t/${id}` }, icon('mail'), tp.title); }
     if (kind === 'nota') { const n = D.docNoteById.get(id); return n && h('a.ms-link', { href: `#/d/${n.doc_id}?n=${id}` }, icon('log'), plainRefs(`[[nota:${id}]]`)); }
     const p = D.projectById?.get(id);
     return p && h('a.ms-link', { href: `#/p/${id}` }, '@', p.tag || p.name);
@@ -225,9 +233,35 @@ export function attList(list, msgId) {
       preview ? h('a', { ...open, title: tr('Preview') }, a.name ?? a) : h('span', a.name ?? a),
       a.size && h('span.muted', fmtSize(a.size)),
       preview && h('a.chip', { ...open, title: tr('Look at the file without saving it') }, icon('file'), tr('preview')),
+      a.part && h('button.chip', {
+        title: tr('Download the file (it comes from the Thunderbird of whoever received the mail, which must be open)'),
+        onclick: ev => downloadFrom(`api/mail/messages/${msgId}/attachments/${n}`, a.name || 'allegato', ev.currentTarget),
+      }, icon('download'), tr('download')),
       canSave && a.part && h('button.chip', { title: tr('Save as a document of an inventory item'), onclick: () => saveToItem(a, msgId, n) },
         icon('box'), tr('→ inventory')));
   }));
+}
+
+// A file from the server saved on this device with its name: the server may wait for Thunderbird for a while, so
+// the button stays disabled meanwhile and an error becomes a toast. Returns the response (its headers), or null.
+export async function downloadFrom(url, fallbackName, btn) {
+  if (btn) btn.disabled = true;
+  try {
+    const r = await fetch(url, { credentials: 'same-origin', headers: { 'X-Lang': LANG } })
+      .catch(() => { throw new Error(tr('Connection interrupted: try again')); });
+    if (!r.ok) throw new Error((await r.json().catch(() => null))?.error || tr('Error {status}', { status: r.status }));
+    const cd = r.headers.get('content-disposition') || '';
+    const name = decodeURIComponent(cd.match(/filename\*=UTF-8''([^;]+)/)?.[1] || '') || fallbackName;
+    const href = URL.createObjectURL(await r.blob());
+    h('a', { href, download: name }).click();
+    setTimeout(() => URL.revokeObjectURL(href), 60e3);
+    return r;
+  } catch (e) {
+    toast(e.message, { err: true });
+    return null;
+  } finally {
+    if (btn) btn.disabled = false;
+  }
 }
 
 // The preview page (#/allegato/message?n=index). The file is downloaded once (the server asks Thunderbird for it,

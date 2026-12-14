@@ -63,11 +63,23 @@ org mail edit 22                           # To, Cc, Subject and text in $EDITOR
 org mail attach 22 report.pdf --doc 7      # files from the computer or inventory documents
 org mail send 22 --done                    # opened in Thunderbird with the attachments (make mail-helper)
 org mail eml 22                            # or as .eml
+org mail threads offer                     # the conversations (t148…), filtered
+org mail thread t148                       # its messages, each with its number (m527…)
+org mail topic 130 --full                  # a whole topic ([[topic:130]]): its conversations, --full with all the messages
+org mail link t148 SCH-042 @rover          # links items, projects, [[doc:N]]… to a conversation (topic:130 for a whole topic); unlink takes them away
+org mail attachment m308/1                 # downloads an attachment (m308/1 from org mail thread; a12 of a mail written here)
+org mail save m308/1 K75A -k cad           # puts a received attachment on an item as a document
+org mail reply t148 --body 'Confirmed.'    # the reply to its last received message (m527 for another, --all, --new)
 org mail replied 22                        # the reply arrived: it leaves "awaiting reply"
 
 org chat                                   # latest messages of the workspace chat
 org chat -f                                # and keep listening
 org chat send 'flashed the #SCH-042 of @rover, +marco your turn'
+org notifications                          # where you were mentioned, what was assigned to you (--read marks them)
+
+org agent add https://organizer.example.com   # a bot's token (asked hidden), for the agent
+org agent run                              # the bots answer by themselves through Claude Code (make agent: as a service)
+org mcp                                    # Organizer as an MCP server for AI agents (the bots' agent uses it)
 
 org search jtag
 org trash ; org restore entry 12

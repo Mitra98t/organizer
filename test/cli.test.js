@@ -304,6 +304,40 @@ test('thunderbird: thread, sent, reply, history, links, archive', async () => {
   assert.equal((await tb('GET', `/mail/messages/${msg}/attachments/5`)).status, 404);
   ctrl16.abort();
 
+  // The conversation as one .eml, each message attached as a mail: without extension 1.10 rebuilt from the copy here
+  // (headers and text, the attachments named); with it, the original that Thunderbird sends.
+  const eml0 = await tb('GET', `/mail/threads/${n1.thread}/eml`);
+  const text0 = Buffer.from(await eml0.arrayBuffer()).toString('latin1');
+  assert.deepEqual([eml0.status, eml0.headers.get('content-type'), eml0.headers.get('x-organizer-rebuilt')], [200, 'message/rfc822', '1']);
+  assert.match(eml0.headers.get('content-disposition'), /Samples request\.eml/);
+  assert.match(text0, /Content-Type: message\/rfc822; name="01 Samples request\.eml"/);
+  assert.match(text0, /Message-ID: <n1@customer\.example>\r\n/);
+  const inner0 = text0.split('\r\n\r\n').map(p => Buffer.from(p.replace(/\r\n/g, ''), 'base64').toString()).join('\n');
+  assert.match(inner0, /We need 5 samples/);
+  assert.match(inner0, /relay\.pdf, photo\.png/); // the attachments it does not carry, by name
+  const ctrl110 = new AbortController();
+  const ext110 = { Authorization: `Bearer ${token}`, 'X-Organizer-Ext': '1.10' };
+  const stream110 = await fetch(`${url}/api/mail/stream`, { headers: ext110, signal: ctrl110.signal });
+  const reader110 = stream110.body.pipeThrough(new TextDecoderStream()).getReader();
+  await reader110.read();
+  const ext10 = (method, p, body) => fetch(`${url}/api${p}`, { method, headers: ext110, body });
+  const wanted = tb('GET', `/mail/threads/${n1.thread}/eml`);
+  let rf;
+  for (let i = 0; i < 50 && !rf; i++) {
+    await new Promise(res => setTimeout(res, 20));
+    [rf] = await ext10('GET', '/mail/fetches').then(json);
+  }
+  assert.deepEqual([rf.raw, rf.preview, rf.message_id], [true, true, 'n1@customer.example']);
+  const original = Buffer.from('From: anna@customer.example\nSubject: Samples request\nContent-Type: text/html\n\n<p>Original with its HTML</p>\n');
+  assert.equal((await ext10('POST', `/mail/fetches/${rf.id}/claim`)).status, 204);
+  assert.equal((await ext10('POST', `/mail/fetches/${rf.id}/file`, original)).status, 204);
+  const eml1 = await wanted;
+  const text1 = Buffer.from(await eml1.arrayBuffer()).toString('latin1');
+  assert.deepEqual([eml1.status, eml1.headers.get('x-organizer-rebuilt')], [200, '0']);
+  assert.match(text1, /Content-Type: text\/html\r\n\r\n<p>Original with its HTML<\/p>\r\n/); // as it is, with CRLF
+  assert.doesNotMatch(text1, /X-Organizer: /);
+  ctrl110.abort();
+
   // Thread brought by hand from Thunderbird (old ones too, even without "all mail"): from the oldest, all in the
   // same thread, already read but among the active ones; an archived thread with a message already seen becomes active.
   const old = { from: 'Giulia <giulia@studio.example>', to: 'fede@organizer.test', subject: 'Bracket drawings', date: '2025-03-01T10:00:00Z' };
@@ -353,6 +387,25 @@ test('thunderbird: thread, sent, reply, history, links, archive', async () => {
   assert.deepEqual(it.topicLinks.filter(l => l.topic_id === t2).map(l => [l.kind, l.target_id]), [['progetto', proj.id]]);
   await tb('DELETE', `/mail/topics/${t2}/links/progetto/${proj.id}`);
   assert.equal((await tb('GET', '/sync').then(json)).topicLinks.length, 0);
+
+  // A topic with only one conversation follows it into its projects; with more, each conversation keeps its own.
+  const topicProjects = d => d.topicLinks.filter(l => l.kind === 'progetto').map(l => [l.topic_id, l.target_id]);
+  await tb('POST', `/mail/threads/${s4.thread}/links`, { kind: 'progetto', id: proj.id });
+  assert.deepEqual(topicProjects(await tb('GET', '/sync').then(json)), [], 'two conversations: only the one linked');
+  const { topic: t3 } = await tb('PATCH', `/mail/threads/${s4.thread}`, { topic: 'new' }).then(json);
+  assert.deepEqual(topicProjects(await tb('GET', '/sync').then(json)), [[t3, proj.id]], 'alone in its new topic: the topic follows');
+  await tb('DELETE', `/mail/topics/${t3}/links/progetto/${proj.id}`);
+  await tb('PATCH', `/mail/threads/${s4.thread}`, { starred: false });
+  assert.deepEqual(topicProjects(await tb('GET', '/sync').then(json)), [], 'taken away by hand: it does not come back by itself');
+  await tb('PATCH', `/mail/threads/${s4.thread}`, { topic: t2 });
+  await tb('DELETE', `/mail/threads/${s4.thread}/links/progetto/${proj.id}`);
+  await tb('POST', `/mail/threads/${i1.thread}/links`, { kind: 'progetto', id: proj.id });
+  const { topic: t4 } = await tb('PATCH', `/mail/threads/${s4.thread}`, { topic: 'new' }).then(json);
+  assert.deepEqual(topicProjects(await tb('GET', '/sync').then(json)), [[t2, proj.id]], 'the one left alone in the old topic: that topic follows');
+  await tb('DELETE', `/mail/topics/${t2}/links/progetto/${proj.id}`);
+  await tb('DELETE', `/mail/threads/${i1.thread}/links/progetto/${proj.id}`);
+  await tb('PATCH', `/mail/threads/${s4.thread}`, { topic: t2 });
+  assert.equal((await tb('GET', '/sync').then(json)).mailTopics.some(t => t.id === t4), false);
 
   // "New mail" from the topic page: a new conversation in the topic with an empty draft, which, while it is alone,
   // gives the conversation its subject.
@@ -1065,4 +1118,61 @@ test('answers compressed with gzip when the client accepts it (sync, scripts), p
   const js = await fetch(`${url}/js/core.js`, { headers: { 'Accept-Encoding': 'gzip' } });
   assert.equal(js.headers.get('content-encoding'), 'gzip');
   assert.match(await js.text(), /export function/);
+});
+
+test('mail from the CLI: conversations, reading one, preparing the reply with its text', async () => {
+  const { token, workspace } = config();
+  const tb = (method, p, body) => call(method, p, { token, body, headers: { 'X-Workspace': String(workspace) } }); // the CLI's workspace
+  const json = r => (r.status === 204 ? null : r.json());
+  const { id } = await tb('POST', '/entries', { text: 'quote for 50 brackets >anna@workshop.example', kind: 'mail' }).then(json);
+  await tb('PATCH', `/entries/${id}`, { done: true });
+  const { thread_id: t } = await tb('GET', `/entries/${id}`).then(json);
+  await tb('POST', '/mail/incoming', {
+    from: 'Anna <anna@workshop.example>', to: 'fede@lab.example', subject: 'Re: quote for 50 brackets',
+    message_id: '<brackets-reply@workshop.example>', date: new Date(Date.now() + 1000).toISOString(), body: 'Price is 4 euro each, delivery in two weeks.',
+    backfill: true,
+  });
+  assert.match(await org(['mail', 'threads', 'brackets']), new RegExp(`t${t}\\s.*quote for 50 brackets.*Anna`));
+  const read = await org(['mail', 'thread', `t${t}`]);
+  assert.match(read, /Price is 4 euro each/);
+  const msg = +read.match(/m(\d+) ← Anna/)[1];
+  // The reply to its last received message, with the text: like Reply in the app.
+  const made = JSON.parse(await org(['mail', 'reply', `t${t}`, '--body', 'Confirmed, go ahead.', '--json']));
+  const e = await tb('GET', `/entries/${made.id}`).then(json);
+  assert.deepEqual([e.kind, e.thread_id, e.reply_to, e.notes, e.contact], ['mail', t, msg, 'Confirmed, go ahead.', 'anna@workshop.example']);
+  // Also from a mail's number or a message's m-number; --new is a new mail in the conversation.
+  assert.match(await org(['mail', 'reply', String(id)]), /Re: quote for 50 brackets|quote for 50 brackets/);
+  assert.equal((await tb('GET', `/entries/${JSON.parse(await org(['mail', 'reply', `m${msg}`, '--json'])).id}`).then(json)).reply_to, msg);
+  assert.equal((await tb('GET', `/entries/${JSON.parse(await org(['mail', 'reply', `t${t}`, '--new', '--json'])).id}`).then(json)).reply_to, null);
+  // A conversation that does not exist or is not shared: it says so.
+  await assert.rejects(org(['mail', 'thread', 't99999']), /not shared with you/);
+  // Links from the CLI: an item to the conversation, shown by org mail thread; taken away again.
+  await tb('POST', '/items', { code: 'BRK-50', name: 'Bracket' });
+  assert.match(await org(['mail', 'link', `t${t}`, 'BRK-50']), /BRK-50/);
+  assert.match(await org(['mail', 'thread', `t${t}`]), /Linked to: .*BRK-50/);
+  assert.match(await org(['mail', 'unlink', `t${t}`, '#BRK-50']), /BRK-50/);
+  assert.doesNotMatch(await org(['mail', 'thread', `t${t}`]), /Linked to: .*BRK-50/);
+  // Attachments: listed under their message with a reference; a received one comes from the Thunderbird of whoever
+  // received the mail (not connected here: it says so); one of a mail written here downloads at once.
+  await tb('POST', '/mail/incoming', {
+    from: 'Anna <anna@workshop.example>', to: 'fede@lab.example', subject: 'Re: quote for 50 brackets', message_id: '<bracket-model@workshop.example>',
+    in_reply_to: '<brackets-reply@workshop.example>', date: new Date(Date.now() + 2000).toISOString(),
+    body: 'The model is attached.', attachments: [{ name: 'BRK-50.step', part: '1.2', size: 1300000, type: 'model/step' }], backfill: true,
+  });
+  const mid = (await tb('GET', `/mail/threads/${t}`).then(json)).messages.find(m => m.message_id === 'bracket-model@workshop.example').id;
+  assert.match(await org(['mail', 'thread', `t${t}`]), new RegExp(`m${mid}/1 BRK-50\\.step`));
+  await assert.rejects(org(['mail', 'attachment', `m${mid}/1`, '-o', dir]), /Thunderbird/);
+  await assert.rejects(org(['mail', 'save', `m${mid}/1`, 'BRK-50']), /Thunderbird/);
+  await assert.rejects(org(['mail', 'attachment', 'nonsense']), /m308\/1/);
+  const att = await fetch(`${url}/api/entries/${id}/attachments?name=quote.txt`, {
+    method: 'POST', headers: { Authorization: `Bearer ${token}`, 'X-Workspace': String(workspace), 'Content-Type': 'text/plain' }, body: 'Price is 4 euro each.',
+  }).then(r => r.json());
+  const outDir = fs.mkdtempSync(path.join(dir, 'att-'));
+  assert.match(await org(['mail', 'attachment', `a${att.id}`, '-o', outDir]), /quote\.txt/);
+  assert.equal(fs.readFileSync(path.join(outDir, 'quote.txt'), 'utf8'), 'Price is 4 euro each.');
+  // The whole topic ([[topic:N]] in the texts): its conversations, and with --full all their messages.
+  const topic = (await tb('GET', `/mail/threads/${t}`).then(json)).topic_id;
+  assert.match(await org(['mail', 'topic', String(topic)]), new RegExp(`t${t}\\s.*quote for 50 brackets.*Anna`));
+  assert.match(await org(['mail', 'topic', `[[topic:${topic}]]`, '--full']), /Price is 4 euro each/);
+  await assert.rejects(org(['mail', 'topic', '99999']), /not shared with you/);
 });

@@ -21,13 +21,14 @@ import { ensureTopic } from './maildata.js';
 import { fail, now } from './util.js';
 
 const FORMAT = 'organizer-export';
-const REF_RE = /\[\[(doc|voce|contatto|progetto|mail|nota):(\d+)\]\]/g;
+const REF_RE = /\[\[(doc|voce|contatto|progetto|mail|topic|nota):(\d+)\]\]/g;
 const REF_NAME = {
   doc: "SELECT COALESCE(NULLIF(label, ''), filename, url) AS n FROM documents WHERE id = ?",
   voce: 'SELECT title AS n FROM entries WHERE id = ?',
   contatto: "SELECT COALESCE(NULLIF(name, ''), email) AS n FROM contacts WHERE id = ?",
   progetto: 'SELECT name AS n FROM projects WHERE id = ?',
   mail: 'SELECT subject AS n FROM mail_threads WHERE id = ?',
+  topic: 'SELECT title AS n FROM mail_topics WHERE id = ?',
   nota: 'SELECT substr(text, 1, 120) AS n FROM doc_notes WHERE id = ?',
 };
 const json = (sql, p = {}) => db.prepare(sql).all(p);
@@ -125,7 +126,7 @@ function importAll(meta, files, user) {
   const has = name => (T[name] || []).length > 0;
   const mine = row => ({ ...row, created_by: uid, deleted_at: null, deleted_by: null });
   // [[kind:id]] links: to the new id, or to the plain name if the thing did not arrive.
-  const refMap = { doc: 'documents', voce: 'entries', contatto: 'contacts', progetto: 'projects', mail: 'mail_threads', nota: 'doc_notes' };
+  const refMap = { doc: 'documents', voce: 'entries', contatto: 'contacts', progetto: 'projects', mail: 'mail_threads', topic: 'mail_topics', nota: 'doc_notes' };
   const fixRefs = s => (s == null ? s : String(s).replace(REF_RE, (m, kind, id) => {
     const to = M[refMap[kind]].get(+id);
     return to ? `[[${kind}:${to}]]` : (meta.names?.[m] || m.slice(2, -2)).replace(/(^|\s)#/g, '$1');
@@ -221,9 +222,9 @@ function importAll(meta, files, user) {
   const mailOk = can('mail');
   if (has('mail_threads') && !mailOk) skip('mail');
   if (mailOk) {
-    for (const t of T.mail_topics || []) M.mail_topics.set(t.id, insert('mail_topics', { ...t, owner_id: uid }));
+    for (const t of T.mail_topics || []) M.mail_topics.set(t.id, insert('mail_topics', { ...t, owner_id: uid, shared_all: 0 }));
     for (const t of T.mail_threads || []) {
-      const id = insert('mail_threads', { ...t, owner_id: uid, topic_id: M.mail_topics.get(t.topic_id) ?? null, deleted_at: null, deleted_by: null });
+      const id = insert('mail_threads', { ...t, owner_id: uid, topic_id: M.mail_topics.get(t.topic_id) ?? null, shared_all: 0, deleted_at: null, deleted_by: null });
       M.mail_threads.set(t.id, id);
       if (id) ensureTopic(id); // without its topic (e.g. an export from before topics): a new one
       n.conversazioni++;
@@ -274,7 +275,7 @@ function importAll(meta, files, user) {
   for (const x of T.entry_items || []) {
     if (M.entries.get(x.entry_id) && M.items.get(x.item_id)) insert('entry_items', { entry_id: M.entries.get(x.entry_id), item_id: M.items.get(x.item_id) });
   }
-  const target = { doc: 'documents', voce: 'entries', contatto: 'contacts', progetto: 'projects', mail: 'mail_threads', nota: 'doc_notes', articolo: 'items' };
+  const target = { doc: 'documents', voce: 'entries', contatto: 'contacts', progetto: 'projects', mail: 'mail_threads', topic: 'mail_topics', nota: 'doc_notes', articolo: 'items' };
   for (const x of T.entry_links || []) {
     const to = M[target[x.kind]]?.get(x.target_id);
     if (M.entries.get(x.entry_id) && to) insert('entry_links', { entry_id: M.entries.get(x.entry_id), kind: x.kind, target_id: to });

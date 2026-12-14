@@ -224,11 +224,102 @@ const MIGRATIONS = [
     PRIMARY KEY (user_id, day)
   );
   `,
+  // Bots (server/bots.js): accounts used by a program (an AI assistant, a script) that take part in the workspace
+  // like a person. kind 'bot': no password, only tokens; owner_id = the person responsible for it.
+  // Tokens bound to a workspace (workspace_id): with them nothing outside that workspace can be reached. NULL = the
+  // person's tokens of before, valid in all their workspaces.
+  `
+  ALTER TABLE users ADD COLUMN kind TEXT NOT NULL DEFAULT 'person';
+  ALTER TABLE users ADD COLUMN owner_id INTEGER REFERENCES users ON DELETE SET NULL;
+  ALTER TABLE api_tokens ADD COLUMN workspace_id INTEGER REFERENCES workspaces ON DELETE CASCADE;
+  ALTER TABLE api_tokens ADD COLUMN last_agent TEXT NOT NULL DEFAULT '';
+  `,
+  botsPerWorkspace,
+  // v7: where a bot's agent works on the computer that runs it (Settings → Permissions); NULL = a folder of its own.
+  `
+  ALTER TABLE users ADD COLUMN agent_dir TEXT;
+  `,
+  // v8: the Claude model and effort of a bot's agent (Settings → Permissions); NULL = Claude Code's default.
+  `
+  ALTER TABLE users ADD COLUMN agent_model TEXT;
+  ALTER TABLE users ADD COLUMN agent_effort TEXT;
+  `,
+  // v9: the rest of a bot's agent settings (Settings → Agents), as JSON: its folders, the programs it may run, the web,
+  // the MCP servers, its limits, paused. See server/bots.js (agentConf).
+  `
+  ALTER TABLE users ADD COLUMN agent_conf TEXT;
+  `,
 ];
+
+// v6: a bot belongs to one workspace (users.workspace_id, see server/bots.js). The username stays unique among
+// people, while bots of different workspaces may share one: two indexes instead of the UNIQUE of the column (the
+// table is rebuilt, with the foreign keys off so that nothing cascades). A bot that was in several workspaces
+// becomes one account per workspace: the new accounts take over its membership, tokens and notifications there
+// and, in that workspace's database, everything it wrote.
+function botsPerWorkspace(db, version) {
+  db.exec('PRAGMA foreign_keys = OFF');
+  db.exec('BEGIN');
+  try {
+    const { sql } = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'").get();
+    if (!sql.includes('UNIQUE COLLATE NOCASE')) throw new Error('accounts: the users table is not as expected');
+    db.exec(sql.replace('CREATE TABLE users', 'CREATE TABLE users_new').replace('UNIQUE COLLATE NOCASE', 'COLLATE NOCASE'));
+    db.exec(`INSERT INTO users_new SELECT * FROM users; DROP TABLE users; ALTER TABLE users_new RENAME TO users;
+      ALTER TABLE users ADD COLUMN workspace_id INTEGER REFERENCES workspaces ON DELETE CASCADE;
+      CREATE UNIQUE INDEX users_person_name ON users(username COLLATE NOCASE) WHERE kind != 'bot';
+      CREATE UNIQUE INDEX users_bot_name ON users(username COLLATE NOCASE, workspace_id) WHERE kind = 'bot';`);
+    const shared = db.prepare(`SELECT u.id FROM users u WHERE u.kind = 'bot' AND (SELECT COUNT(*) FROM memberships m JOIN workspaces w ON w.id = m.workspace_id
+      WHERE m.user_id = u.id AND w.deleted_at IS NULL) > 1`).all();
+    for (const { id: old } of shared) {
+      const wss = db.prepare(`SELECT w.id, w.file FROM memberships m JOIN workspaces w ON w.id = m.workspace_id
+        WHERE m.user_id = ? AND w.deleted_at IS NULL ORDER BY m.created_at, w.id`).all(old);
+      for (const ws of wss.slice(1)) {
+        const nu = Number(db.prepare(`INSERT INTO users (username, name, pass, last_workspace_id, created_at, mail_addresses, onboarded_at, mail_backfill_at, mail_ignore, lang, kind, owner_id, workspace_id)
+          SELECT username, name, pass, ?, created_at, mail_addresses, onboarded_at, mail_backfill_at, mail_ignore, lang, kind, owner_id, ? FROM users WHERE id = ?`).run(ws.id, ws.id, old).lastInsertRowid);
+        for (const [t, col] of [['memberships', 'user_id'], ['api_tokens', 'user_id'], ['notifications', 'user_id'], ['notifications', 'actor_id'], ['feedback', 'user_id']]) {
+          db.prepare(`UPDATE ${t} SET ${col} = ? WHERE ${col} = ? AND workspace_id = ?`).run(nu, old, ws.id);
+        }
+        renumberUser(ws.file, old, nu);
+      }
+    }
+    db.exec(`UPDATE users SET workspace_id = (SELECT MIN(m.workspace_id) FROM memberships m WHERE m.user_id = users.id) WHERE kind = 'bot' AND workspace_id IS NULL`);
+    db.exec(`PRAGMA user_version = ${version}`);
+    db.exec('COMMIT');
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  } finally {
+    db.exec('PRAGMA foreign_keys = ON');
+  }
+}
+
+// In a workspace's database, user `old` becomes `nu`: its copy in users and every column that points to users.
+function renumberUser(file, old, nu) {
+  const conn = openDataDb(file);
+  conn.exec('PRAGMA foreign_keys = OFF');
+  conn.exec('BEGIN');
+  try {
+    const cols = [['mail_threads', 'deleted_by'], ['users', 'bot_owner']];
+    for (const { name } of conn.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all()) {
+      for (const fk of conn.prepare(`PRAGMA foreign_key_list("${name}")`).all()) if (fk.table === 'users') cols.push([name, fk.from]);
+    }
+    for (const [t, col] of cols) conn.prepare(`UPDATE "${t}" SET "${col}" = ? WHERE "${col}" = ?`).run(nu, old);
+    conn.prepare('UPDATE users SET id = ? WHERE id = ?').run(nu, old);
+    conn.exec('COMMIT');
+  } catch (e) {
+    conn.exec('ROLLBACK');
+    throw e;
+  } finally {
+    conn.exec('PRAGMA foreign_keys = ON');
+  }
+}
 
 {
   const { user_version: v } = acc.prepare('PRAGMA user_version').get();
   for (let i = v; i < MIGRATIONS.length; i++) {
+    if (typeof MIGRATIONS[i] === 'function') { // its own transaction (it may need pragmas outside one)
+      MIGRATIONS[i](acc, i + 1);
+      continue;
+    }
     acc.exec('BEGIN');
     try {
       acc.exec(MIGRATIONS[i]);
@@ -292,7 +383,7 @@ importLegacy();
 
 // ---------- workspaces and members ----------
 export const userCount = () => acc.prepare('SELECT COUNT(*) AS n FROM users').get().n;
-export const getAccount = id => acc.prepare('SELECT id, username, name, last_workspace_id, lang FROM users WHERE id = ?').get(+id);
+export const getAccount = id => acc.prepare('SELECT id, username, name, last_workspace_id, lang, kind, owner_id, workspace_id, agent_dir, agent_model, agent_effort, agent_conf FROM users WHERE id = ?').get(+id);
 export const langOfUser = id => acc.prepare('SELECT lang FROM users WHERE id = ?').get(+id)?.lang || 'en';
 export const workspaceById = id => acc.prepare('SELECT * FROM workspaces WHERE id = ? AND deleted_at IS NULL').get(+id);
 // A member's permissions in the workspace: null = full access (admin, or no restriction set).
@@ -329,10 +420,13 @@ export function syncMirror(ws, userId) {
   const role = roleIn(ws.id, userId);
   const data = openDataDb(ws.file);
   // Whoever joins the workspace finds the chat already read: earlier messages do not count as new.
-  data.prepare(`INSERT INTO users (id, username, name, pass, is_admin, member, created_at, chat_read_id)
-    VALUES ($id, $username, $name, '', $admin, $member, $t, (SELECT IFNULL(MAX(id), 0) FROM chat_messages))
-    ON CONFLICT(id) DO UPDATE SET username = $username, name = $name, is_admin = $admin, member = $member`)
-    .run({ id: u.id, username: u.username, name: u.name, admin: role === 'admin' ? 1 : 0, member: role ? 1 : 0, t: now() });
+  // bot: an account used by a program (marked in the interface; what it creates is seen by the admins and by its owner,
+  // bot_owner: whoever made it, api.js).
+  const bot = u.kind === 'bot';
+  data.prepare(`INSERT INTO users (id, username, name, pass, is_admin, member, created_at, chat_read_id, bot, bot_owner)
+    VALUES ($id, $username, $name, '', $admin, $member, $t, (SELECT IFNULL(MAX(id), 0) FROM chat_messages), $bot, $owner)
+    ON CONFLICT(id) DO UPDATE SET username = $username, name = $name, is_admin = $admin, member = $member, bot = $bot, bot_owner = $owner`)
+    .run({ id: u.id, username: u.username, name: u.name, admin: role === 'admin' ? 1 : 0, member: role ? 1 : 0, t: now(), bot: bot ? 1 : 0, owner: bot ? u.owner_id ?? null : null });
   // Per channel too: whoever joins finds the everyone-channels read (the others when added to them, see chat.js).
   if (role) {
     data.prepare(`INSERT OR IGNORE INTO chat_reads (channel_id, user_id, read_id)
@@ -370,7 +464,10 @@ export function removeMember(ws, userId) {
   if (roleIn(ws.id, userId) === 'admin' && adminCount(ws.id) === 1) fail(400, 'They are the only admin of the workspace: make someone else admin first');
   acc.prepare('DELETE FROM memberships WHERE workspace_id = ? AND user_id = ?').run(ws.id, userId);
   acc.prepare('UPDATE sessions SET workspace_id = NULL WHERE user_id = ? AND workspace_id = ?').run(userId, ws.id);
+  acc.prepare('DELETE FROM api_tokens WHERE user_id = ? AND workspace_id = ?').run(userId, ws.id); // its tokens for there
   syncMirror(ws, userId);
+  // A bot belongs to this workspace only: with the membership its account goes too (the copy stays, for what it wrote).
+  if (getAccount(userId)?.kind === 'bot') acc.prepare('DELETE FROM users WHERE id = ?').run(userId);
 }
 
 // ---------- sessions ----------
@@ -421,34 +518,47 @@ export function resolveAuth(token) {
 
 // ---------- API tokens ----------
 // The token is shown only once, when created; the database keeps its hash and last 4 characters (to recognise it).
-export function createApiToken(userId, name) {
+// wsId: the only workspace it works in (bots always; people when they choose so); null = all of the person's.
+export function createApiToken(userId, name, wsId = null) {
   const token = `org_${crypto.randomBytes(32).toString('base64url')}`;
-  const id = Number(acc.prepare('INSERT INTO api_tokens (user_id, name, token_hash, hint, created_at) VALUES (?, ?, ?, ?, ?)')
-    .run(userId, name, sha(token), token.slice(-4), now()).lastInsertRowid);
-  return { id, name, token };
+  const id = Number(acc.prepare('INSERT INTO api_tokens (user_id, name, token_hash, hint, created_at, workspace_id) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(userId, name, sha(token), token.slice(-4), now(), wsId).lastInsertRowid);
+  return { id, name, token, workspace_id: wsId };
 }
 
-export const apiTokensOf = userId =>
-  acc.prepare('SELECT id, name, hint, created_at, last_used_at FROM api_tokens WHERE user_id = ? ORDER BY created_at DESC').all(userId);
+export const apiTokensOf = (userId, wsId = null) =>
+  acc.prepare(`SELECT t.id, t.name, t.hint, t.created_at, t.last_used_at, t.last_agent, t.workspace_id, w.name AS workspace_name
+    FROM api_tokens t LEFT JOIN workspaces w ON w.id = t.workspace_id
+    WHERE t.user_id = ? AND (? IS NULL OR t.workspace_id = ?) ORDER BY t.created_at DESC`).all(userId, wsId, wsId);
 
 export const revokeApiTokens = (userId, id = null) =>
   acc.prepare('DELETE FROM api_tokens WHERE user_id = ? AND (? IS NULL OR id = ?)').run(userId, id, id).changes;
 
 // Like resolveAuth, but for an API token. The workspace is chosen with each request (X-Workspace header), otherwise
-// it is the account's default one. Unknown token → null.
-export function resolveApiToken(token, wsHeader) {
-  const t = acc.prepare('SELECT id, user_id, last_used_at FROM api_tokens WHERE token_hash = ?').get(sha(token));
+// it is the account's default one. A token bound to a workspace (bound) works only there. Unknown token → null.
+// agent: the program using it (User-Agent; the CLI says organizer-cli/<version>), shown in Settings.
+export function resolveApiToken(token, wsHeader, agent = '') {
+  const t = acc.prepare('SELECT id, user_id, last_used_at, last_agent, workspace_id FROM api_tokens WHERE token_hash = ?').get(sha(token));
   if (!t) return null;
   // "Last used" to the minute: no need to write on every request.
-  if (!t.last_used_at || Date.now() - Date.parse(t.last_used_at) > 60e3) acc.prepare('UPDATE api_tokens SET last_used_at = ? WHERE id = ?').run(now(), t.id);
+  const ua = String(agent || '').slice(0, 200);
+  if (!t.last_used_at || Date.now() - Date.parse(t.last_used_at) > 60e3 || ua !== t.last_agent) {
+    acc.prepare('UPDATE api_tokens SET last_used_at = ?, last_agent = ? WHERE id = ?').run(now(), ua, t.id);
+  }
   const account = getAccount(t.user_id);
-  let wsId = defaultWorkspace(account.id);
-  if (wsHeader) {
+  let wsId = t.workspace_id ?? defaultWorkspace(account.id);
+  if (t.workspace_id) {
+    if (wsHeader && +wsHeader !== t.workspace_id) fail(403, 'This token works only in its own workspace');
+    if (!workspaceById(wsId) || !roleIn(wsId, account.id)) fail(403, 'The workspace of this token is no longer available');
+  } else if (wsHeader) {
     wsId = +wsHeader;
     if (!workspaceById(wsId) || !roleIn(wsId, account.id)) fail(403, 'You are not in workspace {ws}', { ws: wsHeader });
   }
   const ws = wsId ? workspaceById(wsId) : null;
-  return { account, ws, role: ws ? roleIn(ws.id, account.id) : null, perms: ws ? permsIn(ws.id, account.id) : null, apiToken: t.id };
+  return {
+    account, ws, role: ws ? roleIn(ws.id, account.id) : null, perms: ws ? permsIn(ws.id, account.id) : null, apiToken: t.id,
+    bound: t.workspace_id ?? null,
+  };
 }
 
 // "To save" contacts the person does not want to see: whole addresses or parts of an address or name.

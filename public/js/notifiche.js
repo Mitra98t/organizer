@@ -1,10 +1,44 @@
 // In-app notifications: the bell with the latest ones (mentions, incoming mail, channel messages), opening a
 // notification (also of another workspace) and system notifications (push) on this device.
 // The server creates them (server/notify.js); the service worker (sw.js) shows them with the app closed too.
-import { h, icon, S, api, act, render, toast, fmtTime, switchWorkspace, popButton, popItem, popSep } from './core.js';
+import { h, icon, S, api, act, render, toast, fmtTime, switchWorkspace, popButton, popItem, popSep, load, save } from './core.js';
 import { tr } from './i18n.js';
 
 const KIND_ICON = { mention: 'user', mail: 'mail', chat: 'chat', security: 'shield' };
+
+// ---------- sound ----------
+// A short soft ding when a notification arrives with the app open and in view (with the app closed or hidden the
+// system notification has its own sound). Made with Web Audio, no file; on or off per device (Settings → Notifications).
+// Browsers let a page play sound only after the person has touched it: the audio starts at the first click or key.
+let audio = null;
+const unlock = () => {
+  try {
+    audio ??= new AudioContext();
+    if (audio.state === 'suspended') audio.resume();
+  } catch { /* no Web Audio */ }
+};
+for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, unlock, { capture: true, passive: true });
+
+export const soundOn = () => load('org.notifSound', true);
+export const setSound = on => save('org.notifSound', !!on);
+
+export function ding() {
+  if (!audio || audio.state !== 'running') return;
+  const t = audio.currentTime;
+  // Two notes a fifth apart, each fading out quickly.
+  for (const [freq, at] of [[880, 0], [1320, 0.09]]) {
+    const osc = audio.createOscillator();
+    const gain = audio.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.0001, t + at);
+    gain.gain.exponentialRampToValueAtTime(0.12, t + at + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + at + 0.35);
+    osc.connect(gain).connect(audio.destination);
+    osc.start(t + at);
+    osc.stop(t + at + 0.4);
+  }
+}
 
 // Opens where the notification leads: if it is from another workspace, switch there first (reloading the app).
 export async function openNotification(n) {
@@ -60,6 +94,7 @@ export function notifyNew(prev, data) {
   const seen = new Set(prev.notifications.map(n => n.id));
   const fresh = data.notifications.filter(n => !seen.has(n.id) && !n.read_at && n.url !== here);
   if (!fresh.length) return;
+  if (soundOn() && document.visibilityState === 'visible') ding();
   const n = fresh[0];
   toast(fresh.length > 1 ? tr('{title} (and {n} more)', { title: n.title, n: fresh.length - 1 }) : `${n.title}${n.body ? `: ${n.body.slice(0, 80)}` : ''}`,
     { action: { label: tr('Open'), fn: () => openNotification(n) } });

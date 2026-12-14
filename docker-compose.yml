@@ -35,6 +35,9 @@ services:
     command: tunnel --no-autoupdate run
     environment:
       TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+      # auto (QUIC, over UDP) or http2 (over TCP): on a Mac Docker Desktop carries UDP badly and the tunnel stops
+      # answering after a while, so there TUNNEL_PROTOCOL=http2 in .env.
+      TUNNEL_TRANSPORT_PROTOCOL: ${TUNNEL_PROTOCOL:-auto}
 
   # HTTPS in front of the app (needed to install the PWA on Android and for offline use).
   # Start:  docker compose --profile https up -d

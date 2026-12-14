@@ -40,4 +40,7 @@ export default {
   'No preview for this kind of file.': 'Anteprima non disponibile per questo tipo di file.',
   'Download {name}': 'Scarica {name}',
   'quoted text ({n} lines)': 'testo citato ({n} righe)',
+  '{name} sends it from their Thunderbird: they already see it.': 'La invia {name} dal suo Thunderbird: la vede già.',
+  'download': 'scarica',
+  'Download the file (it comes from the Thunderbird of whoever received the mail, which must be open)': 'Scarica il file (arriva dal Thunderbird di chi ha ricevuto la mail, che deve essere aperto)',
 };

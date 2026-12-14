@@ -5,11 +5,13 @@ COMPOSE     ?= docker compose
 # Where the data is: a folder of this computer (ORGANIZER_DATA=/path in .env, outside Docker) or the Docker volume.
 DATA_PATH   := $(shell sed -n 's/^ORGANIZER_DATA=//p' .env 2>/dev/null | tail -n 1)
 DATA_VOLUME := $(or $(DATA_PATH),organizer_organizer-data)
+# Where the backups go: ORGANIZER_BACKUPS=/path in .env (e.g. a folder next to the data), otherwise backups/ here.
+BACKUPS     := $(or $(shell sed -n 's/^ORGANIZER_BACKUPS=//p' .env 2>/dev/null | tail -n 1),backups)
 NODE       := node --disable-warning=ExperimentalWarning
 APP_PORT    ?= 8080
 
 .DEFAULT_GOAL := help
-.PHONY: help up down restart logs ps https wait check-data reset protect unprotect access requests demo seed backup backup-auto backup-schedule backup-unschedule backup-log restore \
+.PHONY: help up down restart logs ps https wait check-data reset protect unprotect access requests agent agent-on agent-off agent-log demo seed backup backup-auto backup-schedule backup-unschedule backup-log restore \
         users invite workspaces reset-password make-admin mail-helper mail-helper-uninstall feedback cli cli-uninstall tunnel tunnel-off tunnel-status shell info test dev dev-reset dev-demo confirm
 
 help: ## Shows this list
@@ -76,13 +78,13 @@ feedback: ## Exports the open feedback to feedback/ (ALL=1 also the resolved one
 	$(COMPOSE) exec -T app node --disable-warning=ExperimentalWarning server/feedback-export.js /tmp/feedback-export $(if $(ALL),--all,)
 	@$(COMPOSE) cp app:/tmp/feedback-export ./feedback >/dev/null && echo "Open feedback/ (one folder per feedback, feedback.md + images)"
 
-backup: ## Saves database and uploaded files in backups/ (stops the app for a few seconds)
-	@mkdir -p backups
+backup: ## Saves database and uploaded files in backups/ or ORGANIZER_BACKUPS (stops the app for a few seconds)
+	@mkdir -p "$(BACKUPS)"
 	$(COMPOSE) stop app
-	@f=backups/organizer-$$(date +%Y%m%d-%H%M%S).tgz; \
-	docker run --rm -v "$(DATA_VOLUME)":/data:ro alpine tar czf - -C /data . > $$f \
-	  && { chflags uchg $$f 2>/dev/null || true; } \
-	  && echo "Backup saved in $$f ($$(du -h $$f | cut -f1))"; \
+	@f="$(BACKUPS)/organizer-$$(date +%Y%m%d-%H%M%S).tgz"; \
+	docker run --rm -v "$(DATA_VOLUME)":/data:ro alpine tar czf - -C /data . > "$$f" \
+	  && { chflags uchg "$$f" 2>/dev/null || true; } \
+	  && echo "Backup saved in $$f ($$(du -h "$$f" | cut -f1))"; \
 	$(COMPOSE) start app
 	@$(MAKE) --no-print-directory wait
 
@@ -98,8 +100,8 @@ backup-unschedule: ## Turns the automatic backups off (the files already made st
 backup-log: ## The last lines of the automatic backups' log
 	@./scripts/backup-schedule.sh log
 
-restore: confirm ## Restores a backup: make restore FILE=backups/organizer-....tgz
-	@test -f "$(FILE)" || { echo "Usage: make restore FILE=backups/organizer-YYYYMMDD-HHMMSS.tgz"; exit 1; }
+restore: confirm ## Restores a backup: make restore FILE=backups/organizer-....tgz (or the ORGANIZER_BACKUPS folder)
+	@test -f "$(FILE)" || { echo "Usage: make restore FILE=$(BACKUPS)/organizer-YYYYMMDD-HHMMSS.tgz"; exit 1; }
 	$(COMPOSE) stop app
 	docker run --rm -i -v "$(DATA_VOLUME)":/data alpine \
 	  sh -c 'find /data -mindepth 1 -delete && tar xzf - -C /data && chown -R 1000:1000 /data' < "$(FILE)"
@@ -121,6 +123,23 @@ access: ## Access log: logins and attempts (make access [N=200] [FAILED=1] for o
 
 requests: ## API requests with a token or without login (make requests [N=200] [ONLY=anon|token|errors])
 	$(COMPOSE) exec -T app $(NODE) server/cli.js requests $(or $(N),50) $(ONLY)
+
+# ---------- bots ----------
+# The bots' agent: answers per hour, and the Claude model and effort of the bots without one chosen in the app.
+AGENT_ENV = $(if $(MAX),ORG_AGENT_MAX_PER_HOUR=$(MAX)) $(if $(MODEL),ORG_AGENT_MODEL=$(MODEL)) $(if $(EFFORT),ORG_AGENT_EFFORT=$(EFFORT))
+
+agent: ## Bots answer by themselves (Claude Code): asks the bot's token (created in the app), starts the service [MAX=200 an hour, MODEL=, EFFORT=]
+	@$(NODE) cli/bin/org.js agent add $(URL)
+	@$(AGENT_ENV) ./scripts/agent-schedule.sh on
+
+agent-on: ## (Re)starts the bots' agent with the saved tokens, e.g. make agent-on MAX=500 MODEL=sonnet EFFORT=high (default of the bots without one chosen in the app)
+	@$(AGENT_ENV) ./scripts/agent-schedule.sh on
+
+agent-off: ## Stops the bots' agent (the tokens stay saved: org agent rm NAME to forget one)
+	@./scripts/agent-schedule.sh off
+
+agent-log: ## The last lines of the bots' agent log
+	@./scripts/agent-schedule.sh log
 
 reset-password: ## New password for a user: make reset-password NAME=marco
 	@test -n "$(NAME)" || { echo "Usage: make reset-password NAME=username"; exit 1; }

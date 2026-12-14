@@ -12,7 +12,7 @@ import { spawn } from 'node:child_process';
 const root = path.resolve(import.meta.dirname, '..');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'organizer-web-test-'));
 process.env.DATA_DIR = path.join(dir, 'unit');
-const { cleanPage, fixCss, absCss, decodeHtml } = await import('../server/webpage.js');
+const { cleanPage, fixCss, absCss, decodeHtml, needsScripts, preview, runToken, readRunToken } = await import('../server/webpage.js');
 const { checkUrl } = await import('../server/remote.js');
 
 let server;
@@ -90,10 +90,81 @@ test('cleaning: no scripts, frames, handlers or redirects; CSS for a page as tal
   assert.equal(decodeHtml(Buffer.from([0x63, 0x61, 0x66, 0xe8]), 'text/html; charset=iso-8859-1'), 'cafè');
 });
 
+test('a page drawn by scripts becomes a card with what it says about itself (title, images, price)', () => {
+  const shop = cleanPage(`<html><head><title>Rotary encoder EC11 - Shop</title>
+    <meta property="og:title" content="Rotary encoder EC11, 20 detents">
+    <meta property="og:image" content="//img.shop.example/ec11.jpg">
+    <meta property="og:site_name" content="Shop">
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"Product","name":"Encoder EC11 <20 detents>",
+      "image":["https://img.shop.example/ec11-side.jpg"],"offers":{"@type":"Offer","price":"1.20","priceCurrency":"EUR"}}</script>
+    <script>window.app = 1</script></head>
+    <body><noscript>Your browser does not support JavaScript!</noscript><div id="root"></div>
+    <footer>Help · Returns · Privacy</footer></body></html>`, 'https://www.shop.example/item/42.html', { savedAt: '2026-11-19T12:05:00.000Z' });
+  assert.equal(needsScripts(shop), true);
+  assert.doesNotMatch(shop, /window\.app/);
+  const card = preview(shop);
+  assert.match(card, /<h1>Encoder EC11 &lt;20 detents&gt;<\/h1>/, 'the JSON-LD name, escaped');
+  assert.match(card, /<p class="price">1\.20 EUR<\/p>/);
+  assert.match(card, /src="https:\/\/img\.shop\.example\/ec11-side\.jpg"/);
+  assert.match(card, /src="https:\/\/img\.shop\.example\/ec11\.jpg"/, 'og:image without the scheme');
+  assert.match(card, /data-saved="2026-11-19T12:05:00.000Z"/, 'the date of the copy stays');
+  assert.doesNotMatch(card, /<script/i);
+  // A normal page stays as it is.
+  const article = cleanPage(`<html><body><noscript>Enable JavaScript for comments</noscript><h1>Datasheet notes</h1>
+    <p>${'The EC11 has 20 detents and a push switch. '.repeat(20)}</p><img src="a.png"><img src="b.png"><img src="c.png"></body></html>`, 'https://blog.example/ec11');
+  assert.equal(needsScripts(article), false);
+});
+
 test('local network addresses are refused unless REMOTE_ALLOW_LAN=1', async () => {
   await assert.rejects(checkUrl('http://127.0.0.1:9/'), /local network/);
   await assert.rejects(checkUrl('http://192.168.1.10/wiki'), /local network/);
   await assert.rejects(checkUrl('file:///etc/passwd'), /Only http/);
+});
+
+test('an uploaded .html is shown like a page: cleaned, with the same protections; other files are not pages', async () => {
+  const item = await (await call('POST', '/items', { code: 'WEB-9', name: 'manual' })).json();
+  const up = async (name, type, body) => (await fetch(`${url}/api/items/${item.id}/docs?${new URLSearchParams({ name, kind: 'altro' })}`, {
+    method: 'POST', headers: { Cookie: cookie, 'X-Requested-With': 'organizer', 'Content-Type': type }, body,
+  })).json();
+  const page = await up('manual.html', 'text/html', '<html><head><title>Manual</title><script>steal()</script></head><body onload="x()"><h1>Wiring</h1><img src="diagram.png"><a href="javascript:alert(1)">bad</a></body></html>');
+  const r = await call('GET', `/docs/${page.id}/page`);
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get('content-security-policy'), /^sandbox allow-same-origin; default-src 'none'/);
+  const html = await r.text();
+  assert.ok(html.includes('<h1>Wiring</h1>'));
+  assert.ok(!html.includes('<script') && !html.includes('onload') && !html.includes('javascript:'));
+  const txt = await up('notes.txt', 'text/plain', 'just text');
+  assert.equal((await call('GET', `/docs/${txt.id}/page`)).status, 404, 'not a page');
+});
+
+test('an uploaded .html with its scripts: own origin, no session, short-lived token, the bridge on top', async () => {
+  const item = await (await call('POST', '/items', { code: 'WEB-10', name: 'calculator' })).json();
+  const up = async (name, type, body) => (await fetch(`${url}/api/items/${item.id}/docs?${new URLSearchParams({ name, kind: 'altro' })}`, {
+    method: 'POST', headers: { Cookie: cookie, 'X-Requested-With': 'organizer', 'Content-Type': type }, body,
+  })).json();
+  const calc = await up('calc.html', 'text/html', '<html><head><title>Calc</title></head><body><button onclick="this.textContent=6*7">=</button><script>document.title="ready"</script></body></html>');
+  const { src } = await (await call('POST', `/docs/${calc.id}/run`)).json();
+  assert.match(src, /^api\/run\/\d+x\d+x\d+x[\w-]+$/);
+  // Without the session (as the frame of its own origin asks), and without giving one.
+  const r = await fetch(`${url}/${src}`);
+  assert.equal(r.status, 200);
+  const csp = r.headers.get('content-security-policy');
+  assert.match(csp, /^sandbox allow-scripts allow-forms;/);
+  assert.doesNotMatch(csp, /allow-same-origin|allow-top-navigation|allow-popups/);
+  assert.match(csp, /form-action 'none'/);
+  assert.equal(r.headers.get('set-cookie'), null);
+  const html = await r.text();
+  assert.ok(html.includes('onclick="this.textContent=6*7"') && html.includes('document.title="ready"'), 'its scripts stay');
+  assert.ok(html.indexOf("organizer: 'height'") < html.indexOf('document.title="ready"'), 'the bridge first');
+  // A changed token, another document's, an expired one: refused.
+  const [ws, doc, exp, sig] = src.slice(8).split('x');
+  assert.equal((await fetch(`${url}/api/run/${ws}x${doc}x${+exp + 600000}x${sig}`)).status, 404);
+  assert.equal((await fetch(`${url}/api/run/${ws}x${+doc + 1}x${exp}x${sig}`)).status, 404);
+  assert.deepEqual(readRunToken(runToken(1, 2)), { ws: 1, doc: 2 });
+  assert.equal(readRunToken(runToken(1, 2, Date.now() - 10 * 60e3)), null, 'expired after 5 minutes');
+  // Only uploaded .html: not other files.
+  const txt = await up('readme.txt', 'text/plain', 'text');
+  assert.equal((await call('POST', `/docs/${txt.id}/run`)).status, 404);
 });
 
 test('link documents: saved copy, update, copy to another item, little browser, errors', async () => {
@@ -136,7 +207,7 @@ test('link documents: saved copy, update, copy to another item, little browser, 
   assert.match((await r.json()).error, /not lead to a web page \(application\/zip\)/);
   const blocked = await (await call('POST', `/items/${item.id}/docs`, { url: `${site.url}/blocked` })).json();
   r = await call('GET', `/docs/${blocked.id}/page`);
-  assert.equal(r.status, 502);
+  assert.equal(r.status, 424); // not 502: Cloudflare would put its own page in place of the reason
   assert.match((await r.json()).error, /does not let the server download the page \(403\)/);
 
   // A file document has no page.

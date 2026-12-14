@@ -2,12 +2,13 @@
 // contacts (autocomplete with @ # + and "[["). Each channel has its own people (or belongs to everyone); whoever
 // manages channels (admin or "channels" permission) creates them, renames them, picks who reads and who writes.
 // The last 100 messages of each channel arrive with /api/sync, earlier ones on request.
-import { h, icon, S, ui, api, act, render, userName, chatText, fmtTime, fmtLongDay, localDay, can, save, load, askConfirm } from './core.js';
+import { h, icon, S, ui, api, act, render, userName, botTag, chatText, fmtTime, fmtLongDay, localDay, can, save, load, askConfirm, hue, autosize, toast, notice } from './core.js';
 import { tr, trn } from './i18n.js';
 
 const GROUP_MS = 5 * 60e3; // close messages from the same person: a single header
 const older = new Map();   // channel → messages loaded with "Earlier messages" (not in the synced data)
 const olderDone = new Set();
+const newFrom = new Map(); // channel → last message read when it was opened: "New messages" goes after it
 let stick = true;          // the list stays at the bottom until it is scrolled up
 let scrollTop = 0;
 let fromBottom = null;     // after loading earlier ones: stays on the message being read
@@ -25,6 +26,7 @@ function openChannel(id) {
   ui.chanEdit = null;
   save('org.chatChannel', id);
   stick = true;
+  newFrom.clear();
   render();
 }
 
@@ -39,16 +41,77 @@ function markRead(D, c, msgs) {
   queueMicrotask(render); // updates the number on the badges
 }
 
+// Slash commands, typed at the start of a message (with suggestions, autocomplete.js). /new goes to the bot as part of
+// the message (its agent starts the conversation again); the others are done here and send nothing.
+export const CHAT_COMMANDS = [
+  { name: 'new', args: '+bot [text]', help: 'Start a new conversation with a bot: it forgets what was said' },
+  { name: 'stop', args: '', help: 'Stop the bots answering in this channel' },
+  { name: 'mute', args: '', help: 'Notifications of this channel only when you are mentioned' },
+  { name: 'unmute', args: '', help: 'Notifications of this channel for every message' },
+  { name: 'help', args: '', help: 'The chat commands' },
+];
+
+// Who answers for a bot: who manages the agents, or whoever made it (a bot of their own).
+const runsBot = id => S.data.canManageBots || S.data.userById.get(id)?.bot_owner === S.data.me.id;
+
+// The bots that may be meant in a channel: its members (in a channel for everyone, all the workspace's bots).
+const botsOf = c => S.data.users.filter(u => u.bot && u.member && (c.everyone || c.members.some(m => m.user_id === u.id)));
+
+// A slash command: the text to send instead (/new), or null when it was done here (or refused).
+async function slash(text, c) {
+  const [, name] = text.match(/^\/([a-z]+)(?=\s|$)/i) || [];
+  const cmd = name && CHAT_COMMANDS.find(x => x.name === name.toLowerCase());
+  if (!cmd) {
+    toast(tr('Unknown command /{name}: /help lists them', { name }), { err: true });
+    return null;
+  }
+  const D = S.data;
+  if (cmd.name === 'new') {
+    if (/(^|\s)\+[\p{L}\d_.-]+/u.test(text)) return text;
+    const bots = botsOf(c);
+    if (bots.length === 1) return `${text.replace(/^\/new\b/i, `/new +${bots[0].username}`)}`;
+    toast(bots.length ? tr('Which bot? /new +name') : tr('No bot in #{name}', { name: c.name }), { err: true });
+    return null;
+  }
+  if (cmd.name === 'stop') {
+    const busy = (D.botsWorking || []).filter(b => b.channel === c.id && !b.done && !b.stopped && (b.for === D.me.id || runsBot(b.user_id)));
+    if (!busy.length) toast(tr('No bot is answering here'));
+    for (const b of busy) await act(() => api('POST', `/bots/${b.user_id}/stop`), tr('{bot} stopped', { bot: userName(b.user_id) }));
+    return null;
+  }
+  if (cmd.name === 'mute' || cmd.name === 'unmute') {
+    const muted = cmd.name === 'mute';
+    await act(() => api('POST', `/chat/channels/${c.id}/mute`, { muted }), muted ? tr('#{name} muted: notifications only when you are mentioned', { name: c.name }) : tr('#{name}: notifications for every message', { name: c.name }));
+    return null;
+  }
+  notice(CHAT_COMMANDS.map(x => `/${x.name}${x.args ? ` ${x.args}` : ''}: ${tr(x.help)}`).join('\n'), { title: tr('Chat commands') });
+  return null;
+}
+
 async function send(ta, c) {
-  const text = ta.value.trim();
+  let text = ta.value.trim();
   if (!text) return;
+  // A command (/word at the start; /Users/x or /etc are text).
+  if (/^\/[a-z]+(?=\s|$)/i.test(text)) {
+    const out = await slash(text, c);
+    if (out === null) {
+      if (!/^\/new\b/i.test(text)) { ta.value = ''; ui.chatDraft = ''; ta.closest('.chat-box')?.classList.remove('has'); autosize(ta); }
+      return;
+    }
+    text = out;
+  }
   ta.value = '';
   ui.chatDraft = '';
+  ta.closest('.chat-box')?.classList.remove('has');
+  autosize(ta);
   stick = true;
+  newFrom.delete(c.id);
   const ok = await act(() => api('POST', '/chat', { text, channel: c.id }).then(() => true));
   if (!ok) {
     ta.value = text;
     ui.chatDraft = text;
+    ta.closest('.chat-box')?.classList.add('has');
+    autosize(ta);
   }
 }
 
@@ -63,6 +126,14 @@ async function loadOlder(c, first) {
   render();
 }
 
+// Initials on a colour of the person's own (from the username, the same everywhere); a bot has the bot's icon.
+function avatar(id) {
+  const u = S.data.userById.get(id);
+  const name = u ? u.name || u.username : '';
+  const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => [...w][0].toUpperCase()).join('');
+  return h('span.av', { style: `--h:${hue(u?.username || '')}`, 'aria-hidden': 'true' }, u?.bot ? icon('bot') : initials || '?');
+}
+
 function editBox(m) {
   const done = ev => {
     const text = ev.target.value.trim();
@@ -72,6 +143,7 @@ function editBox(m) {
   };
   return h('textarea.chat-edit', {
     value: m.text, rows: 1, 'data-fk': `chat-edit-${m.id}`, 'data-ac': 'chat', 'data-ac-only': '@#+', 'aria-label': tr('Edit the message'),
+    oninput: autosize,
     onkeydown: ev => {
       if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); ev.target.blur(); }
       if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); ui.chatEdit = null; render(); }
@@ -80,13 +152,20 @@ function editBox(m) {
   });
 }
 
+// A message: with its avatar and the name when it opens a group (head), otherwise only the text, the time in the
+// margin when hovered. Edit (own messages) and delete appear on hover.
 function message(m, D, head, canWrite) {
   const mine = m.user_id === D.me.id;
   const editing = ui.chatEdit === m.id;
   const canDelete = mine || D.me.is_admin || D.canManageChannels;
+  const time = fmtTime(m.created_at).split(' ').pop();
+  const bubbles = ui.chatStyle === 'bubbles'; // the time sits in the bubble's corner instead of the header
   return h('div.msg', { class: [mine && 'mine', head && 'first'].filter(Boolean).join(' ') || null, 'data-id': m.id },
-    head && h('div.msg-h', h('b', userName(m.user_id)), h('span.muted', fmtTime(m.created_at).split(' ').pop())),
-    editing ? editBox(m) : h('div.msg-t', chatText(m.text), m.edited_at && h('span.muted.msg-ed', { title: tr('edited {when}', { when: fmtTime(m.edited_at) }) }, ` (${tr('edited')})`)),
+    head ? avatar(m.user_id) : h('span.msg-when', { 'aria-hidden': 'true' }, time),
+    h('div.msg-b',
+      head && h('div.msg-h', h('b', userName(m.user_id)), botTag(m.user_id), h('span.muted', time)),
+      editing ? editBox(m) : h('div.msg-t', chatText(m.text), m.edited_at && h('span.muted.msg-ed', { title: tr('edited {when}', { when: fmtTime(m.edited_at) }) }, ` (${tr('edited')})`),
+        bubbles && h('span.msg-tm', time))),
     !editing && canDelete && canWrite && h('div.msg-a',
       mine && h('button.icon-btn.sm', { title: tr('Edit'), 'aria-label': tr('Edit'), onclick: () => { ui.chatEdit = m.id; render(); } }, icon('edit')),
       h('button.icon-btn.sm', {
@@ -156,10 +235,11 @@ function channelList(D, cur) {
   const mine = myChannels(D);
   const others = D.canManageChannels ? D.chatChannels.filter(c => !c.member) : [];
   const item = c => h('button.chan', {
-    class: c.id === cur?.id && 'on', 'aria-current': c.id === cur?.id ? 'true' : null,
+    class: [c.id === cur?.id && 'on', c.unread > 0 && 'unread'].filter(Boolean).join(' ') || null,
+    'aria-current': c.id === cur?.id ? 'true' : null,
     onclick: () => openChannel(c.id), title: whoText(c, D),
-  }, icon('hash'), h('span.chan-n', c.name), !c.can_write && h('span.muted', { title: tr('Read-only') }, icon('lock')),
-  c.muted ? h('span.muted', { title: tr('Muted: notifications only when you are mentioned') }, icon('bell-off')) : null, c.unread > 0 && h('span.badge', c.unread));
+  }, icon('hash'), h('span.chan-n', c.name), !c.can_write && h('span.chan-i', { title: tr('Read-only') }, icon('lock')),
+  c.muted ? h('span.chan-i', { title: tr('Muted: notifications only when you are mentioned') }, icon('bell-off')) : null, c.unread > 0 && h('span.badge', c.unread));
   return h('nav.chans', { 'aria-label': tr('Channels') },
     h('div.chans-h', h('span', tr('Channels')),
       D.canManageChannels && h('button.icon-btn.sm', { title: tr('New channel'), 'aria-label': tr('New channel'), onclick: () => { ui.chanEdit = 'new'; ui.chanDraft = null; render(); } }, icon('plus'))),
@@ -171,11 +251,14 @@ function channelList(D, cur) {
 
 export function viewChat(_id, query = {}) {
   const D = S.data;
+  // Coming from another page (the class is put after the first render): the "New messages" marks start over.
+  if (!document.body.classList.contains('chat-page')) newFrom.clear();
   // #/chat?c=ID (from notifications): opens that channel.
   if (query.c && +query.c !== ui.chatChannel && D.chatChannels.some(c => c.id === +query.c && c.member)) {
     ui.chatChannel = +query.c;
     save('org.chatChannel', ui.chatChannel);
     stick = true;
+    newFrom.clear();
   }
   const cur = currentChannel(D);
   const editing = ui.chanEdit === 'new' ? channelEditor(D, null)
@@ -190,13 +273,18 @@ export function viewChat(_id, query = {}) {
   const ids = new Set(synced.map(m => m.id));
   const msgs = [...(older.get(cur.id) || []).filter(m => !ids.has(m.id) && m.id < (synced[0]?.id ?? Infinity)), ...synced];
   const canWrite = !!cur.can_write && can('chat', 'write');
+  // Opened with unread messages: a mark before the first one, until the channel is changed or something is sent.
+  if (cur.unread > 0 && !newFrom.has(cur.id)) newFrom.set(cur.id, cur.read_id);
+  const nf = newFrom.get(cur.id);
 
   const rows = [];
   let prev = null;
   for (const m of msgs) {
     const day = localDay(m.created_at);
     if (!prev || localDay(prev.created_at) !== day) rows.push(h('div.chat-day', h('span', fmtLongDay(day))));
-    const head = !prev || prev.user_id !== m.user_id || localDay(prev.created_at) !== day
+    const fresh = nf != null && prev && prev.id <= nf && m.id > nf;
+    if (fresh) rows.push(h('div.chat-day.new', h('span', tr('New messages'))));
+    const head = fresh || !prev || prev.user_id !== m.user_id || localDay(prev.created_at) !== day
       || Date.parse(m.created_at) - Date.parse(prev.created_at) > GROUP_MS;
     rows.push(message(m, D, head, canWrite));
     prev = m;
@@ -208,6 +296,7 @@ export function viewChat(_id, query = {}) {
       const el = ev.target;
       scrollTop = el.scrollTop;
       stick = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+      el.parentNode.classList.toggle('away', !stick);
     },
   },
   synced.length >= 100 && !olderDone.has(cur.id) && h('button.btn.sm.ghost.chat-older', { onclick: () => loadOlder(cur, msgs[0].id) }, tr('Earlier messages')),
@@ -215,11 +304,19 @@ export function viewChat(_id, query = {}) {
     h('p', tr('No messages in #{name}.', { name: cur.name })),
     h('p', tr('In a message '), h('code.k', '@project'), ' ', h('code.k', '#CODE'), ' ', h('code.k', '+person'),
       tr(' and '), h('code.k', '[['), tr(' to link a document, an entry or a contact: they become links.'))));
+  // Scrolled up: a button to get back to the latest messages (shown by the .away class, see onscroll).
+  const body = h('div.chat-body', list,
+    h('button.chat-jump', {
+      type: 'button', title: tr('Latest messages'), 'aria-label': tr('Latest messages'),
+      onclick: () => { stick = true; list.scrollTop = list.scrollHeight; body.classList.remove('away'); markRead(D, cur, msgs); },
+    }, icon('up')));
 
   const input = h('textarea.chat-in', {
-    rows: 1, value: ui.chatDraft, placeholder: tr('Message in #{name}… (@ # + and [[ to link)', { name: cur.name }), 'aria-label': tr('Message in #{name}', { name: cur.name }),
+    rows: 1, value: ui.chatDraft, 'aria-label': tr('Message in #{name}', { name: cur.name }),
+    // On a phone the short one: the long placeholder would wrap and make the box two lines tall.
+    placeholder: matchMedia('(max-width: 899px)').matches ? tr('Message in #{name}…', { name: cur.name }) : tr('Message in #{name}… (@ # + and [[ to link)', { name: cur.name }),
     'data-fk': 'chat-in', 'data-ac': 'chat', 'data-ac-only': '@#+', enterkeyhint: 'send',
-    oninput: ev => { ui.chatDraft = ev.target.value; },
+    oninput: ev => { ui.chatDraft = ev.target.value; autosize(ev); box.classList.toggle('has', !!ev.target.value.trim()); },
     onkeydown: ev => {
       if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) {
         ev.preventDefault();
@@ -227,6 +324,8 @@ export function viewChat(_id, query = {}) {
       }
     },
   });
+  const box = h('div.chat-box', { class: ui.chatDraft?.trim() ? 'has' : null }, input,
+    h('button.chat-send', { type: 'button', title: tr('Send (Enter; Shift+Enter for a new line)'), 'aria-label': tr('Send'), onclick: () => send(input, cur) }, icon('send')));
 
   // Once the view is in the page: reading position and read messages.
   queueMicrotask(() => {
@@ -234,26 +333,62 @@ export function viewChat(_id, query = {}) {
     if (fromBottom != null) list.scrollTop = list.scrollHeight - fromBottom;
     else list.scrollTop = stick ? list.scrollHeight : scrollTop;
     fromBottom = null;
+    body.classList.toggle('away', !stick);
     if (stick) markRead(D, cur, msgs);
   });
 
   return h('div.view.chat',
     h('div.chat-cols',
       channelList(D, cur),
-      h('div.chat-main',
-        h('div.chat-h', h('b', `#${cur.name}`), h('span.muted', whoText(cur, D)), h('span.grow'),
+      // Rows (one under the other) or bubbles: a choice of this device, Settings → Appearance.
+      h('div.chat-main', { class: ui.chatStyle === 'bubbles' ? 'bubbles' : null },
+        h('div.chat-h', icon('hash'), h('b.chat-h-n', cur.name), h('span.muted.chat-h-who', whoText(cur, D)),
           // Muted: no notification for every message, only when you are mentioned (+person).
-          h('button.btn.sm.ghost', {
+          h('button.icon-btn', {
             class: cur.muted ? 'on' : null, 'aria-pressed': String(!!cur.muted),
-            title: cur.muted ? tr('Turn notifications for every message back on') : tr('Notifications only when you are mentioned'),
+            title: cur.muted ? tr('Muted: notifications only when you are mentioned') : tr('Mute: notifications only when you are mentioned'),
+            'aria-label': cur.muted ? tr('Muted') : tr('Mute'),
             onclick: () => act(() => api('POST', `/chat/channels/${cur.id}/mute`, { muted: !cur.muted }), cur.muted ? tr('#{name}: notifications for every message', { name: cur.name }) : tr('#{name} muted: notifications only when you are mentioned', { name: cur.name })),
-          }, icon(cur.muted ? 'bell-off' : 'bell'), cur.muted ? tr('Muted') : tr('Mute')),
-          D.canManageChannels && h('button.btn.sm.ghost', { onclick: () => { ui.chanEdit = cur.id; ui.chanDraft = null; render(); } }, icon('settings'), tr('Manage'))),
+          }, icon(cur.muted ? 'bell-off' : 'bell')),
+          D.canManageChannels && h('button.icon-btn', { title: tr('Manage'), 'aria-label': tr('Manage'), onclick: () => { ui.chanEdit = cur.id; ui.chanDraft = null; render(); } }, icon('settings'))),
         editing,
-        list,
+        body,
+        // The bots at work here, and what they ask (botAsks, botLive).
+        h('div.chat-bots', botLive((D.botsWorking || []).filter(b => b.channel === cur.id)), botAsks((D.botApprovals || []).filter(a => a.channel === cur.id))),
         // Whoever can only read the channel has no bar to write.
         canWrite
-          ? h('div.chat-bar', input,
-            h('button.btn.primary', { title: tr('Send (Enter; Shift+Enter for a new line)'), 'aria-label': tr('Send'), onclick: () => send(input, cur) }, icon('send')))
+          ? h('div.chat-bar', box)
           : h('p.muted.chat-ro', icon('lock'), ' ', tr('In #{name} you can only read.', { name: cur.name })))));
+}
+
+// ---------- bots: approvals and answers in progress ----------
+// What a bot asks before doing (Settings → Agents → Approvals): to whoever asked it and to whoever manages the agents,
+// here in the channel and in the panel of the connection dot. Allow (this once), Always (remembered for the bot:
+// only who manages the agents), Deny. Unanswered for 4 minutes it is a no.
+const since = iso => {
+  const s = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 1000));
+  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`;
+};
+export function botAsks(list) {
+  const D = S.data;
+  const answer = (a, decision) => act(() => api('POST', `/bots/approvals/${a.id}`, { decision }),
+    decision === 'deny' ? tr('Denied') : decision === 'always' ? tr('Allowed for good') : tr('Allowed'));
+  return list.map(a => h('div.bot-ask', { role: 'group', 'aria-label': tr('{bot} asks for approval', { bot: userName(a.bot) }) },
+    h('div.bot-ask-h', icon('lock'), h('b', userName(a.bot)), h('span', tr('asks to run')),
+      h('span.muted.bot-ask-t', [a.for && a.for !== D.me.id ? tr('for {name}', { name: userName(a.for) }) : null, since(a.created)].filter(Boolean).join(' · '))),
+    h('code.bot-ask-what', a.what),
+    h('div.bot-ask-b',
+      h('button.btn.sm', { onclick: () => answer(a, 'allow') }, icon('check'), tr('Allow')),
+      runsBot(a.bot) && a.key && h('button.btn.sm.ghost', { title: tr('From now on {key} runs without asking (Settings → Agents)', { key: a.key }), onclick: () => answer(a, 'always') }, tr('Always allow')),
+      h('button.btn.sm.ghost.danger', { onclick: () => answer(a, 'deny') }, icon('x'), tr('Deny')))));
+}
+
+// A bot answering: who, for how long, and Stop (for whoever asked it and whoever manages the agents).
+export function botLive(list) {
+  const D = S.data;
+  return list.filter(b => !b.done).map(b => h('div.bot-live',
+    h('span.bot-live-dot'), h('b', userName(b.user_id)), h('span.muted', b.stopped ? tr('stopping…') : tr('is answering · {time}', { time: since(b.started) })),
+    !b.stopped && (b.for === D.me.id || runsBot(b.user_id)) && h('button.btn.sm.ghost', {
+      onclick: () => act(() => api('POST', `/bots/${b.user_id}/stop`), tr('{bot} stopped', { bot: userName(b.user_id) })),
+    }, icon('pause'), tr('Stop'))));
 }

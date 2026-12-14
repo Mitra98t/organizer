@@ -1,14 +1,15 @@
 import {
   h, icon, S, ui, RS, api, sync, setRenderer, render, renderStatus, connectLive, disconnectLive, liveClosed,
   flushOutbox, addEntry, loadCache, clearLocal, dueInfo, autosize, toast, isMine, dayDiff, save, hue, act, catStyle, tagStyle,
-  switchWorkspace, newWorkspace, kindMenuCheck, popCheck, can, applyReadOnly, askConfirm, isWaiting,
+  switchWorkspace, newWorkspace, kindMenuCheck, popCheck, can, applyReadOnly, askConfirm, isWaiting, userName,
+  popAt, popSep, popRefresh, popOpen, closePop,
 } from './core.js';
 import { initAutocomplete, acCheck } from './autocomplete.js';
 import { viewContacts } from './contacts.js';
 import { viewTrash } from './trash.js';
 import { viewDoc, viewReview, docCancelDraft, setDocFocus, docSearchKey } from './docview.js';
 import { viewDocuments } from './documents.js';
-import { viewChat } from './chat.js';
+import { viewChat, botAsks, botLive } from './chat.js';
 import { viewMail, viewTopic } from './topics.js';
 import { viewAttachment, attachmentBack } from './mail.js';
 import { tabbar, updateTabbar } from './tabbar.js';
@@ -312,7 +313,45 @@ initPalette(q => {
   else render();
 });
 
-const statusDot = h('span.status');
+// The connection dot; while a bot answers a ring turns around it and a click opens what the bot is doing.
+const statusDot = h('span.status', {
+  onclick: ev => { ev.stopPropagation(); toggleBotsPanel(); },
+  onkeydown: ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); toggleBotsPanel(); } },
+});
+
+const elapsed = iso => {
+  const s = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 1000));
+  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`;
+};
+const whereOf = b => (b.entry ? (S.data.entryById.get(b.entry)?.title || tr('entry {id}', { id: b.entry })) : b.where);
+
+// The steps of the answers in progress: the commands the bot runs and what it writes, as they arrive (only to whoever
+// asked and to whoever is responsible for the bot; the others see who is answering and where).
+function botsPanel() {
+  const list = S.data?.botsWorking || [];
+  const asks = S.data?.botApprovals || [];
+  if (!list.length && !asks.length) return h('div.bot-panel', h('p.muted.pop-note', tr('No bot is answering now.')));
+  return h('div.bot-panel', asks.length > 0 && [popSep(tr('Waiting for your approval')), botAsks(asks)], list.map(b => [
+    popSep(`${userName(b.user_id)} · ${whereOf(b)} · ${b.done ? tr('answer finished') : elapsed(b.started)}`),
+    b.steps == null ? h('p.muted.pop-note', tr('Only whoever asked sees the steps.'))
+      : !b.steps.length ? h('p.muted.pop-note', tr('Reading the request…'))
+        : h('ol.bot-steps', b.steps.map(st => {
+          const i = st.kind === 'run' ? st.text.indexOf(': org ') : -1;
+          return h('li', { class: `st-${st.kind}` },
+            st.kind === 'run' || st.kind === 'ask' ? [st.kind === 'ask' && h('span', tr('asks: ')), i > 0 ? [h('span', st.text.slice(0, i)), h('code', st.text.slice(i + 2))] : h('code', st.text)] : st.text);
+        })),
+    botLive([b]),
+  ]));
+}
+
+function toggleBotsPanel() {
+  if (popOpen('bots')) return closePop();
+  if (!S.data?.botsWorking?.length && !S.data?.botApprovals?.length) return;
+  const r = statusDot.getBoundingClientRect();
+  popAt(r.left, r.bottom + 6, botsPanel, 'bots', statusDot);
+  const p = document.querySelector('.popmenu');
+  if (p) p.scrollTop = p.scrollHeight; // the last step in view
+}
 const titleEl = h('h1.vtitle');
 const viewEl = h('div#view');
 const navLinks = new Map();
@@ -372,7 +411,26 @@ function updateStatus() {
   if (!S.online) { cls = 'off'; title = navigator.onLine ? tr('Server not reachable') : tr('Offline'); }
   else if (S.live) { cls = 'live'; title = tr('Synced in real time'); }
   else { cls = 'wait'; title = tr('Reconnecting…'); }
-  statusDot.className = `status ${cls}`;
+  // A bot answering (its agent says so): a ring turns around the dot; the tooltip says who and on what.
+  const busy = (S.data?.botsWorking || []).filter(b => !b.done).map(b => tr('{bot} is answering ({where})', {
+    bot: userName(b.user_id), where: b.entry ? (S.data.entryById.get(b.entry)?.title || tr('entry {id}', { id: b.entry })) : b.where,
+  }));
+  // A bot waiting for an approval this person may give: the dot turns amber.
+  const asks = (S.data?.botApprovals || []).map(a => tr('{bot} asks for your approval: {what}', { bot: userName(a.bot), what: a.what }));
+  statusDot.className = `status ${cls}${busy.length ? ' busy' : ''}${asks.length ? ' ask' : ''}`;
+  if (busy.length || asks.length) title = [title, ...asks, ...busy, tr('Click to see what it is doing')].join('\n');
+  statusDot.tabIndex = busy.length || asks.length ? 0 : -1;
+  if (busy.length || asks.length) statusDot.setAttribute('role', 'button');
+  else statusDot.removeAttribute('role');
+  // The panel open: redrawn with the new steps, the last one in view.
+  // Only the panel scrolls (scrollIntoView would also move the page in Safari), and only if it was at the bottom:
+  // whoever scrolled up to read stays there.
+  if (popOpen('bots')) {
+    const p = document.querySelector('.popmenu');
+    const atBottom = !p || p.scrollHeight - p.scrollTop - p.clientHeight < 40;
+    popRefresh('bots');
+    if (p && atBottom) p.scrollTop = p.scrollHeight;
+  }
   statusDot.title = pending ? tr('{status} — {n} queued', { status: title, n: pending }) : title;
   statusDot.textContent = pending ? String(pending) : '';
 }

@@ -24,6 +24,8 @@ It works the same on a Mac today and on a Raspberry Pi tomorrow: only the place 
    ```
 
    `.env` is excluded from git: the token does not end up in the repository. The token lets whoever has it run your tunnel: keep it like a password.
+
+   On a **Mac** add `TUNNEL_PROTOCOL=http2` too: Docker Desktop carries UDP badly, and with the default protocol (QUIC, over UDP) the tunnel stops answering after a while (the site times out while it works at localhost). On Linux and on the Raspberry Pi it is not needed.
 4. Start the tunnel:
 
    ```bash

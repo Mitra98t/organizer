@@ -7,7 +7,7 @@
 // included) stays in memory and is only re-attached; the pins are updated.
 // Several viewers can be open together (side-by-side review, #/review?d=1,2,3).
 import { backlinksBox } from './views.js';
-import { h, icon, S, ui, api, act, render, richText, mdText, fmtTime, fmtSize, userName, toast, trashIt, autosize, itemAttrs, save, docFileUrl, dkAttrs, kindLabel, kindPicker, docName, renameDoc, can, roClass, isReadOnly, shareBox, askConfirm} from './core.js';
+import { h, icon, S, ui, api, act, render, richText, mdText, fmtTime, fmtSize, userName, toast, trashIt, autosize, itemAttrs, save, load, docFileUrl, dkAttrs, kindLabel, kindPicker, docName, renameDoc, can, roClass, isReadOnly, shareBox, askConfirm} from './core.js';
 import { moveDoc } from './pickers.js';
 import { today } from './parse.js';
 import { tr, trn } from './i18n.js';
@@ -35,18 +35,26 @@ function loadPdfjs() {
 // Links pointing to a PDF: loaded live through the server (see server/remote.js).
 // A document's file; for the preview of an attachment (d.blob) it is already here (and the CSP does not allow reading blob:).
 const fileOf = d => (d.blob ? Promise.resolve(new Response(d.blob)) : fetch(docFileUrl(d), { credentials: 'same-origin' }));
-const isPdfLink = d => d.url && /\.pdf$/i.test((() => { try { return new URL(d.url).pathname; } catch { return ''; } })());
+const linkPath = d => { try { return new URL(d.url).pathname; } catch { return ''; } };
+const isPdfLink = d => d.url && /\.pdf$/i.test(linkPath(d));
+// A link to an image: the browser loads it itself, like opening the link (many sites, Wikimedia for one, refuse the
+// downloads of a server; the PDFs and the pages instead go through the server, see remote.js and webpage.js).
+const isImageLink = d => d.url && /^https:/i.test(d.url) && /\.(jpe?g|png|gif|webp|avif|svg)$/i.test(linkPath(d));
+const imageSrc = d => (d.url && !d.src ? d.url : docFileUrl(d, { inline: true }));
 
 const MODEL_EXT = /\.(stl|3mf|stp|step)$/i;
 const CAD_MAX = 40 * 1024 * 1024;
 
 export function kindOf(d) {
   if (isPdfLink(d)) return 'pdf';
+  if (isImageLink(d)) return 'image';
   if (d.url) return 'web';
   if (MODEL_EXT.test(d.filename || '')) return 'model';
   if (/\.dxf$/i.test(d.filename || '')) return 'cad';
   if (d.mime === 'application/pdf' || /\.pdf$/i.test(d.filename || '')) return 'pdf';
   if (/^image\/(png|jpeg|gif|webp)$/.test(d.mime || '')) return 'image';
+  // An uploaded web page: shown like a link's copy, cleaned by the server (not a mail attachment's preview: its source).
+  if (!d.blob && (d.mime === 'text/html' || /\.html?$/i.test(d.filename || ''))) return 'web';
   if (TABLE_EXT.test(d.filename || '') || d.mime === 'text/csv' || d.mime === 'text/tab-separated-values') return 'table';
   if (/^text\//.test(d.mime || '') || /\.(txt|log|md|ini|cfg|json|ya?ml|h|c|cpp|py|sh)$/i.test(d.filename || '')) return 'text';
   return 'none';
@@ -60,7 +68,7 @@ const thumbs = new Map(); // "id:sha256" → Promise of an element
 export function docThumb(d, width = 300) {
   const kind = kindOf(d);
   const key = `${d.id}:${d.sha256 || d.url}`;
-  if (kind === 'image') return Promise.resolve(h('img.peek-img', { src: docFileUrl(d, { inline: true }), alt: '' }));
+  if (kind === 'image') return Promise.resolve(h('img.peek-img', { src: imageSrc(d), alt: '', referrerpolicy: 'no-referrer' }));
   if (kind === 'cad' && (d.size ?? 0) < CAD_MAX) {
     if (!thumbs.has(key)) thumbs.set(key, cadImage(d).then(x => x.url).catch(() => null));
     return thumbs.get(key).then(src => src && h('img.peek-img.cad', { src, alt: '' }));
@@ -99,6 +107,34 @@ export function docThumb(d, width = 300) {
   return Promise.resolve(null);
 }
 
+// ---------- adding a note at a point ----------
+// The Add note button puts the viewer in "placing" mode: the pointer becomes a note and the next click on the
+// document puts the note there (then the mode ends); Esc or the button again cancels it.
+function hintOf(v) {
+  if (v.preview) return '';
+  if (v.placing) return tr('Click on the document where the note goes · Esc to cancel');
+  if (v.kind === 'model') return tr('Drag to rotate, right button to pan, wheel to zoom');
+  if (v.kind === 'pdf') return tr('Select some text for a note on that text; drag a pin to move it');
+  return pinnable(v) ? tr('Drag a pin to move it') : '';
+}
+function setPlacing(v, on) {
+  if (on && isReadOnly(v.el)) return toast(tr('Read only: no notes can be added'), { err: true });
+  if (on) for (const o of viewers.values()) if (o !== v && o.placing) setPlacing(o, false);
+  v.placing = !!on;
+  for (const el of [v.el, v.scroller]) el.classList.toggle('placing', v.placing);
+  v.addBtn?.classList.toggle('on', v.placing);
+  v.addBtn?.setAttribute('aria-pressed', String(v.placing));
+  if (v.hintEl) v.hintEl.textContent = hintOf(v);
+}
+document.addEventListener('keydown', ev => {
+  if (ev.key !== 'Escape') return;
+  const v = [...viewers.values()].find(o => o.placing);
+  if (!v) return;
+  ev.preventDefault();
+  ev.stopImmediatePropagation(); // Esc only cancels the note, it does not also leave the full window
+  setPlacing(v, false);
+}, true);
+
 // ---------- viewer (persistent) ----------
 function getViewer(d) {
   if (viewers.has(d.id)) return viewers.get(d.id);
@@ -117,15 +153,23 @@ function getViewer(d) {
         h('button.btn.sm.ghost', { onclick: () => setZoom(v, 1) }, tr('Fit')),
         v.pageLabel,
       ],
-      v.kind === 'web' && [
+      // An uploaded .html: its scripts run (isolated) or only its content, chosen per document.
+      v.kind === 'web' && !d.url && (v.runBtn = h('button.btn.sm.ghost.dv-run', {
+        title: tr('Its scripts run isolated from Organizer: they cannot read the app nor your data. Content only shows the page without them'),
+        onclick: () => { save(runKey(d), !runsScripts(d)); openWeb(v, d); },
+      })),
+      v.kind === 'web' && d.url && [
         v.savedLabel = h('span.muted.dv-saved'),
         h('button.btn.sm.ghost', { title: tr('Download the page again from the site'), onclick: () => refreshWeb(v) }, icon('restore'), tr('Update')),
       ],
       h('span.grow'),
-      h('span.muted.dv-hint', v.preview ? '' : v.kind === 'model'
-        ? tr('Drag to rotate, right button to pan, wheel to zoom. Click on the model for a note at that point')
-        : v.kind === 'pdf' ? tr('Click for a note at that point or select some text for a note on that text; drag a pin to move it')
-          : pinnable(v) ? tr('Click on the document to add a note at that point, drag a pin to move it') : ''),
+      v.hintEl = h('span.muted.dv-hint', hintOf(v)),
+      // A note at a point: first this button, then a click on the document (setPlacing). A click alone does what it
+      // does on the document (a link, a section that opens, the text): it never makes a note.
+      !v.preview && pinnable(v) && (v.addBtn = h('button.btn.sm.dv-add', {
+        title: tr('Add a note at a point: then click on the document where it goes (Esc to cancel)'),
+        'aria-pressed': 'false', onclick: () => setPlacing(v, !v.placing),
+      }, icon('log'), tr('Add note'))),
       searchable(v) && h('button.icon-btn', { title: tr('Search in the document ({key}F)', { key: MOD }), onclick: () => openSearch(v) }, icon('search'))),
     searchBar(v),
     // Web page: the scrolling box stays out of the view (see web.js), here only its space.
@@ -163,6 +207,7 @@ function destroyViewer(v) {
   if (v.blobUrl) URL.revokeObjectURL(v.blobUrl);
   closePdf(v);
   v.webObs?.disconnect();
+  if (v.onMsg) window.removeEventListener('message', v.onMsg);
   if (v.kind === 'web') unplace(v.scroller);
   viewers.delete(v.id);
 }
@@ -235,7 +280,7 @@ async function openPdf(v, d) {
 }
 
 function openImage(v, d) {
-  const img = h('img.dv-img', { src: docFileUrl(d, { inline: true }), alt: d.filename || '', draggable: 'false' });
+  const img = h('img.dv-img', { src: imageSrc(d), alt: d.filename || '', draggable: 'false', referrerpolicy: 'no-referrer' });
   img.onload = () => {
     const wrap = newPage(v, 1, img.naturalWidth, img.naturalHeight, { img });
     v.pagesEl.replaceChildren(wrap);
@@ -248,7 +293,18 @@ function openImage(v, d) {
 // to the space like a PDF page. The frame does not take the clicks (they make notes); its height is measured again
 // while the images arrive.
 const WEB_MAX_H = 60000;
+// An uploaded .html runs its scripts unless "Content only" was chosen for it (on this device).
+const runKey = d => `org.htmlRun.${d.id}`;
+const runsScripts = d => !d.url && load(runKey(d), true) !== false;
+
 async function openWeb(v, d) {
+  if (v.runBtn) {
+    const on = runsScripts(d);
+    v.runBtn.replaceChildren(icon(on ? 'pause' : 'check'), on ? tr('Content only') : tr('Run scripts'));
+    v.runBtn.classList.toggle('on', on);
+  }
+  window.removeEventListener('message', v.onMsg || (() => {}));
+  if (runsScripts(d)) return openWebRun(v, d);
   v.pagesEl.replaceChildren(h('div.empty', tr('Loading the page…')));
   v.src = `api/docs/${d.id}/page`;
   try {
@@ -261,6 +317,45 @@ async function openWeb(v, d) {
   const wrap = newPage(v, 1, WEB_W, 900, { frame });
   wrap.classList.add('web');
   frame.addEventListener('load', () => webLoaded(v, frame));
+  v.pagesEl.replaceChildren(wrap);
+}
+
+// The page with its scripts: in a frame of its own origin (no allow-same-origin), reached with a short-lived token.
+// The app cannot look inside it: its height and its links arrive as messages from the bridge the server put in it.
+async function openWebRun(v, d) {
+  v.pagesEl.replaceChildren(h('div.empty', tr('Loading the page…')));
+  let src;
+  try {
+    ({ src } = await api('POST', `/docs/${d.id}/run`));
+    await checkPage(src);
+  } catch (e) {
+    return viewers.get(v.id) === v && fail(v, tr('Cannot show the page: {error}', { error: e.message }));
+  }
+  if (viewers.get(v.id) !== v) return;
+  v.src = src;
+  const frame = h('iframe.web-frame', { src, sandbox: 'allow-scripts allow-forms', referrerpolicy: 'no-referrer', title: tr('Web page'), tabindex: '-1' });
+  const wrap = newPage(v, 1, WEB_W, 900, { frame });
+  wrap.classList.add('web');
+  frame.style.height = '900px';
+  const p = v.pages[0];
+  v.onMsg = ev => {
+    if (ev.source !== frame.contentWindow || viewers.get(v.id) !== v) return;
+    const m = ev.data || {};
+    if (m.organizer === 'height' && Number.isFinite(m.h)) {
+      const H = Math.min(WEB_MAX_H, Math.max(200, Math.round(m.h)));
+      if (Math.abs(H - p.h) >= 2 || !frame.dataset.sized) {
+        frame.dataset.sized = '1';
+        p.h = H;
+        frame.style.height = `${H}px`;
+        layout(v);
+      }
+      if (v.status !== 'ready') ready(v);
+      else updatePins(v);
+    } else if (m.organizer === 'open' && /^https?:\/\//i.test(String(m.url))) {
+      window.open(String(m.url), '_blank', 'noopener,noreferrer');
+    }
+  };
+  window.addEventListener('message', v.onMsg);
   v.pagesEl.replaceChildren(wrap);
 }
 
@@ -281,6 +376,14 @@ function webLoaded(v, frame) {
     frame.style.height = `${H}px`;
     layout(v);
   };
+  // The page takes the clicks (outside "Add note"): its links open in a new tab, the frame keeps the page the notes
+  // are on; links to a point of the same page do nothing (the page has no scroll of its own).
+  doc.addEventListener('click', ev => {
+    const a = ev.target.closest?.('a[href]');
+    if (!a) return;
+    ev.preventDefault();
+    if (/^https?:/i.test(a.href) && !a.getAttribute('href').startsWith('#')) window.open(a.href, '_blank', 'noopener,noreferrer');
+  }, true);
   frame.style.height = '900px'; // the window the page is drawn for, then as tall as the content
   measure();
   v.webObs?.disconnect();
@@ -328,13 +431,23 @@ async function openCad(v, d) {
   }
 }
 
+const isMarkdown = d => /\.(md|markdown)$/i.test(d.filename || '') || d.mime === 'text/markdown';
+
+function drawMarkdown(v) {
+  v.textEl.classList.remove('src');
+  v.textEl.replaceChildren(...mdText(v.rawText, { soft: true }));
+}
+
 async function openText(v, d) {
   if (d.size > TEXT_MAX) return fail(v, tr('Text file too large for the preview ({size}): download it.', { size: fmtSize(d.size) }));
   try {
     const r = await fileOf(d);
     if (!r.ok) throw new Error(tr('error {status}', { status: r.status }));
     v.rawText = await r.text();
-    v.pagesEl.replaceChildren(v.textEl = h('pre.dv-text', v.rawText));
+    // Markdown (.md): laid out like a page; while searching, the text as it is with the words marked.
+    v.markdown = isMarkdown(d);
+    v.pagesEl.replaceChildren(v.textEl = v.markdown ? h('div.dv-text.dv-md') : h('pre.dv-text', v.rawText));
+    if (v.markdown) drawMarkdown(v);
     v.status = 'ready';
   } catch (e) {
     fail(v, tr('Cannot read the file: {error}', { error: e.message }));
@@ -446,9 +559,10 @@ function clickModel(v, ev) {
   const down = v.down;
   v.down = null;
   if (!down || down.b !== 0 || Math.hypot(ev.clientX - down.x, ev.clientY - down.y) > 4) return;
-  if (isReadOnly(v.stageEl) || ev.target.closest('.dv-pin')) return;
+  if (!v.placing || isReadOnly(v.stageEl) || ev.target.closest('.dv-pin')) return; // a note only after Add note
   const p = v.stage.pick(ev.clientX, ev.clientY);
   if (!p) return; // click outside the model
+  setPlacing(v, false);
   for (const o of viewers.values()) o.draft = null;
   v.draft = { page: 1, ...p, fresh: true };
   openNotes(v);
@@ -832,6 +946,8 @@ function showMatch(v, i) {
 function drawMatches(v) {
   if (v.kind === 'text') {
     if (!v.textEl) return;
+    if (v.markdown && !(v.matches || []).length) return drawMarkdown(v);
+    if (v.markdown) v.textEl.classList.add('src');
     const parts = [];
     let last = 0;
     (v.matches || []).forEach((m, i) => {
@@ -892,6 +1008,8 @@ function clickPage(v, num, wrap, ev) {
     openNotes(v);
     return selectNote(hit.n.id, false);
   }
+  if (!v.placing) return; // a note only after Add note
+  setPlacing(v, false);
   for (const o of viewers.values()) o.draft = null; // one note being prepared at a time
   v.draft = { page: num, x, y, fresh: true };
   openNotes(v);
@@ -1356,8 +1474,14 @@ export function docMeta(d) {
     }));
 }
 
+// A document that is a link: the page it comes from, in a new tab (a button with its name at the top right, an icon in
+// the narrow columns of the review).
+const originalPage = (d, small = false) => d.url && h(small ? 'a.icon-btn.sm' : 'a.chip', {
+  href: d.url, target: '_blank', rel: 'noopener noreferrer', title: tr('Open the original page: {url}', { url: d.url }),
+}, icon('external'), !small && tr('original page'));
+
 const fileButtons = d => [h('button.icon-btn', { title: tr('Move or copy to another item'), onclick: () => moveDoc(d) }, icon('copy')), d.url
-  ? h('a.icon-btn', { href: d.url, target: '_blank', rel: 'noopener noreferrer', title: tr('Open the original link: {url}', { url: d.url }) }, icon('link'))
+  ? originalPage(d)
   : [
   h('a.icon-btn', { href: docFileUrl(d, { inline: true }), target: '_blank', rel: 'noopener', title: tr('Open the original file') }, icon('link')),
   h('a.icon-btn', { href: docFileUrl(d), download: '', title: tr('Download') }, icon('download')),
@@ -1434,6 +1558,7 @@ export function viewReview(_id, query = {}) {
           h('button.icon-btn.sm', { title: tr('Rename'), onclick: () => renameDoc(d) }, icon('edit')),
           docMeta(d),
           h('span.grow'),
+          originalPage(d, true),
           notesChip(d, v),
           h('button.icon-btn.sm', { title: tr('Remove from the review'), onclick: () => { location.hash = reviewHash(ids.filter(x => x !== id)); } }, icon('x'))),
         docBody(d, v));

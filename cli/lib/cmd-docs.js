@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { c, fail, table, heading, rich, fmtSize, fmtTime, openExternal } from './term.js';
+import { c, fail, table, heading, rich, fmtSize, fmtTime, openExternal, localPath } from './term.js';
 import { itemRef, numRef, userName, linkRefs } from './data.js';
 import { tr, trn } from './i18n.js';
 
@@ -33,7 +33,7 @@ const KIND_BY_EXT = {
 const guessKind = file => Object.keys(KIND_BY_EXT).find(k => KIND_BY_EXT[k].includes(path.extname(file).toLowerCase())) || 'altro';
 
 // The workspace's kinds (the built-in ones plus those added in the app or with org doc kinds --add).
-async function checkKind(ctx, k) {
+export async function checkKind(ctx, k) {
   if (k === undefined) return undefined;
   const kinds = (await ctx.data()).docKinds || DOC_KINDS;
   const key = KIND_ALIAS[k.toLowerCase()] || k.toLowerCase();
@@ -48,7 +48,7 @@ export async function docRef(ctx, ref) {
 }
 
 // Name from the server's Content-Disposition, cleaned up: no paths and no hidden files.
-function safeName(cd, fallback) {
+export function safeName(cd, fallback) {
   const m = cd?.match(/filename\*=UTF-8''([^;]+)/i);
   let name = m ? decodeURIComponent(m[1]) : cd?.match(/filename="([^"]+)"/)?.[1] || fallback;
   name = path.basename(name.replace(/\\/g, '/')).replace(/[\x00-\x1f]/g, '').replace(/^\.+/, '');
@@ -61,6 +61,7 @@ export async function download(ctx, d, dest, { force = false } = {}) {
   const name = safeName(res.headers.get('content-disposition'), `document-${d.id}`);
   let out = path.resolve(dest || '.');
   if (!dest || (fs.existsSync(out) && fs.statSync(out).isDirectory())) out = path.join(out, name);
+  localPath(out);
   if (fs.existsSync(out) && !force) fail(tr('{file} already exists (--force to overwrite it)', { file: out }));
   await pipeline(Readable.fromWeb(res.body), fs.createWriteStream(out));
   return out;
@@ -94,9 +95,9 @@ export default {
     summary: tr('uploads files to an item; kind with -k (org doc kinds for the list), without -k it is guessed from the extension'),
     options: { kind: { type: 'string', short: 'k' }, version: { type: 'string', short: 'V' }, label: { type: 'string' } },
     async run(ctx, [ref, ...files], o) {
-      const it = itemRef(await ctx.data(), ref ?? fail(tr('On which item?')));
       if (!files.length) fail(tr('Which files?'));
-      for (const f of files) if (!fs.existsSync(f) || !fs.statSync(f).isFile()) fail(tr('{file}: no such file', { file: f }));
+      for (const f of files) if (!fs.existsSync(localPath(f)) || !fs.statSync(f).isFile()) fail(tr('{file}: no such file', { file: f }));
+      const it = itemRef(await ctx.data(), ref ?? fail(tr('On which item?')));
       const ids = [];
       for (const file of files) {
         const kind = (await checkKind(ctx, o.kind)) ?? guessKind(file);

@@ -3,6 +3,51 @@
 What's new in each version, most recent first. Versions are the git tags (`v0.7`, `v0.6.2`…); the number in `package.json` is the same.
 Updating needs nothing by hand: the database migrates by itself at startup (the schema version is given when it changes).
 
+## 0.33.0 — 2026-12-14
+The release of the **bots**: accounts for an AI assistant that take part in the workspace like a person and answer by themselves through Claude Code, on a computer of yours. Also mail conversations and whole topics shared with others, `.html` and Markdown documents, and a new chat.
+
+**Bots**
+- **Bots**: an account for a program (an AI assistant like Claude, a script) that takes part in the workspace like a person: it is mentioned (`+claude`), assigned things, writes in the chat and adds entries with its own name, marked **bot** everywhere, so what it does never looks done by you. A bot belongs to **one workspace**: no password, only a token that works there; its admins add it, rename it, give it a new token or remove it, and see everything it creates.
+- **Bots that answer by themselves**: `make agent` asks for a bot's token and starts a service on your computer (on macOS at every login; on Linux it prints the line for a systemd unit) that stays connected with it. When the bot is mentioned in the chat, written to in a channel with only the two of you, or mentioned, assigned or shared an entry, it answers through **Claude Code** in the same channel, or with an update on the entry (and marks done what it did). The agent speaks the Agent Client Protocol (`npm install -g @agentclientprotocol/claude-agent-acp` once), so another ACP agent (Codex, OpenCode, Gemini…) can be the engine too; Organizer is reached through **`org mcp`**. What a bot reads and changes is decided by its permissions, like for a person. `make agent-log`, `make agent-off`, `make agent-on MAX= MODEL= EFFORT=`; CLI: `org agent add | ls | rm | run`.
+- **Conversations**: after a mention, your next messages in that channel reach the bot without the tag for 10 minutes; it answers only what is meant for it. It keeps the conversation open while people write, remembering what was said and done, until its minutes without messages (default 30) or `/new`. Bots answer briefly (one line when something is done) and put long texts where they belong. They answer other bots up to a few **messages in a row** (default 3), then wait for a person, so two bots cannot go on forever. `[[links]]` in a message reach the bot with their name and the command that opens them.
+- **A folder, tools and a memory**: each bot works in a folder on the computer of its agent, kept between requests: its `memory.md`, the documents it downloads (it reads datasheets, PDFs included, and photos), its scripts and designs. Besides every `org` command it can run the programs chosen for it (default `kicad-cli`, `python3`, `node`, which can read their own settings and libraries), the tools of the MCP servers in `~/.config/organizer/agents/mcp.json` (e.g. SolidCraft) and the web. Claude Code's sandbox keeps it in its folders, without network: when it needs a library or a program it asks in the chat and stops.
+- **Settings → Agents**, per bot: **Active / Paused** (**Pause all**), whether its agent is connected and on which computer, the engine, **instructions** on who it is and how it behaves, its folders, programs, web, MCP servers, Claude's **model** and **effort**, answers an hour, minutes it follows a conversation, messages in a row to bots, the name shown. It applies from the next answer. New permission **Manage the agents** for people who are not admins.
+- **Approvals and Stop**: what a bot may not do by itself it asks with a card in the channel: **Allow**, **Always allow** or **Deny** (unanswered for 4 minutes it is a no). Per bot it asks before every change, before deleting and for programs outside its list (the default), or never; installing and downloading stay refused. While a bot answers, **Stop** ends it.
+- **You see what a bot does**: a ring turns around the connection dot while it answers; a click on it shows the steps live (the commands it runs, the tools it calls, what it writes) to whoever asked and to whoever manages it.
+- **Access to people's things**: per person and per area (todos, journal, mail with the received conversations, projects, contacts, notes on documents), either what the person creates or everything they see: e.g. a bot sees everything Anna sees and nothing of Luca's, a personal companion. The person is notified and finds it in Settings → Privacy → **Bots that see your things**.
+- **Bots of one's own**: the permission **Create their own bots** (Settings → Permissions) lets a person make bots, run their agent on their own computer with their own Claude account, answer their approvals and give them access to their own things. Settings → Agents tells them what to run there. The admins see every bot and can change or remove it.
+- **`org mcp`** works for any MCP client too (Claude Desktop, Claude Code: command `org`, args `["mcp"]`), with the account the CLI is signed in with.
+
+**Tokens and CLI**
+- **Tokens bound to a workspace**: a person's API tokens can be created for the current workspace only; such a token cannot reach other workspaces, the account or the personal mail.
+- **Terminal** in Settings → CLI and tokens: on which computers the CLI is signed in, with its version (an older one is marked) and last use; **Connect a computer** gives the `org login … --token …` command to paste there.
+- New commands: `org notifications`; `org mail threads`, `thread`, `reply` (prepares the reply like **Reply** in the app), `topic`, `link` / `unlink`, `attachment`, `save` (a received attachment onto an item) and `eml`. `org whoami` says when the account is a bot.
+
+**Mail**
+- **Conversations shared with +person**: `+marco` in a conversation's links field, or **Visible to**. Marco reads it, the attachments too; archive, star, links and the rest stay yours. Whoever a conversation is shared with can **prepare a reply**: you are told and send it from your Thunderbird, from your address.
+- **Whole topics**: **Visible to** next to a topic's title shares all its conversations, also those that join it later; `[[topic:4]]` links to a topic from any text. A topic with only one conversation goes into that conversation's projects; **whole topic** moves a conversation's project to its topic.
+- **Projects as chips** next to the other filters, with how many topics each has.
+- **Received attachments to download**: a **download** chip next to "preview" and "→ inventory".
+- **A conversation as one .eml**: the **.eml** button (or `org mail eml t148`) downloads it in one file that any mail client opens and forwards as it is, with the original messages from Thunderbird, or rebuilt from the copy here when Thunderbird is not open. **Thunderbird extension 1.10**: download it again from Settings → Mail (token and settings stay).
+- Settings → Your workspaces: whoever is not an admin sees why the name cannot be changed, and who can.
+
+**Documents**
+- **`.html` files** are shown as pages, with notes. **Run scripts** runs them isolated, with an origin of their own and a link that lasts 5 minutes, so they cannot read Organizer, your data or your cookies; **Content only** shows them cleaned. The choice is remembered per document on that device.
+- **Markdown files** (`.md`) are laid out like a page; notes and other Markdown in the app understand tables and headings down to the sixth level.
+- **Notes at a point only with Add note**: a click on a document no longer makes a note; **Add note** turns the pointer into a pin with a +. Web pages and `.html` take the clicks (links, sections, selecting text).
+- **Link documents**: a link to an image shows the image, with notes; pages built by JavaScript (shops) show a card with their title, images, price and description; an **original page** button opens where it comes from; when a site refuses, the reason arrives instead of "Error 502".
+
+**Chat and notifications**
+- **The chat, redone**: the channel is a panel; round avatars with initials, a **New messages** line, an arrow back to the latest, a box that grows with the text and ends with the send button. On a phone the channels sit in a row.
+- **Bubbles**: Settings → Appearance → **Messages** chooses between rows and bubbles.
+- **Chat commands** with suggestions after `/`: `/new`, `/stop`, `/mute`, `/unmute`, `/help`.
+- **A sound for notifications** with the app open: Settings → Notifications → **Sound**, per device.
+
+**Running it**
+- Backups can go in a folder of their own: `ORGANIZER_BACKUPS=/path` in `.env`, like `ORGANIZER_DATA`.
+- Cloudflare Tunnel on a Mac: `TUNNEL_PROTOCOL=http2` in `.env`, because over Docker Desktop the default QUIC stops answering after a while (see docs/DEPLOY.md).
+- Databases: workspace schema version 32; the accounts database gets bots, tokens' workspace and the agents' settings. Both migrate by themselves.
+
 ## 0.32.0 — 2026-11-18
 - **Right-click menu**: on an inventory code or row (also the codes inside entries, mails and documents), an entry, a project or its `@tag`, a document, a contact or a mail conversation, a right click opens a small menu: **copy the code** (or code and description, firmware version, position), the title or name, the link, or **open** it. Elsewhere, in fields, on selected text or with Shift held down the browser's usual menu stays. On Android: hold.
 - Copying works also where the browser refuses the clipboard (some embedded browsers, pages without https) instead of opening the "Copy:" window.

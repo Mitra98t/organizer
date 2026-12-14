@@ -1,11 +1,13 @@
 // Mail by topic (see migrations v19-v21 in db.js): data and helpers used by /api/sync, by entry creation and by the
-// bridge with Thunderbird. Everything is personal (owner_id): nobody else sees a person's mail.
+// bridge with Thunderbird. Everything is personal (owner_id): nobody else sees a person's mail, except the
+// conversations they share (+person, "Visible to": shares kind 'mail', v29), which the others read and answer with
+// drafts that the owner sends.
 //  - a topic gathers one or more conversations (mail_threads); by default each conversation has its own;
 //  - a conversation is the tree of its messages (in_reply_to, refs) plus the mails written in Organizer;
 //  - archiving applies to the conversation; a topic is archived when all of its conversations are.
 // PVIS_ANY comes from api.js (which imports this file): it is used only inside functions, never at load time.
 import { db } from './db.js';
-import { PVIS_ANY } from './api.js';
+import { PVIS_ANY, TVIS_ANY } from './api.js';
 import { now } from './util.js';
 import { tr } from './i18n.js';
 
@@ -77,7 +79,23 @@ function matcher(text) {
   };
 }
 
-const linkAuto = (threadId, kind, id) => db.prepare('INSERT OR IGNORE INTO mail_thread_links (thread_id, kind, target_id, auto) VALUES (?, ?, ?, 1)').run(threadId, kind, id);
+// A topic with only one conversation follows it into the projects: a project the conversation is linked to (by hand
+// or found in its mails) links the whole topic. Only when the link is new (one taken away from the topic by hand
+// does not come back by itself); with more conversations each keeps its own projects.
+export function topicFollows(threadId, projectId = null) {
+  const t = db.prepare('SELECT topic_id FROM mail_threads WHERE id = ? AND deleted_at IS NULL').get(threadId);
+  if (!t?.topic_id) return;
+  if (db.prepare('SELECT COUNT(*) AS n FROM mail_threads WHERE topic_id = ? AND deleted_at IS NULL').get(t.topic_id).n !== 1) return;
+  db.prepare(`INSERT OR IGNORE INTO mail_topic_links (topic_id, kind, target_id)
+    SELECT ?, 'progetto', target_id FROM mail_thread_links WHERE thread_id = ? AND kind = 'progetto' AND hidden = 0 AND (? IS NULL OR target_id = ?)
+      AND target_id IN (SELECT id FROM projects WHERE deleted_at IS NULL)`)
+    .run(t.topic_id, threadId, projectId, projectId);
+}
+
+const linkAuto = (threadId, kind, id) => {
+  const r = db.prepare('INSERT OR IGNORE INTO mail_thread_links (thread_id, kind, target_id, auto) VALUES (?, ?, ?, 1)').run(threadId, kind, id);
+  if (r.changes && kind === 'progetto') topicFollows(threadId, id);
+};
 
 export function autoLink(threadId, uid, text) {
   const has = matcher(text);
@@ -160,19 +178,23 @@ export function findThread(uid, { refs = [], subject = '', people = [], date = n
   return null;
 }
 
-// For /api/sync: the person's topics, conversations, messages (without the full text) and links. The links:
-// picked by hand, found in the messages, mentioned in the mails written in Organizer (entry_links, items,
-// projects); minus those removed by hand.
+// For /api/sync: the person's topics, conversations, messages (without the full text) and links, and those of the
+// conversations shared with them (with the topic they are in, to show them under its title). created_by = the
+// owner, as for the rest that is shared. Read or not is the owner's (it follows their Thunderbird): for the others
+// every message is read. The links: picked by hand, found in the messages, mentioned in the mails written in
+// Organizer (entry_links, items, projects); minus those removed by hand.
 export function threadsSync(uid) {
-  const own = 'SELECT id FROM mail_threads WHERE owner_id = $uid AND deleted_at IS NULL';
+  const own = `SELECT t.id FROM mail_threads t WHERE t.deleted_at IS NULL AND ${TVIS_ANY}`;
+  const topics = `SELECT id FROM mail_topics WHERE owner_id = $uid UNION SELECT topic_id FROM mail_threads WHERE id IN (${own})`;
   return {
-    mailTopics: db.prepare('SELECT id, title, hue, starred, created_at FROM mail_topics WHERE owner_id = $uid').all({ uid }),
-    topicLinks: db.prepare(`SELECT l.topic_id, l.kind, l.target_id FROM mail_topic_links l JOIN mail_topics t ON t.id = l.topic_id
-      WHERE t.owner_id = $uid`).all({ uid }),
-    mailThreads: db.prepare(`SELECT id, topic_id, subject, hue, starred, archived_at, last_at, created_at FROM mail_threads
+    mailTopics: db.prepare(`SELECT id, owner_id AS created_by, shared_all, title, hue, starred, created_at FROM mail_topics WHERE id IN (${topics})`).all({ uid }),
+    topicLinks: db.prepare(`SELECT l.topic_id, l.kind, l.target_id FROM mail_topic_links l WHERE l.topic_id IN (${topics})`).all({ uid }),
+    mailThreads: db.prepare(`SELECT id, owner_id AS created_by, shared_all, topic_id, subject, hue, starred, archived_at, last_at, created_at FROM mail_threads
       WHERE id IN (${own}) ORDER BY last_at DESC`).all({ uid }),
-    mailMsgs: db.prepare(`SELECT id, thread_id, entry_id, direction, message_id, in_reply_to, refs, from_addr, to_addr, cc, subject,
-      substr(body, 1, 240) AS snippet, attachments != '[]' AS has_att, date, read_at FROM mail_messages WHERE thread_id IN (${own}) ORDER BY date, id`).all({ uid }),
+    mailMsgs: db.prepare(`SELECT m.id, m.thread_id, m.entry_id, m.direction, m.message_id, m.in_reply_to, m.refs, m.from_addr, m.to_addr, m.cc, m.subject,
+      substr(m.body, 1, 240) AS snippet, m.attachments != '[]' AS has_att, m.date,
+      CASE WHEN t.owner_id = $uid THEN m.read_at ELSE COALESCE(m.read_at, m.date) END AS read_at
+      FROM mail_messages m JOIN mail_threads t ON t.id = m.thread_id WHERE m.thread_id IN (${own}) ORDER BY m.date, m.id`).all({ uid }),
     threadLinks: db.prepare(`SELECT * FROM (
       SELECT thread_id, kind, target_id, auto, 1 AS manual FROM mail_thread_links WHERE thread_id IN (${own}) AND hidden = 0
       UNION SELECT e.thread_id, l.kind, l.target_id, 1, 0 FROM entry_links l JOIN entries e ON e.id = l.entry_id

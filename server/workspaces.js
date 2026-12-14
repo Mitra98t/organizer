@@ -14,7 +14,7 @@ const getWs = (id, user, { admin = false } = {}) => {
   return ws;
 };
 
-route('GET', '/api/workspaces', ({ user }) => workspacesOf(user.id), { ws: false });
+route('GET', '/api/workspaces', ({ user }) => workspacesOf(user.id).filter(w => !user.bound || w.id === user.bound), { ws: false, bound: true });
 
 route('POST', '/api/workspaces', async ({ user, token, body }) => {
   const b = await body();

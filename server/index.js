@@ -17,6 +17,7 @@ import './workspaces.js';
 import './remote.js';
 import './webpage.js';
 import './tokens.js';
+import './bots.js';
 import './chat.js';
 import './feedback.js';
 import './notifications.js';
@@ -51,8 +52,9 @@ const MIME = {
 const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'same-origin',
-  // wasm-unsafe-eval: PDF.js decodes some PDF images with WebAssembly.
-  'Content-Security-Policy': "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: blob:; font-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
+  // wasm-unsafe-eval: PDF.js decodes some PDF images with WebAssembly. img-src https: the documents that are links to an
+  // image are loaded by the browser from their site (the app's own texts never make <img> from what people write).
+  'Content-Security-Policy': "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: blob: https:; font-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
 };
 
 async function handleApi(req, res, url, lang) {
@@ -71,7 +73,7 @@ async function handleApi(req, res, url, lang) {
   if (!bearer && req.method !== 'GET' && req.headers['x-requested-with'] !== 'organizer') throw new HttpError(403, 'Invalid request');
 
   const token = bearer ? null : parseCookies(req.headers.cookie).sid;
-  const auth = bearer ? resolveApiToken(bearer, req.headers['x-workspace']) : resolveAuth(token);
+  const auth = bearer ? resolveApiToken(bearer, req.headers['x-workspace'], req.headers['user-agent']) : resolveAuth(token);
   if (bearer && !auth) {
     logAccessOnce(req, 'token_refused', clientIp(req));
     throw new HttpError(401, 'Invalid or revoked token');
@@ -81,6 +83,8 @@ async function handleApi(req, res, url, lang) {
     id: auth.account.id, username: auth.account.username, name: auth.account.name,
     is_admin: auth.role === 'admin' ? 1 : 0, workspace_id: auth.ws?.id ?? null, api_token: auth.apiToken ?? null,
     perms: auth.perms, // permissions per area (null = everything)
+    bound: auth.bound ?? null, // token bound to this workspace: nothing outside it
+    bot: auth.account.kind === 'bot',
     lang,
   };
   // The interface language, kept for what is written to this person later (notifications, see notify.js).
@@ -90,6 +94,9 @@ async function handleApi(req, res, url, lang) {
   call.user = user;
   if (r.auth === 'admin' && !user.is_admin) throw new HttpError(403, 'Workspace admins only');
   if (r.ws && !user?.workspace_id) throw new HttpError(409, 'You are not in any workspace');
+  // A token bound to a workspace: the routes outside the workspaces (account, other workspaces, personal mail…) are
+  // closed, except those that limit themselves to its workspace (bound).
+  if (user?.bound && !r.ws && r.auth !== 'none' && !r.bound) throw new HttpError(403, 'This token works only inside its workspace');
   // The app area the route belongs to: read for GET, write for the rest (unless level says otherwise).
   if (r.area) assertCan(user, r.area, r.level || (req.method === 'GET' ? 'read' : 'write'));
 

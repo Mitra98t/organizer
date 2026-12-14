@@ -520,6 +520,80 @@ const MIGRATIONS = [
   `
   ALTER TABLE entries ADD COLUMN archived_at TEXT;
   `,
+  // v28: bots (accounts used by a program, see server/bots.js) marked in the copy of the members; bot_owner = the
+  // person responsible for it, who sees everything the bot creates.
+  `
+  ALTER TABLE users ADD COLUMN bot INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE users ADD COLUMN bot_owner INTEGER;
+  `,
+  // v29: a mail conversation can be shared too (shares kind 'mail', mail_threads.shared_all): the others read it and
+  // prepare reply drafts, its owner sends them. The CHECK on the kinds cannot change in place: the table is made
+  // again. A conversation that goes away for good (purged, moved to another workspace) takes its shares with it:
+  // its number may be given again to a new one.
+  `
+  CREATE TABLE shares_v29 (
+    kind TEXT NOT NULL CHECK (kind IN ('entry', 'project', 'contact', 'docnote', 'mail')),
+    obj_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+    PRIMARY KEY (kind, obj_id, user_id)
+  );
+  INSERT INTO shares_v29 (kind, obj_id, user_id) SELECT kind, obj_id, user_id FROM shares;
+  DROP TABLE shares;
+  ALTER TABLE shares_v29 RENAME TO shares;
+  CREATE INDEX shares_user ON shares(user_id, kind);
+  ALTER TABLE mail_threads ADD COLUMN shared_all INTEGER NOT NULL DEFAULT 0;
+  CREATE TRIGGER mail_threads_unshare AFTER DELETE ON mail_threads BEGIN
+    DELETE FROM shares WHERE kind = 'mail' AND obj_id = OLD.id;
+  END;
+  `,
+  // v30: a whole mail topic can be shared (shares kind 'mailtopic', mail_topics.shared_all): whoever receives it sees
+  // all of its conversations, also those that join it later, as if each were shared with them (api.js TVIS_ANY).
+  // The trigger of v29 names shares: it goes while the table is made again, then comes back.
+  `
+  DROP TRIGGER IF EXISTS mail_threads_unshare;
+  CREATE TABLE shares_v30 (
+    kind TEXT NOT NULL CHECK (kind IN ('entry', 'project', 'contact', 'docnote', 'mail', 'mailtopic')),
+    obj_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+    PRIMARY KEY (kind, obj_id, user_id)
+  );
+  INSERT INTO shares_v30 (kind, obj_id, user_id) SELECT kind, obj_id, user_id FROM shares;
+  DROP TABLE shares;
+  ALTER TABLE shares_v30 RENAME TO shares;
+  CREATE INDEX shares_user ON shares(user_id, kind);
+  ALTER TABLE mail_topics ADD COLUMN shared_all INTEGER NOT NULL DEFAULT 0;
+  CREATE TRIGGER mail_threads_unshare AFTER DELETE ON mail_threads BEGIN
+    DELETE FROM shares WHERE kind = 'mail' AND obj_id = OLD.id;
+  END;
+  CREATE TRIGGER mail_topics_unshare AFTER DELETE ON mail_topics BEGIN
+    DELETE FROM shares WHERE kind = 'mailtopic' AND obj_id = OLD.id;
+  END;
+  `,
+  // v31: bots given access to people's things (api.js, visibility): in an area (the kinds of entries todo, note, mail
+  // — mail also the received conversations —, projects, contacts, notes on documents) the bot sees what the person
+  // created (scope created) or everything the person sees (scope sees). granted_by: who gave it (an admin, whoever
+  // manages the agents, or the person to their own bot).
+  `
+  CREATE TABLE bot_access (
+    bot_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+    person_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+    area TEXT NOT NULL CHECK (area IN ('todo', 'note', 'mail', 'projects', 'contacts', 'docnotes')),
+    scope TEXT NOT NULL CHECK (scope IN ('created', 'sees')),
+    granted_by INTEGER,
+    granted_at TEXT NOT NULL,
+    PRIMARY KEY (bot_id, person_id, area)
+  );
+  CREATE INDEX bot_access_person ON bot_access(person_id);
+  `,
+  // v32: a topic with only one conversation goes into that conversation's projects (maildata.js topicFollows):
+  // the topics already there follow it now.
+  `
+  INSERT OR IGNORE INTO mail_topic_links (topic_id, kind, target_id)
+  SELECT t.topic_id, 'progetto', l.target_id FROM mail_thread_links l JOIN mail_threads t ON t.id = l.thread_id
+  WHERE l.kind = 'progetto' AND l.hidden = 0 AND t.deleted_at IS NULL AND t.topic_id IS NOT NULL
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id = l.target_id AND p.deleted_at IS NULL)
+    AND (SELECT COUNT(*) FROM mail_threads x WHERE x.topic_id = t.topic_id AND x.deleted_at IS NULL) = 1;
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

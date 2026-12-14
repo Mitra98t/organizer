@@ -14,6 +14,7 @@ import {
 import { HttpError, fail, now, bool, str, sendJson, clientIp } from './util.js';
 import { rev, openStream, dropUser, mailExtOn, mailExtVersion } from './events.js';
 import { chatSync, readKey } from './chatdata.js';
+import { botsWorking, canManageBots, canOwnBots, botApprovals } from './botstate.js';
 import { threadsSync, ensureEntryThread, autoLink, relinkItem, cleanSubject } from './maildata.js';
 import { notify, notificationsOf } from './notify.js';
 import { logAccess, logAccessOnce, alertBlocked, failedSince } from './access.js';
@@ -39,10 +40,12 @@ export const routes = [];
 // it, so the other clients are not told to read the data again.
 // area: the permission area (see perms.js) the route reads (GET) or writes; level forces it (e.g. 'read' for a
 // POST that changes nothing). Entries have their area by kind: the routes check it themselves.
-export function route(method, pattern, handler, { auth = 'user', ws = auth !== 'none', quiet = false, area = null, level = null } = {}) {
+// bound: a route without workspace (ws: false) that a token bound to one workspace can still use, because it limits
+// itself to that workspace (user.bound); the others are refused to such tokens.
+export function route(method, pattern, handler, { auth = 'user', ws = auth !== 'none', quiet = false, area = null, level = null, bound = false } = {}) {
   const keys = [];
   const re = new RegExp('^' + pattern.replace(/:(\w+)/g, (_, k) => { keys.push(k); return '([^/]+)'; }) + '$');
-  routes.push({ method, pattern, re, keys, handler, auth, ws, quiet, area, level });
+  routes.push({ method, pattern, re, keys, handler, auth, ws, quiet, area, level, bound });
 }
 
 // ---------- visibility ----------
@@ -50,19 +53,40 @@ export function route(method, pattern, handler, { auth = 'user', ws = auth !== '
 // contacts and notes on documents are shared with some people (+person, shares table) or with everyone (+all,
 // shared_all). This applies to admins too. An entry is also seen by whoever has to do it (assignee), a subtask by
 // whoever sees the entry above. The *_ANY versions include what is in the trash too (deleted_at set).
-const sharedWith = (kind, a) => `(${a}.created_by = $uid OR ${a}.shared_all = 1
-  OR EXISTS (SELECT 1 FROM shares s WHERE s.kind = '${kind}' AND s.obj_id = ${a}.id AND s.user_id = $uid))`;
+// What a bot creates is seen by the workspace's admins too, and by whoever made the bot (see server/bots.js).
+// A bot also sees what it was given access to (bot_access, Settings → Agents): in an area, what a person created
+// (scope created) or everything that person sees (scope sees). Each rule is written for a viewer `who` ($uid, or the
+// person of an access, g.person_id).
+const sharedBase = (kind, a, who) => `(${a}.created_by = ${who} OR ${a}.shared_all = 1
+  OR EXISTS (SELECT 1 FROM shares s WHERE s.kind = '${kind}' AND s.obj_id = ${a}.id AND s.user_id = ${who}))`;
+const botMade = a => `EXISTS (SELECT 1 FROM users b WHERE b.id = ${a}.created_by AND b.bot = 1
+  AND (b.bot_owner = $uid OR EXISTS (SELECT 1 FROM users v WHERE v.id = $uid AND v.is_admin = 1)))`;
+const granted = (area, owner, sees) => `EXISTS (SELECT 1 FROM bot_access g WHERE g.bot_id = $uid AND g.area = ${area}
+  AND (${owner} = g.person_id OR (g.scope = 'sees' AND ${sees})))`;
+const sharedWith = (kind, a, area) => `(${sharedBase(kind, a, '$uid')} OR ${botMade(a)} OR ${granted(`'${area}'`, `${a}.created_by`, sharedBase(kind, a, 'g.person_id'))})`;
 // Entries to list on their own in the trash: not subtasks deleted with their parent, nor mails deleted with their
 // thread (they come back with them). Also for the count in /api/sync.
 export const TRASH_ALONE = `(e.parent_id IS NULL OR NOT EXISTS (SELECT 1 FROM entries x WHERE x.id = e.parent_id AND x.deleted_at = e.deleted_at))
   AND NOT EXISTS (SELECT 1 FROM mail_threads t WHERE t.id = e.thread_id AND t.deleted_at = e.deleted_at)`;
 
-export const VIS_ANY = `(${sharedWith('entry', 'e')} OR e.assignee_id = $uid
-  OR (e.parent_id IS NOT NULL AND EXISTS (SELECT 1 FROM entries pe WHERE pe.id = e.parent_id AND (${sharedWith('entry', 'pe')} OR pe.assignee_id = $uid))))`;
-export const PVIS_ANY = sharedWith('project', 'p');
-export const CVIS_ANY = sharedWith('contact', 'c');
-export const NVIS_ANY = sharedWith('docnote', 'n');
+const entryBase = (a, who) => `(${sharedBase('entry', a, who)} OR ${a}.assignee_id = ${who})`;
+const entrySees = who => `(${entryBase('e', who)}
+  OR (e.parent_id IS NOT NULL AND EXISTS (SELECT 1 FROM entries pe WHERE pe.id = e.parent_id AND ${entryBase('pe', who)})))`;
+// Entries: the area of an access is the entry's kind (todo, note, mail).
+export const VIS_ANY = `(${entrySees('$uid')} OR ${botMade('e')} OR ${granted('e.kind', 'e.created_by', entrySees('g.person_id'))})`;
+export const PVIS_ANY = sharedWith('project', 'p', 'projects');
+export const CVIS_ANY = sharedWith('contact', 'c', 'contacts');
+export const NVIS_ANY = sharedWith('docnote', 'n', 'docnotes');
 export const VIS = `e.deleted_at IS NULL AND ${VIS_ANY}`;
+// Mail conversations: of their owner (owner_id, not created_by), shared like the rest, one by one or with their
+// whole topic (kind 'mailtopic': also the conversations that join it later). The others only read them and prepare
+// drafts; no admin sees them by role.
+const threadBase = who => `(t.owner_id = ${who} OR t.shared_all = 1
+  OR EXISTS (SELECT 1 FROM shares s WHERE s.kind = 'mail' AND s.obj_id = t.id AND s.user_id = ${who})
+  OR EXISTS (SELECT 1 FROM mail_topics tp WHERE tp.id = t.topic_id AND tp.owner_id = t.owner_id AND (tp.shared_all = 1
+    OR EXISTS (SELECT 1 FROM shares s WHERE s.kind = 'mailtopic' AND s.obj_id = tp.id AND s.user_id = ${who}))))`;
+// A bot with access to a person's mail: their conversations (scope created) or all those they see (scope sees).
+export const TVIS_ANY = `(${threadBase('$uid')} OR ${granted("'mail'", 't.owner_id', threadBase('g.person_id'))})`;
 const PVIS = `p.deleted_at IS NULL AND ${PVIS_ANY}`;
 
 // An entry that is visible and in an area (todo/note or mail) the user can read or write.
@@ -97,7 +121,8 @@ function notifyEntry(user, e, ids, assigned = null) {
 }
 
 // ---------- sharing ----------
-export const SHARE_TABLES = { entry: 'entries', project: 'projects', contact: 'contacts', docnote: 'doc_notes' };
+export const SHARE_TABLES = { entry: 'entries', project: 'projects', contact: 'contacts', docnote: 'doc_notes', mail: 'mail_threads', mailtopic: 'mail_topics' };
+const SHARE_OWNER = { mail: 'owner_id', mailtopic: 'owner_id' }; // the column of who decides (otherwise created_by)
 
 // Names written with +person → workspace members (and "all"); unknown ones are returned.
 export function shareTargets(names) {
@@ -121,7 +146,7 @@ export function addShares(kind, id, ids, all = false) {
 route('PUT', '/api/shares/:kind/:id', async ({ params, user, body }) => {
   const table = SHARE_TABLES[params.kind] || fail(404, 'Unknown kind');
   const b = await body();
-  const o = db.prepare(`SELECT id, created_by FROM ${table} WHERE id = ?`).get(+params.id) || fail(404, 'Not found');
+  const o = db.prepare(`SELECT id, ${SHARE_OWNER[params.kind] || 'created_by'} AS created_by FROM ${table} WHERE id = ?`).get(+params.id) || fail(404, 'Not found');
   if (o.created_by !== user.id) fail(403, 'Only its creator decides who to share it with');
   const prev = db.prepare('SELECT user_id FROM shares WHERE kind = ? AND obj_id = ?').all(params.kind, o.id).map(r => r.user_id);
   const ids = (Array.isArray(b.users) ? b.users : []).map(Number)
@@ -136,8 +161,12 @@ route('PUT', '/api/shares/:kind/:id', async ({ params, user, body }) => {
   const added = ids.filter(id => !before.has(id));
   if (!added.length) return;
   if (params.kind === 'entry') return notifyEntry(user, db.prepare('SELECT * FROM entries WHERE id = ?').get(o.id), added);
-  const what = { project: ['{actor} shared a project with you', 'name', `#/p/${o.id}`], contact: ['{actor} shared a contact with you', 'name', `#/contatti/${o.id}`], docnote: ['{actor} shared a note on a document with you', 'text', null] }[params.kind];
   const row = db.prepare(`SELECT * FROM ${table} WHERE id = ?`).get(o.id);
+  const what = {
+    project: ['{actor} shared a project with you', 'name', `#/p/${o.id}`], contact: ['{actor} shared a contact with you', 'name', `#/contatti/${o.id}`],
+    docnote: ['{actor} shared a note on a document with you', 'text', null], mail: ['{actor} shared a mail conversation with you', 'subject', `#/t/${row.topic_id}?th=${o.id}`],
+    mailtopic: ['{actor} shared a mail topic with you', 'title', `#/t/${o.id}`],
+  }[params.kind];
   notify(added, { ws: currentWorkspace(), kind: 'mention', title: [what[0], { actor: actorName(user) }], body: plain(row[what[1]] || row.email || ''),
     url: what[2] || `#/d/${row.doc_id}?n=${row.id}`, actor: user.id });
 });
@@ -209,9 +238,10 @@ export function syncEntryItems(entryId, user) {
 }
 
 // mail = a mail conversation (mail_threads): personal, only whoever receives it sees it.
+// topic = a whole mail topic (mail_topics): seen by whoever sees one of its conversations (its owner, or shared).
 // nota = a note on a document (doc_notes): private to whoever writes it, unless shared.
-export const LINK_KINDS = ['doc', 'voce', 'contatto', 'progetto', 'mail', 'nota'];
-const REF_RE = /\[\[(doc|voce|contatto|progetto|mail|nota):(\d+)\]\]/g;
+export const LINK_KINDS = ['doc', 'voce', 'contatto', 'progetto', 'mail', 'topic', 'nota'];
+const REF_RE = /\[\[(doc|voce|contatto|progetto|mail|topic|nota):(\d+)\]\]/g;
 const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // The other links (for backlinks): [[kind:ID]] anywhere in the entry's text and, in mails, inventory codes written
@@ -274,8 +304,9 @@ export function noteFailure(key) {
 export async function checkLogin(req, b) {
   const key = `${clientIp(req)}|${String(b.username).toLowerCase()}`;
   throttle(key, () => logAccessOnce(req, 'login_blocked', key, { username: b.username }));
-  const u = acc.prepare('SELECT id, pass FROM users WHERE username = ?').get(str(b.username, 32));
-  if (!u || !(await verifyPassword(String(b.password || ''), u.pass))) {
+  const u = acc.prepare("SELECT id, pass, kind FROM users WHERE username = ? AND kind != 'bot'").get(str(b.username, 32));
+  // Bots have no password: they use only their tokens.
+  if (!u || u.kind === 'bot' || !(await verifyPassword(String(b.password || ''), u.pass))) {
     logAccess(req, 'login_failed', { userId: u?.id, username: b.username });
     if (noteFailure(key)) alertBlocked(req, b.username);
     fail(401, 'Wrong credentials');
@@ -321,8 +352,9 @@ function acceptInvite(inv, userId) {
 route('GET', '/api/me', ({ user }) => ({
   user: user && getAccount(user.id),
   setup: userCount() === 0,
-  workspaces: user ? workspacesOf(user.id) : [],
+  workspaces: user ? workspacesOf(user.id).filter(w => !user.bound || w.id === user.bound) : [],
   workspace: user?.workspace_id ? wsInfo(user.workspace_id, user.id) : null,
+  bound: user?.bound ?? null, // the token works only in this workspace
 }), { auth: 'none' });
 
 route('POST', '/api/setup', async ({ req, res, body }) => {
@@ -420,6 +452,7 @@ route('GET', '/api/sync', ({ req, res, user }) => {
   }
   const uid = user.id;
   const p = { uid, cutoff: new Date(Date.now() - ARCHIVE_DAYS * 864e5).toISOString() };
+  const ownBots = db.prepare('SELECT id FROM users WHERE bot = 1 AND bot_owner = ?').all(uid).map(r => r.id);
   // Permissions: nothing is sent for areas that cannot be read (entries by kind: todo/note, mail).
   const can = area => allows(user.perms, area);
   const kinds = readableKinds(user).map(k => `'${k}'`).join(', ') || "''";
@@ -433,9 +466,10 @@ route('GET', '/api/sync', ({ req, res, user }) => {
     rev: rev(),
     me: getUser(uid),
     // Everyone who appears in the data (former members too, for names); member = 1 for current members.
-    users: db.prepare('SELECT id, username, name, is_admin, member FROM users ORDER BY name COLLATE NOCASE').all(),
+    users: db.prepare('SELECT id, username, name, is_admin, member, bot, bot_owner FROM users ORDER BY name COLLATE NOCASE').all(),
     workspace: wsInfo(user.workspace_id, uid),
-    workspaces: workspacesOf(uid),
+    // A token bound to a workspace does not even see the names of the others.
+    workspaces: workspacesOf(uid).filter(w => !user.bound || w.id === user.bound),
     projects: all('progetti', `SELECT p.* FROM projects p WHERE ${PVIS} ORDER BY p.name COLLATE NOCASE`, { uid }),
     entries: db.prepare(`SELECT e.* FROM entries e WHERE ${where} ORDER BY e.id`).all(p),
     logs: db.prepare(`SELECT l.* FROM entry_log l JOIN entries e ON e.id = l.entry_id WHERE ${where} ORDER BY l.id`).all(p),
@@ -464,7 +498,9 @@ route('GET', '/api/sync', ({ req, res, user }) => {
       (s.kind = 'entry' AND s.obj_id IN (SELECT e.id FROM entries e WHERE ${where}))
       OR (s.kind = 'project' AND s.obj_id IN (SELECT p.id FROM projects p WHERE ${PVIS}))
       OR (s.kind = 'contact' AND s.obj_id IN (SELECT c.id FROM contacts c WHERE c.deleted_at IS NULL AND ${CVIS_ANY}))
-      OR (s.kind = 'docnote' AND s.obj_id IN (SELECT n.id FROM doc_notes n WHERE n.deleted_at IS NULL AND ${NVIS_ANY}))`).all(p),
+      OR (s.kind = 'docnote' AND s.obj_id IN (SELECT n.id FROM doc_notes n WHERE n.deleted_at IS NULL AND ${NVIS_ANY}))
+      ${can('mail') ? `OR (s.kind = 'mail' AND s.obj_id IN (SELECT t.id FROM mail_threads t WHERE t.deleted_at IS NULL AND ${TVIS_ANY}))
+      OR (s.kind = 'mailtopic' AND s.obj_id IN (SELECT t.topic_id FROM mail_threads t WHERE t.deleted_at IS NULL AND ${TVIS_ANY}))` : ''}`).all(p),
     attachments: db.prepare(`SELECT a.id, a.entry_id, a.doc_id, a.filename, a.mime, a.size FROM mail_attachments a
       JOIN entries e ON e.id = a.entry_id WHERE ${where} ORDER BY a.id`).all(p),
     // Mail with Thunderbird: whether the extension is connected, and the conversations' messages (without the text).
@@ -476,7 +512,15 @@ route('GET', '/api/sync', ({ req, res, user }) => {
     // Failed accesses in the last 24 hours, for whoever runs the instance (null = does not see the access log).
     accessFailed: isOwner(uid) ? failedSince(new Date(Date.now() - 864e5).toISOString()) : null,
     ...tourInfo(uid), // onboarded (tour invitation already seen), tourWs (demo workspace)
-    ...notificationsOf(uid), // notifications (of every workspace), unread ones, devices with push
+    canManageBots: canManageBots(user), // Settings → Agents (bots.js)
+    botsWorking: botsWorking(user.workspace_id, uid, !!user.is_admin), // bots answering now, with their steps for who asked and the admins (botstate.js)
+    botApprovals: botApprovals(user.workspace_id, uid, canManageBots(user), ownBots), // what the bots ask, for who may answer (botstate.js)
+    canOwnBots: canOwnBots(user), // bots of one's own (Settings → Agents)
+    // Which bots see whose things (bot_access): all of them for who manages the agents; otherwise those about oneself
+    // (Settings → Privacy) and those of one's own bots.
+    botAccess: db.prepare(`SELECT bot_id, person_id, area, scope, granted_by, granted_at FROM bot_access
+      WHERE ${canManageBots(user) ? '1' : 'person_id = $uid OR bot_id IN (SELECT id FROM users WHERE bot_owner = $uid)'}`).all(canManageBots(user) ? {} : { uid }),
+    ...notificationsOf(uid, user.bound), // notifications (of every workspace; of its own only for a bound token), unread ones, devices with push
     // Mail threads (personal): the threads, their messages without the full text, the links.
     ...(can('mail') ? threadsSync(uid) : { mailTopics: [], topicLinks: [], mailThreads: [], mailMsgs: [], threadLinks: [] }),
     // Chat: the channels one can read (all of them, for whoever manages them), the last messages of each, unread ones.
@@ -786,7 +830,14 @@ route('POST', '/api/refs', async ({ user, body }) => {
     } else if (kind === 'mail') {
       const t = db.prepare('SELECT owner_id, topic_id, subject, deleted_at FROM mail_threads WHERE id = ?').get(id);
       if (!t || t.deleted_at) out[key] = { status: 'gone' };
-      else out[key] = t.owner_id === uid && allows(user.perms, 'mail') ? { status: 'ok', title: t.subject, topic: t.topic_id } : { status: 'hidden' };
+      else out[key] = db.prepare(`SELECT 1 FROM mail_threads t WHERE t.id = $id AND ${TVIS_ANY}`).get({ id, uid }) && allows(user.perms, 'mail')
+        ? { status: 'ok', title: t.subject, topic: t.topic_id } : { status: 'hidden' };
+    } else if (kind === 'topic') {
+      // A topic is seen through its conversations: all of them if it is shared whole, otherwise those shared one by one.
+      const tp = db.prepare('SELECT title FROM mail_topics WHERE id = ?').get(id);
+      const n = tp && db.prepare(`SELECT COUNT(*) AS n FROM mail_threads t WHERE t.topic_id = $id AND t.deleted_at IS NULL AND ${TVIS_ANY}`).get({ id, uid }).n;
+      if (!tp) out[key] = { status: 'gone' };
+      else out[key] = n && allows(user.perms, 'mail') ? { status: 'ok', title: tp.title, threads: n } : { status: 'hidden' };
     } else if (kind === 'nota') {
       const n = db.prepare(`SELECT n.id, n.doc_id, n.text, n.resolved_at, n.deleted_at, d.deleted_at AS doc_deleted
         FROM doc_notes n JOIN documents d ON d.id = n.doc_id WHERE n.id = ?`).get(id);
@@ -1419,6 +1470,9 @@ route('PATCH', '/api/admin/users/:id', async ({ params, user, body }) => {
   const ws = activeWs();
   const targetId = +params.id;
   if (!roleIn(ws.id, targetId)) fail(404, 'Not a member of this workspace');
+  const isBot = getAccount(targetId)?.kind === 'bot';
+  if (isBot && b.is_admin) fail(400, 'A bot cannot be admin');
+  if (isBot && b.reset_password) fail(400, 'Bots have no password: give them a new token');
   if (b.is_admin !== undefined) {
     if (targetId === user.id && !b.is_admin && adminCount(ws.id) === 1) fail(400, 'You are the only admin: make someone else admin first');
     acc.prepare('UPDATE memberships SET role = ? WHERE workspace_id = ? AND user_id = ?').run(b.is_admin ? 'admin' : 'member', ws.id, targetId);
@@ -1428,6 +1482,8 @@ route('PATCH', '/api/admin/users/:id', async ({ params, user, body }) => {
   if (b.perms !== undefined) {
     if (roleIn(ws.id, targetId) === 'admin') fail(400, 'Admins always have access to everything: remove the admin role first');
     if (b.perms !== null && typeof b.perms !== 'object') fail(400, 'Invalid permissions');
+    // A bot never manages the agents (not even its own).
+    if (isBot && b.perms) b.perms = { ...b.perms, agenti: 'none' };
     setPerms(ws.id, targetId, b.perms);
     return { perms: permsIn(ws.id, targetId) };
   }
@@ -1444,7 +1500,7 @@ route('PATCH', '/api/admin/users/:id', async ({ params, user, body }) => {
   }
 }, { auth: 'admin' });
 
-// Removes the person from the workspace (their account and other workspaces stay).
+// Removes the person from the workspace (their account and other workspaces stay); a bot is deleted with it.
 route('DELETE', '/api/admin/users/:id', ({ params, user }) => {
   const ws = activeWs();
   if (+params.id === user.id) fail(400, 'To leave, use "Leave the workspace"');

@@ -1,6 +1,6 @@
 // The workspace chat from the terminal: read, write, follow in real time (org chat -f), per channel (-c).
 // Without -c it is the first channel one is in (usually #general).
-import { c, fail, ask, readStdin, rich, ymd } from './term.js';
+import { c, fail, ask, readStdin, rich, ymd, notForBots } from './term.js';
 import { userName, linkRefs } from './data.js';
 import { tr, LANG } from './i18n.js';
 
@@ -68,6 +68,7 @@ const chat = {
       if (!list.length && !o.follow) return console.log(c.dim(tr('No messages. Write with: org chat send TEXT')));
       const lastDay = print(D, list);
       await markRead(ctx, list);
+      if (o.follow) notForBots(); // it would never end
       if (o.follow) await follow(ctx, D, list.at(-1)?.id ?? 0, lastDay, o.channel);
     },
   },

@@ -18,11 +18,11 @@ export const AREAS = {
 export const LEVELS = { none: 'none', read: 'read', write: 'write' };
 
 // Capabilities that are not an area: yes ('write') or no ('none'), no by default. They live in the same permissions.
-export const CAPS = { canali: 'Manage chat channels' };
+export const CAPS = { canali: 'Manage chat channels', agenti: 'Manage the agents', bot: 'Create their own bots' };
 
 // What one sees (checked by the server, VIS_ANY and the like in server/api.js): permissions decide what can be done
 // in the areas, they do not show other people's things.
-export const PRIVACY_NOTE = 'Everything is private to whoever creates it, except inventory and documents: todos, journal, mails, projects, contacts and notes on documents are seen only by their creator (and whoever has an entry assigned), until they share them with +person or +all. Nobody, not even an admin, sees what is not shared with them. Incoming mail from Thunderbird always belongs only to whoever receives it. The permissions below decide what each person can do in the areas.';
+export const PRIVACY_NOTE = 'Everything is private to whoever creates it, except inventory and documents: todos, journal, mails, projects, contacts and notes on documents are seen only by their creator (and whoever has an entry assigned), until they share them with +person or +all. Nobody, not even an admin, sees what is not shared with them; a bot may be given access to someone\'s things (Settings → Agents), and each person sees in Settings → Privacy which bots see theirs. Incoming mail from Thunderbird always belongs only to whoever receives it. The permissions below decide what each person can do in the areas.';
 const RANK = { none: 0, read: 1, write: 2 };
 
 // To write an area you need to read these.

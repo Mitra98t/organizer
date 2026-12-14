@@ -205,6 +205,14 @@ browser.compose.onAfterSend.addListener(async (tab, info) => {
 // From Organizer one picks an attachment of a received mail and the item: the file is here, we upload it as a
 // document of the item (same API as the uploads, in the workspace the request came from).
 // For the preview the file only goes to the server, which shows it and keeps it for a short while.
+// A whole message as it is (for the .eml of a conversation): a File where Thunderbird gives one, otherwise from the
+// "binary string" of the older versions.
+async function rawMessage(id) {
+  const r = await browser.messages.getRaw(id, { data_format: 'File' }).catch(() => browser.messages.getRaw(id));
+  if (r instanceof Blob) return r;
+  return new Blob([Uint8Array.from(r, ch => ch.charCodeAt(0) & 255)], { type: 'message/rfc822' });
+}
+
 function saveAttachments() {
   busy = (busy || Promise.resolve()).then(async () => {
     let list = [];
@@ -223,7 +231,7 @@ function saveAttachments() {
         const found = await browser.messages.query({ headerMessageId: f.message_id });
         const msg = found?.messages?.[0];
         if (!msg) throw new Error(t('errNotFound'));
-        const file = await browser.messages.getAttachmentFile(msg.id, f.part);
+        const file = f.raw ? await rawMessage(msg.id) : await browser.messages.getAttachmentFile(msg.id, f.part);
         const url = f.preview ? `${cfg.server}/api/mail/fetches/${f.id}/file`
           : `${cfg.server}/api/items/${f.item_id}/docs?${new URLSearchParams({ name: f.name, kind: f.kind })}`;
         const r = await fetch(url, {

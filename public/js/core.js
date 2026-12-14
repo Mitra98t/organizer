@@ -71,7 +71,7 @@ export const ui = {
   mailSel: null, // on a topic page: the mail picked in the tree { topic, type: 'msg' | 'entry', id }
   mailSelNext: null, // draft just requested (Reply): picked as soon as it arrives
   mailAtt: false,
-  mailProj: null,
+  mailProjs: new Set(), // project chips of the mail view
   itemView: load('org.itemView', 'list'),
   treeClosed: new Set(), // collapsed inventory tree branches (key: the path of ids)
   treeFocus: null, // "Show the tree" from an item: only its trees
@@ -93,6 +93,7 @@ export const ui = {
   hideDiscarded: load('org.hideDiscarded', false),
   contactGroup: load('org.contactGroup', 'none'),
   contactColor: load('org.contactColor', 'contact'), // how contacts are coloured (Settings)
+  chatStyle: load('org.chatStyle', 'rows'), // chat messages in rows or in bubbles (Settings → Appearance)
   contactTab: null,
 };
 
@@ -151,6 +152,7 @@ const ICONS = {
   settings: '<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  pause: '<path d="M9 5v14M15 5v14"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
   lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
@@ -159,6 +161,7 @@ const ICONS = {
   upload: '<path d="M12 16V5M7 9.5l5-5 5 5M5 20h14"/>',
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
   link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  external: '<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
   back: '<path d="M15 5l-7 7 7 7"/>',
   chip: '<rect x="7" y="7" width="10" height="10" rx="1.5"/><path d="M10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/>',
   x: '<path d="M6 6l12 12M18 6 6 18"/>',
@@ -180,6 +183,8 @@ const ICONS = {
   hash: '<path d="M9 4L7 20M17 4l-2 16M4.5 9h16M3.5 15h16"/>',
   palette: '<path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-.9-.6-1.3-.6-2.1 0-.9.7-1.5 1.6-1.5H17a4 4 0 0 0 4-4c0-4.9-4-8.8-9-8.8z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/>',
   key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/>',
+  terminal: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/>',
+  bot: '<rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01M9.5 16.5h5"/>',
   shield: '<path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
   phone: '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>',
   keyboard: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/>',
@@ -194,10 +199,16 @@ const ICONS = {
 export const icon = (name, cls = '') =>
   h('span.ic', { class: cls || null, 'aria-hidden': 'true', html: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[name] || ''}</svg>` });
 
+// A textarea as tall as its text. scrollHeight has the padding but not the borders: they are added (border-box), so
+// a field without borders (the chat's) is exactly one line tall, not 2px more.
 export function autosize(el) {
   const t = el.target || el;
+  const cs = getComputedStyle(t);
+  const edge = cs.boxSizing === 'border-box'
+    ? parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth)
+    : -(parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom));
   t.style.height = 'auto';
-  t.style.height = `${t.scrollHeight + 2}px`;
+  t.style.height = `${t.scrollHeight + edge}px`;
 }
 
 // ---------- network ----------
@@ -616,6 +627,8 @@ export const userName = id => {
   const u = S.data?.userById.get(id);
   return u ? u.name || u.username : '—';
 };
+// "bot" next to the name of an account used by a program (server/bots.js), so it is never taken for a person.
+export const botTag = id => (S.data?.userById.get(id)?.bot ? h('span.bot-tag', 'bot') : null);
 
 export const isMine = e => {
   const me = S.me.id;
@@ -958,9 +971,15 @@ function mdInline(s, opts) {
   return out;
 }
 
+// A table row of Markdown ("| a | b |"): its cells, without the outer pipes; "\|" is a pipe inside a cell.
+const mdCells = line => line.trim().replace(/^\|/, '').replace(/(?<!\\)\|$/, '').split(/(?<!\\)\|/).map(c => c.trim().replace(/\\\|/g, '|'));
+const MD_TABLE_SEP = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+
+// Notes and Markdown files. opts.soft: the lines of a paragraph join with a space, as in Markdown files (in notes each
+// line stays a line).
 export function mdText(text, opts = {}) {
   const out = [];
-  const lines = String(text || '').split('\n');
+  const lines = String(text || '').replace(/\r/g, '').split('\n');
   let para = null;
   let list = null;
   const end = () => { para = null; list = null; };
@@ -975,7 +994,21 @@ export function mdText(text, opts = {}) {
     }
     if (!line.trim()) { end(); continue; }
     let m;
-    if ((m = line.match(/^(#{1,3})\s+(.*)$/))) { end(); out.push(h(`div.md-h${m[1].length}`, mdInline(m[2], opts))); continue; }
+    if ((m = line.match(/^(#{1,6})\s+(.*?)\s*#*\s*$/))) { end(); out.push(h(`div.md-h${Math.min(m[1].length, 3)}`, mdInline(m[2], opts))); continue; }
+    // Table: a row with pipes followed by the separator row (| --- | :--: |); then the rows that have pipes.
+    if (line.includes('|') && MD_TABLE_SEP.test(lines[i + 1] || '')) {
+      end();
+      const align = mdCells(lines[i + 1]).map(c => (/^:-+:$/.test(c) ? 'center' : /-:$/.test(c) ? 'right' : null));
+      const cell = (tag, c, j) => h(tag, { style: align[j] ? `text-align:${align[j]}` : null }, mdInline(c, opts));
+      const head = mdCells(line);
+      const body = [];
+      for (i += 2; i < lines.length && lines[i].includes('|') && lines[i].trim(); i++) body.push(mdCells(lines[i]));
+      i--;
+      out.push(h('div.md-table', h('table',
+        h('thead', h('tr', head.map((c, j) => cell('th', c, j)))),
+        h('tbody', body.map(r => h('tr', head.map((_, j) => cell('td', r[j] ?? '', j))))))));
+      continue;
+    }
     if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) { end(); out.push(h('hr.md-hr')); continue; }
     if ((m = line.match(/^>\s?(.*)$/))) { end(); out.push(h('blockquote.md-q', mdInline(m[1], opts))); continue; }
     if ((m = line.match(/^(\s*)([-*+]|\d+[.)])\s+(.*)$/))) {
@@ -991,9 +1024,11 @@ export function mdText(text, opts = {}) {
       continue;
     }
     list = null;
+    // soft: a line ending with two spaces (or a backslash) breaks; the others continue the paragraph.
     if (!para) out.push(para = h('p.md-p'));
-    else para.append(h('br'));
-    para.append(...mdInline(line, opts));
+    else para.append(opts.soft && !para.hardBreak ? ' ' : h('br'));
+    para.hardBreak = / {2,}$|\\$/.test(line);
+    para.append(...mdInline(opts.soft ? line.trim().replace(/\\$/, '') : line, opts));
   }
   return out;
 }
@@ -1033,13 +1068,14 @@ export function richField({ fk, value, placeholder, cls, rows = 2, attrs = {}, o
 // Typed with "[[" in any text field (autocomplete inserts the token) and shown as links with an always up-to-date
 // name. Items stay #CODE. Mails send them as plain text. The kinds keep their Italian names in stored text:
 // [[doc:]], [[voce:]] (entry), [[contatto:]] (contact), [[progetto:]] (project), [[mail:]] (a mail conversation:
-// personal, whoever does not receive it sees "not enough permissions") and [[nota:]] (a note on a document, also
+// personal, whoever does not receive it sees "not enough permissions"), [[topic:]] (a whole mail topic, with its
+// conversations: seen by whoever sees one of them) and [[nota:]] (a note on a document, also
 // on a piece of a PDF's text: private unless shared).
-const REF_RE = /\[\[(doc|voce|contatto|progetto|mail|nota):(\d+)\]\]/g;
+const REF_RE = /\[\[(doc|voce|contatto|progetto|mail|topic|nota):(\d+)\]\]/g;
 const ENTRY_ICON = { todo: 'check', mail: 'mail', note: 'diary' };
 const plainTitle = t => t.replace(/(^|\s)#/g, '$1');
 
-const REF_AREA = { doc: 'documenti', progetto: 'progetti', contatto: 'contatti', mail: 'mail', nota: 'documenti' };
+const REF_AREA = { doc: 'documenti', progetto: 'progetti', contatto: 'contatti', mail: 'mail', topic: 'mail', nota: 'documenti' };
 
 // Links to things the app does not have in its data (archived, not shared, deleted): ask the server once, all
 // together after the render. The server only says the status (and the title if it can be seen).
@@ -1090,6 +1126,16 @@ export function refChip(kind, id) {
     const subject = t ? t.subject : r.title;
     return h('a.ref', { href: `#/t/${t ? t.topic_id : r.topic}?th=${id}`, onclick: stop, title: tr('Mail conversation') }, icon('mail'), plainTitle(subject || tr('(no subject)')));
   }
+  if (kind === 'topic') {
+    // Seen with the conversations of it one can see (all of them when it is shared whole).
+    const tp = D.topicById.get(id);
+    const r = !tp && askRef('topic', id);
+    if (r?.status === 'hidden') return noAccess();
+    if (!tp && r?.status !== 'ok') return h('span.ref.gone', icon('mail'), r ? tr('topic deleted') : tr('topic…'));
+    const n = tp ? (D.threadsOfTopic.get(id) || []).length : r.threads;
+    return h('a.ref', { href: `#/t/${id}`, onclick: stop, title: tr('Mail topic') }, icon('mail'), plainTitle(tp ? tp.title : r.title),
+      n > 0 && h('span.ref-x', trn(n, '1 conversation', '{n} conversations')));
+  }
   if (kind === 'nota') {
     const n = D.docNoteById.get(id);
     const r = !n && askRef('nota', id);
@@ -1130,8 +1176,8 @@ function refInfoEntry(id) {
 export function plainRefs(text) {
   const D = S.data;
   return String(text || '').replace(REF_RE, (m, kind, id) => {
-    const x = { doc: D.docById, voce: D.entryById, contatto: D.contactById, progetto: D.projectById, mail: D.threadById, nota: D.docNoteById }[kind].get(+id);
-    const name = x && (kind === 'doc' ? docName(x) : kind === 'voce' ? plainTitle(x.title) : kind === 'mail' ? plainTitle(x.subject)
+    const x = { doc: D.docById, voce: D.entryById, contatto: D.contactById, progetto: D.projectById, mail: D.threadById, topic: D.topicById, nota: D.docNoteById }[kind].get(+id);
+    const name = x && (kind === 'doc' ? docName(x) : kind === 'voce' ? plainTitle(x.title) : kind === 'mail' ? plainTitle(x.subject) : kind === 'topic' ? plainTitle(x.title)
       : kind === 'nota' ? noteTitle(x.text) : x.name || x.email);
     return name || m;
   });
@@ -1338,7 +1384,8 @@ export function shareBox(kind, o) {
   if (!mine) return h('span.share-b.ro-info', { title: tr('Created by {name}: only they choose who to share it with', { name: userName(o.created_by) }) }, label, h('span.muted', ` · ${tr('by {name}', { name: userName(o.created_by) })}`));
   const save = (users, all) => act(() => api('PUT', `/shares/${kind}/${o.id}`, { users, all }));
   return popButton(`share:${kind}:${o.id}`, label, () => {
-    const x = (kind === 'entry' ? S.data.entryById : kind === 'project' ? S.data.projectById : kind === 'contact' ? S.data.contactById : new Map(S.data.docNotes.map(n => [n.id, n]))).get(o.id) || o;
+    const x = (kind === 'entry' ? S.data.entryById : kind === 'project' ? S.data.projectById : kind === 'contact' ? S.data.contactById
+      : kind === 'mail' ? S.data.threadById : kind === 'mailtopic' ? S.data.topicById : new Map(S.data.docNotes.map(n => [n.id, n]))).get(o.id) || o;
     const cur = sharedWithOf(kind, x);
     const others = S.data.members.filter(u => u.id !== S.data.me.id);
     return [
@@ -1349,7 +1396,11 @@ export function shareBox(kind, o) {
       others.map(u => popItem(u.name || u.username, () => save(cur.includes(u.id) ? cur.filter(v => v !== u.id) : [...cur, u.id], !!x.shared_all),
         { on: !!x.shared_all || cur.includes(u.id), check: true, hint: `@${u.username}` })),
       !others.length && h('p.muted.pop-note', tr('There is nobody else in the workspace.')),
-      h('p.muted.pop-note', tr('From the bar too: +person, ++person (also assigns it to them), +all.')),
+      h('p.muted.pop-note', kind === 'mailtopic'
+        ? tr('All the conversations of the topic, also those that join it later. They read them and can prepare replies, which you send.')
+        : kind === 'mail'
+        ? tr('From the links field too: +person, +all. They read it and can prepare replies, which you send.')
+        : tr('From the bar too: +person, ++person (also assigns it to them), +all.')),
     ];
   }, { class: 'share-b', title: tr('Choose who to share with') });
 }
@@ -1377,19 +1428,28 @@ function placePop(r) {
   pop.style.top = `${r.bottom + 4 + mh < window.innerHeight - 8 ? r.bottom + 4 : Math.max(8, r.top - mh - 4)}px`;
 }
 
+// Next to the button, under the element it is anchored to (it follows it), or at the point it was opened.
+const popRect = () => (popState.btn ? popState.btn.getBoundingClientRect()
+  : popState.anchor?.isConnected ? popState.anchor.getBoundingClientRect() : popState.at);
+
 function drawPop() {
   pop.replaceChildren(...[popState.content(closePop)].flat(Infinity).filter(Boolean));
-  placePop(popState.btn ? popState.btn.getBoundingClientRect() : popState.at);
+  placePop(popRect());
 }
 
-// Menu opened at a point of the page (right click): same look and keys as the others, no button.
-export function popAt(x, y, content) {
+// Menu opened at a point of the page (right click, the connection dot): same look and keys as the others, no
+// button. key: to redraw it while it is open (popRefresh), e.g. when its content changes with the data. anchor: the
+// element it opens under (a click there toggles it); an anchored panel stays open when the page scrolls or the
+// window changes size, and moves with its element (the bot panel: the chat scrolls by itself while the bot works).
+export function popAt(x, y, content, key = null, anchor = null) {
   if (!pop.isConnected) document.body.append(pop);
-  popState = { key: null, btn: null, at: { left: x, right: x, top: y, bottom: y }, content };
+  popState = { key, btn: null, anchor, at: { left: x, right: x, top: y, bottom: y }, content };
   pop.hidden = false;
   drawPop();
   pop.querySelector('.pop-i')?.focus({ preventScroll: true });
 }
+export const popRefresh = key => { if (popState && !popState.btn && popState.key === key) drawPop(); };
+export const popOpen = key => popState?.key === key;
 
 // Button that opens a menu: content(close) draws the content (called again on every update).
 export function popButton(key, label, content, attrs = {}) {
@@ -1424,10 +1484,14 @@ export const popItem = (label, onclick, { on = false, check = false, hint = null
 export const popSep = title => h('div.pop-sep', title || '');
 
 document.addEventListener('pointerdown', ev => {
-  if (popState && !pop.contains(ev.target) && !popState.btn?.contains(ev.target)) closePop();
+  if (popState && !pop.contains(ev.target) && !popState.btn?.contains(ev.target) && !popState.anchor?.contains(ev.target)) closePop();
 }, true);
-window.addEventListener('scroll', ev => { if (popState && !pop.contains(ev.target)) closePop(); }, true);
-window.addEventListener('resize', () => closePop());
+window.addEventListener('scroll', ev => {
+  if (!popState || pop.contains(ev.target)) return;
+  if (popState.anchor) placePop(popRect());
+  else closePop();
+}, true);
+window.addEventListener('resize', () => { if (popState?.anchor) placePop(popRect()); else closePop(); });
 pop.addEventListener('keydown', ev => {
   const items = [...pop.querySelectorAll('.pop-i, input')];
   const i = items.indexOf(document.activeElement);

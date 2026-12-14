@@ -8,6 +8,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { db, UPLOAD_DIR, currentWorkspace } from './db.js';
 import { route, entryFor, insertId, saveUpload, isJsonRequest } from './api.js';
+import { acc } from './accounts.js';
 import { fail, now, str } from './util.js';
 
 const TOKEN_MINUTES = 15;
@@ -32,11 +33,12 @@ const REF_NAME = {
   contatto: "SELECT COALESCE(NULLIF(name, ''), email) AS n FROM contacts WHERE id = ?",
   progetto: 'SELECT name AS n FROM projects WHERE id = ?',
   mail: 'SELECT subject AS n FROM mail_threads WHERE id = ? AND deleted_at IS NULL',
+  topic: 'SELECT title AS n FROM mail_topics WHERE id = ?',
   nota: 'SELECT substr(text, 1, 120) AS n FROM doc_notes WHERE id = ? AND deleted_at IS NULL',
 };
 
 function plainRefs(text) {
-  return String(text || '').replace(/\[\[(doc|voce|contatto|progetto|mail|nota):(\d+)\]\]/g, (m, kind, id) => {
+  return String(text || '').replace(/\[\[(doc|voce|contatto|progetto|mail|topic|nota):(\d+)\]\]/g, (m, kind, id) => {
     const name = db.prepare(REF_NAME[kind]).get(+id)?.n;
     return name ? name.replace(/(^|\s)#/g, '$1') : m;
   });
@@ -56,6 +58,16 @@ export function mailParts(e) {
     body: plainRefs(e.notes),
     files: rows.map((r, i) => ({ name: names[i], mime: r.mime, file: path.join(UPLOAD_DIR, r.stored) })),
   };
+}
+
+// A mail written in someone else's conversation (a draft prepared by whoever it is shared with) leaves from the
+// owner's Thunderbird, with their address: only they send it.
+export function ownerSends(e, user) {
+  const t = e.thread_id && db.prepare('SELECT owner_id FROM mail_threads WHERE id = ?').get(e.thread_id);
+  if (t && t.owner_id !== user.id) {
+    const owner = acc.prepare('SELECT name, username FROM users WHERE id = ?').get(t.owner_id);
+    fail(409, 'The conversation is {name}\'s: they send it, from their Thunderbird', { name: owner?.name || owner?.username || '?' });
+  }
 }
 
 // ---------- attachments ----------
@@ -149,6 +161,7 @@ route('GET', '/api/entries/:id/eml', ({ res, params, user }) => {
 // ---------- package for the local helper ----------
 route('POST', '/api/entries/:id/send', ({ params, user }) => {
   const e = entryFor(params.id, user, 'read');
+  ownerSends(e, user);
   db.prepare('DELETE FROM mail_tokens WHERE expires_at < ?').run(now());
   // The token carries the workspace number (<id>x<random>): the helper has no session to know it.
   const token = `${currentWorkspace()}x${crypto.randomBytes(24).toString('base64url')}`;

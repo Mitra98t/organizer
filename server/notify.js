@@ -51,11 +51,12 @@ export function mentionedIn(text, members) {
 }
 
 // For /api/sync: the person's latest notifications (of every workspace) and how many are unread.
-export function notificationsOf(userId) {
+// wsId: only those of one workspace (a token bound to it).
+export function notificationsOf(userId, wsId = null) {
   return {
     notifications: acc.prepare(`SELECT id, workspace_id, kind, title, body, url, actor_id, created_at, read_at FROM notifications
-      WHERE user_id = ? ORDER BY id DESC LIMIT 40`).all(userId),
-    notifUnread: acc.prepare('SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND read_at IS NULL').get(userId).n,
+      WHERE user_id = ? AND (? IS NULL OR workspace_id = ?) ORDER BY id DESC LIMIT 40`).all(userId, wsId, wsId),
+    notifUnread: acc.prepare('SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND read_at IS NULL AND (? IS NULL OR workspace_id = ?)').get(userId, wsId, wsId).n,
     pushDevices: acc.prepare('SELECT COUNT(*) AS n FROM push_subs WHERE user_id = ?').get(userId).n,
   };
 }

@@ -10,6 +10,30 @@ import { tr, LANG } from './i18n.js';
 export class UserError extends Error {}
 export const fail = msg => { throw new UserError(msg); };
 
+// Agent mode: the bots' agent (cmd-agent.js) runs Claude with ORG_AGENT_DIR = its working folder. Then the CLI works
+// on Organizer only, within the permissions of the bot's account: files of the computer only inside that folder,
+// no editor, no other programs, no sign-in nor agents. It is enforced here, not left to the instructions given to Claude.
+// ORG_AGENT_DIR may list several folders (separated by ":"): the bot's working folder first, then the others it was given.
+const AGENT_DIRS = (process.env.ORG_AGENT_DIR || '').split(path.delimiter).filter(Boolean).map(d => {
+  try { return fs.realpathSync(d); } catch { return null; }
+}).filter(Boolean);
+export const AGENT_DIR = process.env.ORG_AGENT_DIR ? AGENT_DIRS[0] || '/nonexistent' : null;
+export const notForBots = () => AGENT_DIR && fail(tr('Not available to bots'));
+
+// A local file to read or write: in agent mode only inside the agent's folders (links resolved).
+export function localPath(p) {
+  if (!AGENT_DIR) return p;
+  const abs = path.resolve(String(p));
+  let real;
+  try {
+    real = fs.existsSync(abs) ? fs.realpathSync(abs) : path.join(fs.realpathSync(path.dirname(abs)), path.basename(abs));
+  } catch {
+    real = '';
+  }
+  if (!AGENT_DIRS.some(d => real === d || real.startsWith(d + path.sep))) fail(tr('Bots can use only the files of their own folder: {file}', { file: p }));
+  return p;
+}
+
 // ---------- colours ----------
 const COLOR = process.stdout.isTTY && !process.env.NO_COLOR && process.env.TERM !== 'dumb';
 const sgr = (on, off) => s => (COLOR ? `\x1b[${on}m${s}\x1b[${off}m` : String(s));
@@ -115,6 +139,7 @@ export async function readStdin() {
 
 // Opens $VISUAL/$EDITOR on a temporary file with the given text and returns the saved text.
 export function editText(initial, name = 'organizer.txt') {
+  notForBots();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'org-'));
   const file = path.join(dir, name);
   try {
@@ -130,6 +155,7 @@ export function editText(initial, name = 'organizer.txt') {
 
 // File or link with the system's default application.
 export function openExternal(target) {
+  notForBots();
   const [cmd, args] = process.platform === 'darwin' ? ['open', [target]]
     : process.platform === 'win32' ? ['cmd', ['/c', 'start', '""', target]]
       : ['xdg-open', [target]];
