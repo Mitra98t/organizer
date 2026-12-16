@@ -3,6 +3,9 @@
 What's new in each version, most recent first. Versions are the git tags (`v0.7`, `v0.6.2`…); the number in `package.json` is the same.
 Updating needs nothing by hand: the database migrates by itself at startup (the schema version is given when it changes).
 
+## 0.34.0-rc.3 — 2026-12-16
+- **Connected folders** is always in the menu for whoever can see the documents, also before connecting the first one.
+
 ## 0.34.0-rc.2 — 2026-12-16
 - **Connect a folder from the app**: **Connect a folder**, in Connected folders, lists your computers where `org` runs; choose one and the folder window opens **on that computer**, so only who is in front of it decides what is connected (macOS; on the others `org files connect`). Once per computer it still takes `org login` and the service running; `make agent-on` also works without bots or Claude Code, only for the folders.
 - **Three ways to look at a folder**: **list**, **tree** (folders open in place) and **columns** side by side, with a panel about the chosen file. Sorted by **name, kind, size, modified or created**, from the menu or a click on a column's title; the choice is remembered on that device.

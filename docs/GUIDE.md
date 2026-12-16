@@ -148,7 +148,7 @@ org login https://organizer.example.com       # as you
 make agent-on                                 # the service that stays on (also without bots); or: org files run
 ```
 
-Then **Connect a folder**, in Documents → Connected folders: it lists your computers where `org` runs, and the window to choose the folder opens **on that computer**. It is on purpose: whoever got into your account from elsewhere cannot connect a folder of yours. It works with macOS; from the terminal, on any system:
+Then **Connect a folder**, in Connected folders: it lists your computers where `org` runs, and the window to choose the folder opens **on that computer**. It is on purpose: whoever got into your account from elsewhere cannot connect a folder of yours. It works with macOS; from the terminal, on any system:
 
 ```bash
 org files connect /Volumes/Archive            # --name NAME to call it otherwise, --read-only to only read
@@ -157,7 +157,7 @@ org files disconnect Archive                  # its files stay where they are
 
 Any folder will do, not only a file server: one on the computer's disk, an external disk, only a part of a file server; as many as you like. The whole disk and the whole home are refused.
 
-- **Documents → Connected folders** (in the menu once there is one) lists them, with whether they are connected now. Inside, the field at the top filters the folder, **Enter** searches the folders inside too; a click on a file shows it, like a document but without notes.
+- **Connected folders**, in the menu under Documents, lists them, with whether they are connected now. Inside, the field at the top filters the folder, **Enter** searches the folders inside too; a click on a file shows it, like a document but without notes.
 - **Views**: list, tree (a click opens the folder in place) and columns side by side, where a click on a file says what it is and another one opens it. The menu next to them, or a click on a column's title, sorts by name, kind, size, date modified or created; folders come first. Not every file server keeps the date of creation.
 - **→ inventory** on a file puts it on an item. **Copy**: a document like the others, in the backups too, which does not follow the file any more. **Link**: the document opens the file where it is, in its latest version, only while the folder is connected and for whoever sees it (the others see its name and size). On the item's page **From a folder** does the same from there.
 - The button with the server next to a document, on the item's page, **copies it to a folder**; **File** and dragging files upload from your device.

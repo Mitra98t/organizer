@@ -73,8 +73,6 @@ const PAGE_AREA = {
   contatti: () => can('contatti'), chat: () => can('chat'),
 };
 const pageAllowed = name => !PAGE_AREA[name] || PAGE_AREA[name]();
-// In the menu: Connected folders only when there are some (the Documents page leads there to connect the first one).
-const inMenu = name => pageAllowed(name) && (name !== 'cartelle' || S.data?.folders?.length > 0);
 
 // The quick bar is there only where one can write what it creates.
 // Offline the bar is only in Agenda (todos) and in the Journal (notes): entries go into the queue (see core.js).
@@ -398,7 +396,7 @@ function buildShell() {
           quickPreview, quickHelp),
         viewEl),
       // Phone: one button per group, the other pages from the radial menu (long press), see tabbar.js.
-      tabbar({ allowed: k => (S.data ? inMenu(k) : k !== 'cartelle'), action: k => { if (k === 'feedback') openFeedback(); } })),
+      tabbar({ allowed: k => !S.data || pageAllowed(k), action: k => { if (k === 'feedback') openFeedback(); } })),
     h('div#toasts'));
   shellBuilt = true;
   // The quick bar stops right under the header, as tall as it really is (it changes with fonts, zoom and notch):
@@ -519,7 +517,7 @@ function renderApp() {
   const r = route();
   const v = VIEWS[r.name] || VIEWS.agenda;
   // Areas that cannot be read disappear from the menu (and from the bottom bar, which shrinks).
-  if (S.data) for (const [k, { a }] of navLinks) a.hidden = !inMenu(k);
+  if (S.data) for (const [k, { a }] of navLinks) a.hidden = !pageAllowed(k);
   for (const [k, { a }] of navLinks) a.classList.toggle('on', k === v.nav);
   titleEl.textContent = v.title;
   wsLabel.textContent = S.data?.workspace?.name || (S.noWorkspace ? tr('No workspace') : '…');
