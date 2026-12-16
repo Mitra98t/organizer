@@ -13,7 +13,7 @@ const LIMIT = 60;
 // Document kind chip, with its colour.
 const kindChip = (k, on, onclick) => { const a = dkAttrs(k); return filterChip({ on, label: kindLabel(k), cls: `tint ${a.class}`, style: a.style, onclick }); };
 
-function modal(title, cls) {
+export function modal(title, cls) {
   const body = h('div.pk-body');
   const dialog = h(`dialog.fb.pk.${cls}`, { 'aria-label': title, onclose: () => dialog.remove() },
     h('div.pk-h', h('h2', title), h('button.icon-btn', { type: 'button', title: tr('Close'), 'aria-label': tr('Close'), onclick: () => dialog.close() }, icon('x'))),
@@ -48,7 +48,7 @@ export function pickDoc({ title = tr('Attach from the inventory'), onPick }) {
   const list = h('div.pk-list');
   const chips = h('div.toolbar.cats');
   m.body.append(input, chips, list);
-  const docs = D.docs.filter(d => !d.url && D.itemById.has(d.item_id));
+  const docs = D.docs.filter(d => !d.url && !d.folder_id && D.itemById.has(d.item_id));
 
   function draw() {
     const q = lc(state.q.trim());

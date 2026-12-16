@@ -145,6 +145,7 @@ function append(el, kids) {
 
 const ICONS = {
   agenda: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  server: '<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>',
   folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
   diary: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13 7 4 4"/>',
@@ -1385,7 +1386,7 @@ export function shareBox(kind, o) {
   const save = (users, all) => act(() => api('PUT', `/shares/${kind}/${o.id}`, { users, all }));
   return popButton(`share:${kind}:${o.id}`, label, () => {
     const x = (kind === 'entry' ? S.data.entryById : kind === 'project' ? S.data.projectById : kind === 'contact' ? S.data.contactById
-      : kind === 'mail' ? S.data.threadById : kind === 'mailtopic' ? S.data.topicById : new Map(S.data.docNotes.map(n => [n.id, n]))).get(o.id) || o;
+      : kind === 'folder' ? new Map(S.data.folders.map(f => [f.id, f])) : kind === 'mail' ? S.data.threadById : kind === 'mailtopic' ? S.data.topicById : new Map(S.data.docNotes.map(n => [n.id, n]))).get(o.id) || o;
     const cur = sharedWithOf(kind, x);
     const others = S.data.members.filter(u => u.id !== S.data.me.id);
     return [
@@ -1398,6 +1399,8 @@ export function shareBox(kind, o) {
       !others.length && h('p.muted.pop-note', tr('There is nobody else in the workspace.')),
       h('p.muted.pop-note', kind === 'mailtopic'
         ? tr('All the conversations of the topic, also those that join it later. They read them and can prepare replies, which you send.')
+        : kind === 'folder'
+        ? tr('They browse and download all its files, and add new ones if the folder is not read only. Bots too.')
         : kind === 'mail'
         ? tr('From the links field too: +person, +all. They read it and can prepare replies, which you send.')
         : tr('From the bar too: +person, ++person (also assigns it to them), +all.')),

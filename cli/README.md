@@ -58,6 +58,16 @@ org doc rename 7 G5V datasheet
 org doc mv 7 SCH-061                       # to another item, with the notes (cp: a copy)
 org doc kinds --add gerber                 # new document kind
 
+org files connect /Volumes/Archive         # a folder of this computer (a mounted file server) reachable from Organizer
+org files run                              # keeps it connected (the bots' agent service does it by itself)
+org files                                  # the connected folders, and whether they are connected now
+org files ls 'Archive/Projects 2026'
+org files find Archive relay datasheet     # by name, in the folders inside too
+org files get Archive/Datasheets/relay.pdf -o ~/Downloads
+org files put report.pdf Archive/Reports   # never overwrites: "report (2).pdf"
+org files to-item Archive/Datasheets/relay.pdf SCH-060   # on an item: a copy, or --link
+org files from-item 7 Archive/Firmware     # a document of the inventory there
+
 org mail new 'send firmware #SCH-060 >purchasing@pcbfab.example @rover'
 org mail edit 22                           # To, Cc, Subject and text in $EDITOR
 org mail attach 22 report.pdf --doc 7      # files from the computer or inventory documents

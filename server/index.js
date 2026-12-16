@@ -15,6 +15,7 @@ import { logAccessOnce } from './access.js';
 import { noteRequest, noteApiCall } from './usage.js';
 import './workspaces.js';
 import './remote.js';
+import './folders.js';
 import './webpage.js';
 import './tokens.js';
 import './bots.js';

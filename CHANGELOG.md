@@ -3,6 +3,14 @@
 What's new in each version, most recent first. Versions are the git tags (`v0.7`, `v0.6.2`…); the number in `package.json` is the same.
 Updating needs nothing by hand: the database migrates by itself at startup (the schema version is given when it changes).
 
+## 0.34.0-rc.1 — 2026-12-16
+- **Connected folders**: a folder of a computer, typically a **file server** (SMB, NFS) mounted there, browsed from Organizer. Organizer never connects to the file server and knows neither its address nor its password: on the computer where it is mounted `org files connect /Volumes/Archive` is enough, and the service of the bots' agent (or `org files run`) keeps it connected, wherever Organizer runs. Files are there while that computer is on.
+- **Documents → Connected folders** (in the menu once there is one): go through the folders, filter, search the folders inside, see the files (PDFs, images, 3D models, drawings, tables, text) without downloading them, download, upload, make a folder.
+- **To and from the inventory**: **→ inventory** puts a file on an item as a **copy** (a document like the others) or as a **link** (it opens the file where it is, in its latest version, for whoever sees the folder). On an item's page **From a folder** does the same, and the button next to each document copies it into a folder.
+- **Private until shared**: only whoever connects a folder sees it; **Visible to** shares it with people and bots. `--read-only` connects it without letting anybody add files. From Organizer nothing there can be overwritten, renamed or deleted: a file with a name already taken becomes `name (2).ext`.
+- **For the bots too**: `org files ls | find | get | put | mkdir | to-item | from-item`; adding files follows the bot's approvals like any other change.
+- Workspace database: schema version 33.
+
 ## 0.33.0 — 2026-12-14
 The release of the **bots**: accounts for an AI assistant that take part in the workspace like a person and answer by themselves through Claude Code, on a computer of yours. Also mail conversations and whole topics shared with others, `.html` and Markdown documents, and a new chat.
 

@@ -30,7 +30,7 @@ const KIND_BY_EXT = {
   schema: ['.kicad_sch', '.sch', '.kicad_pcb', '.brd'],
   foto: ['.jpg', '.jpeg', '.png', '.heic', '.webp'],
 };
-const guessKind = file => Object.keys(KIND_BY_EXT).find(k => KIND_BY_EXT[k].includes(path.extname(file).toLowerCase())) || 'altro';
+export const guessKind = file => Object.keys(KIND_BY_EXT).find(k => KIND_BY_EXT[k].includes(path.extname(file).toLowerCase())) || 'altro';
 
 // The workspace's kinds (the built-in ones plus those added in the app or with org doc kinds --add).
 export async function checkKind(ctx, k) {

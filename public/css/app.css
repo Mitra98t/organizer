@@ -741,6 +741,25 @@ body.tdnd .topic-new { display: block; }
   .tp-cols { grid-template-columns: minmax(0, 1fr); grid-template-areas: "tree" "mail" "side"; }
   .tp-tree { position: static; max-height: none; }
 }
+/* Connected folders (files.js). */
+.fs-crumbs { min-width: 0; overflow-wrap: anywhere; font-size: 14px; }
+.fs-crumbs .link { border: 0; padding: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; }
+.fs-row .ic { width: 15px; height: 15px; flex: none; color: var(--muted); }
+.fs-row .drow-name { color: inherit; }
+.files.drag > .dgroup { border-color: var(--accent); background: var(--accent-soft); }
+.fs-how { padding: 10px 14px; margin-top: 14px; }
+.fs-how summary { cursor: pointer; font-weight: 500; }
+.fs-how code.k { white-space: normal; overflow-wrap: anywhere; }
+.drow-link { display: inline-flex; flex: none; }
+.drow-link .ic, .doc .meta .ic { width: 13px; height: 13px; }
+.pk-two { display: flex; flex-direction: column; gap: 2px; }
+.pk-two .muted { font-size: 13px; }
+.pk-choice .pk-row { border-color: var(--line); padding: 10px 12px; }
+@media (max-width: 600px) {
+  .fs-row .drow-date, .fs-inv-t { display: none; }
+  .files > .head { flex-wrap: wrap; }
+  .files > .head .fs-crumbs { order: 1; flex: 1 0 100%; }
+}
 /* Dialogs to pick from the inventory. */
 dialog.pk { width: min(640px, calc(100vw - 32px)); }
 .pk-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 16px 0; }

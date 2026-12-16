@@ -9,6 +9,7 @@ import { viewContacts } from './contacts.js';
 import { viewTrash } from './trash.js';
 import { viewDoc, viewReview, docCancelDraft, setDocFocus, docSearchKey } from './docview.js';
 import { viewDocuments } from './documents.js';
+import { viewFiles, filesBack } from './files.js';
 import { viewChat, botAsks, botLive } from './chat.js';
 import { viewMail, viewTopic } from './topics.js';
 import { viewAttachment, attachmentBack } from './mail.js';
@@ -43,6 +44,7 @@ const VIEWS = {
   cestino: { fn: viewTrash, title: tr('Trash'), nav: 'cestino' },
   d: { fn: viewDoc, title: tr('Document'), nav: 'documenti' },
   documenti: { fn: viewDocuments, title: tr('Documents'), nav: 'documenti' },
+  cartelle: { fn: viewFiles, title: tr('Connected folders'), nav: 'cartelle' },
   review: { fn: viewReview, title: tr('Review'), nav: 'documenti' },
   cerca: { fn: viewSearch, title: tr('Search'), nav: null },
   chat: { fn: viewChat, title: tr('Chat'), nav: 'chat' },
@@ -57,7 +59,7 @@ const VIEWS = {
 const SIDE = [
   [['progetti', tr('Projects'), 'folder']],
   [['agenda', tr('Agenda'), 'agenda'], ['diario', tr('Journal'), 'diary', 'sub']],
-  [['magazzino', tr('Inventory'), 'box'], ['documenti', tr('Documents'), 'file', 'sub']],
+  [['magazzino', tr('Inventory'), 'box'], ['documenti', tr('Documents'), 'file', 'sub'], ['cartelle', tr('Connected folders'), 'server', 'sub']],
   [['mail', tr('Mail'), 'mail'], ['contatti', tr('Contacts'), 'contacts', 'sub']],
   [['chat', tr('Chat'), 'chat']],
 ];
@@ -67,10 +69,12 @@ const PAGE_AREA = {
   agenda: () => can('voci') || can('mail'), diario: () => can('voci'), mail: () => can('mail'), t: () => can('mail'), allegato: () => can('mail'),
   progetti: () => can('progetti'), p: () => can('progetti'),
   magazzino: () => can('magazzino'), i: () => can('magazzino'),
-  documenti: () => can('documenti'), d: () => can('documenti'), review: () => can('documenti'),
+  documenti: () => can('documenti'), d: () => can('documenti'), review: () => can('documenti'), cartelle: () => can('documenti'),
   contatti: () => can('contatti'), chat: () => can('chat'),
 };
 const pageAllowed = name => !PAGE_AREA[name] || PAGE_AREA[name]();
+// In the menu: Connected folders only when there are some (the Documents page leads there to connect the first one).
+const inMenu = name => pageAllowed(name) && (name !== 'cartelle' || S.data?.folders?.length > 0);
 
 // The quick bar is there only where one can write what it creates.
 // Offline the bar is only in Agenda (todos) and in the Journal (notes): entries go into the queue (see core.js).
@@ -394,7 +398,7 @@ function buildShell() {
           quickPreview, quickHelp),
         viewEl),
       // Phone: one button per group, the other pages from the radial menu (long press), see tabbar.js.
-      tabbar({ allowed: k => !S.data || pageAllowed(k), action: k => { if (k === 'feedback') openFeedback(); } })),
+      tabbar({ allowed: k => (S.data ? inMenu(k) : k !== 'cartelle'), action: k => { if (k === 'feedback') openFeedback(); } })),
     h('div#toasts'));
   shellBuilt = true;
   // The quick bar stops right under the header, as tall as it really is (it changes with fonts, zoom and notch):
@@ -515,7 +519,7 @@ function renderApp() {
   const r = route();
   const v = VIEWS[r.name] || VIEWS.agenda;
   // Areas that cannot be read disappear from the menu (and from the bottom bar, which shrinks).
-  if (S.data) for (const [k, { a }] of navLinks) a.hidden = !pageAllowed(k);
+  if (S.data) for (const [k, { a }] of navLinks) a.hidden = !inMenu(k);
   for (const [k, { a }] of navLinks) a.classList.toggle('on', k === v.nav);
   titleEl.textContent = v.title;
   wsLabel.textContent = S.data?.workspace?.name || (S.noWorkspace ? tr('No workspace') : '…');
@@ -539,10 +543,10 @@ function renderApp() {
         : S.noWorkspace ? viewNoWorkspace()
           : !S.data ? h('div.empty', tr('Loading…'))
             : pageAllowed(r.name) ? v.fn(r.id, r.query) : noAccess());
-    document.body.classList.toggle('doc-page', !!S.data && (r.name === 'd' || r.name === 'review' || r.name === 'allegato'));
+    document.body.classList.toggle('doc-page', !!S.data && (r.name === 'd' || r.name === 'review' || r.name === 'allegato' || (r.name === 'cartelle' && !!r.query.f)));
     document.body.classList.toggle('chat-page', !!S.data && r.name === 'chat');
     // Pages without the quick bar at the top (there is nothing to add there).
-    document.body.classList.toggle('no-quick', r.name === 'novita' || r.name === 't' || r.name === 'allegato' || (!!S.data && !quickAllowed(quickContext())));
+    document.body.classList.toggle('no-quick', r.name === 'novita' || r.name === 't' || r.name === 'allegato' || r.name === 'cartelle' || (!!S.data && !quickAllowed(quickContext())));
   } catch (e) {
     console.error(e);
     viewEl.replaceChildren(h('div.empty', tr('Display error: {error}', { error: e.message })));
@@ -744,6 +748,7 @@ function goUp(field) {
   }
   const r = route();
   if (r.name === 'allegato') return attachmentBack();
+  if (r.name === 'cartelle') return filesBack(r.id, r.query);
   const doc = r.name === 'd' && S.data?.docById.get(+r.id);
   const up = { p: '#/progetti', i: '#/magazzino', cerca: '#/agenda', review: '#/documenti', t: '#/mail' }[r.name]
     || (r.name === 'contatti' && r.id ? '#/contatti' : null)

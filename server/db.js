@@ -594,6 +594,44 @@ const MIGRATIONS = [
     AND EXISTS (SELECT 1 FROM projects p WHERE p.id = l.target_id AND p.deleted_at IS NULL)
     AND (SELECT COUNT(*) FROM mail_threads x WHERE x.topic_id = t.topic_id AND x.deleted_at IS NULL) = 1;
   `,
+  // v33: connected folders (folders.js): a folder of somebody's computer, e.g. a file server mounted there, shared like
+  // the rest (shares kind 'folder'). A document can be a link to one of its files (folder_id, folder_path).
+  // The triggers that name shares go while the table is made again, as in v30.
+  `
+  CREATE TABLE folders (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    host TEXT NOT NULL DEFAULT '',
+    can_write INTEGER NOT NULL DEFAULT 0,
+    shared_all INTEGER NOT NULL DEFAULT 0,
+    created_by INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+    created_at TEXT NOT NULL,
+    deleted_at TEXT
+  );
+  ALTER TABLE documents ADD COLUMN folder_id INTEGER REFERENCES folders ON DELETE SET NULL;
+  ALTER TABLE documents ADD COLUMN folder_path TEXT;
+  DROP TRIGGER IF EXISTS mail_threads_unshare;
+  DROP TRIGGER IF EXISTS mail_topics_unshare;
+  CREATE TABLE shares_v33 (
+    kind TEXT NOT NULL CHECK (kind IN ('entry', 'project', 'contact', 'docnote', 'mail', 'mailtopic', 'folder')),
+    obj_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+    PRIMARY KEY (kind, obj_id, user_id)
+  );
+  INSERT INTO shares_v33 (kind, obj_id, user_id) SELECT kind, obj_id, user_id FROM shares;
+  DROP TABLE shares;
+  ALTER TABLE shares_v33 RENAME TO shares;
+  CREATE INDEX shares_user ON shares(user_id, kind);
+  CREATE TRIGGER mail_threads_unshare AFTER DELETE ON mail_threads BEGIN
+    DELETE FROM shares WHERE kind = 'mail' AND obj_id = OLD.id;
+  END;
+  CREATE TRIGGER mail_topics_unshare AFTER DELETE ON mail_topics BEGIN
+    DELETE FROM shares WHERE kind = 'mailtopic' AND obj_id = OLD.id;
+  END;
+  CREATE TRIGGER folders_unshare AFTER DELETE ON folders BEGIN
+    DELETE FROM shares WHERE kind = 'folder' AND obj_id = OLD.id;
+  END;
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

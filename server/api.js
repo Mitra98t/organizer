@@ -21,6 +21,7 @@ import { logAccess, logAccessOnce, alertBlocked, failedSince } from './access.js
 import { allows, assertCan, entryArea, readableKinds } from './perms.js';
 import { currentWorkspace } from './db.js';
 import { zip } from './zip.js';
+import { foldersSync, FVIS } from './folderstate.js';
 import { tr } from './i18n.js';
 
 const KINDS = ['todo', 'mail', 'note'];
@@ -121,7 +122,7 @@ function notifyEntry(user, e, ids, assigned = null) {
 }
 
 // ---------- sharing ----------
-export const SHARE_TABLES = { entry: 'entries', project: 'projects', contact: 'contacts', docnote: 'doc_notes', mail: 'mail_threads', mailtopic: 'mail_topics' };
+export const SHARE_TABLES = { entry: 'entries', project: 'projects', contact: 'contacts', docnote: 'doc_notes', mail: 'mail_threads', mailtopic: 'mail_topics', folder: 'folders' };
 const SHARE_OWNER = { mail: 'owner_id', mailtopic: 'owner_id' }; // the column of who decides (otherwise created_by)
 
 // Names written with +person → workspace members (and "all"); unknown ones are returned.
@@ -166,6 +167,7 @@ route('PUT', '/api/shares/:kind/:id', async ({ params, user, body }) => {
     project: ['{actor} shared a project with you', 'name', `#/p/${o.id}`], contact: ['{actor} shared a contact with you', 'name', `#/contatti/${o.id}`],
     docnote: ['{actor} shared a note on a document with you', 'text', null], mail: ['{actor} shared a mail conversation with you', 'subject', `#/t/${row.topic_id}?th=${o.id}`],
     mailtopic: ['{actor} shared a mail topic with you', 'title', `#/t/${o.id}`],
+    folder: ['{actor} shared a connected folder with you', 'name', `#/cartelle/${o.id}`],
   }[params.kind];
   notify(added, { ws: currentWorkspace(), kind: 'mention', title: [what[0], { actor: actorName(user) }], body: plain(row[what[1]] || row.email || ''),
     url: what[2] || `#/d/${row.doc_id}?n=${row.id}`, actor: user.id });
@@ -485,8 +487,10 @@ route('GET', '/api/sync', ({ req, res, user }) => {
       WHERE ${where} AND p.deleted_at IS NULL AND ${PVIS_ANY}`, p),
     projectItems: can('magazzino') ? all('progetti', `SELECT pi.project_id, pi.item_id FROM project_items pi
       JOIN projects p ON p.id = pi.project_id WHERE ${PVIS}`, { uid }) : [],
-    docs: all('documenti', `SELECT id, item_id, kind, label, version, filename, mime, size, sha256, url, created_by, created_at
-      FROM documents WHERE deleted_at IS NULL ORDER BY created_at DESC`),
+    docs: all('documenti', `SELECT id, item_id, kind, label, version, filename, mime, size, sha256, url, folder_id,
+      CASE WHEN folder_id IN (SELECT f.id FROM folders f WHERE ${FVIS}) THEN folder_path END AS folder_path, created_by, created_at
+      FROM documents WHERE deleted_at IS NULL ORDER BY created_at DESC`, { uid }),
+    folders: can('documenti') ? foldersSync(user.workspace_id, uid) : [], // connected folders (folders.js)
     contacts: all('contatti', `SELECT c.* FROM contacts c WHERE c.deleted_at IS NULL AND ${CVIS_ANY} ORDER BY c.name COLLATE NOCASE, c.email`, { uid }),
     categoryColors: all('magazzino', 'SELECT name, hue FROM category_colors'),
     docKinds: docKinds(),
@@ -499,6 +503,7 @@ route('GET', '/api/sync', ({ req, res, user }) => {
       OR (s.kind = 'project' AND s.obj_id IN (SELECT p.id FROM projects p WHERE ${PVIS}))
       OR (s.kind = 'contact' AND s.obj_id IN (SELECT c.id FROM contacts c WHERE c.deleted_at IS NULL AND ${CVIS_ANY}))
       OR (s.kind = 'docnote' AND s.obj_id IN (SELECT n.id FROM doc_notes n WHERE n.deleted_at IS NULL AND ${NVIS_ANY}))
+      OR (s.kind = 'folder' AND s.obj_id IN (SELECT f.id FROM folders f WHERE ${FVIS}))
       ${can('mail') ? `OR (s.kind = 'mail' AND s.obj_id IN (SELECT t.id FROM mail_threads t WHERE t.deleted_at IS NULL AND ${TVIS_ANY}))
       OR (s.kind = 'mailtopic' AND s.obj_id IN (SELECT t.topic_id FROM mail_threads t WHERE t.deleted_at IS NULL AND ${TVIS_ANY}))` : ''}`).all(p),
     attachments: db.prepare(`SELECT a.id, a.entry_id, a.doc_id, a.filename, a.mime, a.size FROM mail_attachments a
@@ -1245,8 +1250,10 @@ const attachment = name => `attachment; filename="${name.replace(/[^\x20-\x7e]|"
 
 export const INLINE_OK = /^(application\/pdf|image\/(png|jpeg|gif|webp)|text\/plain)$/;
 
-route('GET', '/api/docs/:id/file', ({ res, params, query }) => {
+route('GET', '/api/docs/:id/file', async ({ res, params, query, user }) => {
   const d = db.prepare('SELECT * FROM documents WHERE id = ?').get(+params.id);
+  // A link to a file of a connected folder: read there (loaded here because folders.js imports this file).
+  if (d?.folder_id) return (await import('./folders.js')).sendLinked(res, user, d, { inline: !!query.inline, name: downloadName(d) });
   if (!d?.stored) fail(404, 'Document not found');
   const file = path.join(UPLOAD_DIR, d.stored);
   if (!fs.existsSync(file)) fail(404, 'File missing on the server');
@@ -1332,8 +1339,8 @@ route('POST', '/api/docs/:id/copy', async ({ params, user, body }) => {
     fs.copyFileSync(src, path.join(UPLOAD_DIR, stored));
   }
   const id = tx(() => {
-    const id = insertId(db.prepare(`INSERT INTO documents (item_id, kind, label, version, filename, mime, size, sha256, stored, url, created_by, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(it.id, d.kind, d.label, d.version, d.filename, d.mime, d.size, d.sha256, stored, d.url, user.id, now()));
+    const id = insertId(db.prepare(`INSERT INTO documents (item_id, kind, label, version, filename, mime, size, sha256, stored, url, folder_id, folder_path, created_by, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(it.id, d.kind, d.label, d.version, d.filename, d.mime, d.size, d.sha256, stored, d.url, d.folder_id, d.folder_path, user.id, now()));
     if (d.kind === 'firmware') refreshFirmware(it.id);
     db.prepare('INSERT INTO doc_pages (doc_id, url, html, saved_at) SELECT ?, url, html, saved_at FROM doc_pages WHERE doc_id = ?').run(id, d.id);
     return id;

@@ -10,6 +10,7 @@ import entries from '../lib/cmd-entries.js';
 import projects from '../lib/cmd-projects.js';
 import items from '../lib/cmd-items.js';
 import docs from '../lib/cmd-docs.js';
+import files from '../lib/cmd-files.js';
 import mail, { contacts } from '../lib/cmd-mail.js';
 import chat from '../lib/cmd-chat.js';
 import notifications from '../lib/cmd-notifications.js';
@@ -19,7 +20,7 @@ import { tr } from '../lib/i18n.js';
 
 // Plain commands and groups (org proj …, org item …): without a subcommand a group runs "ls".
 const COMMANDS = {
-  ...entries, proj: { group: projects }, item: { group: items }, doc: { group: docs }, mail: { group: mail }, contacts, chat: { group: chat }, ...notifications, ...agent, ...mcp, ...auth,
+  ...entries, proj: { group: projects }, item: { group: items }, doc: { group: docs }, files: { group: files }, mail: { group: mail }, contacts, chat: { group: chat }, ...notifications, ...agent, ...mcp, ...auth,
 };
 
 const SECTIONS = [
@@ -27,6 +28,7 @@ const SECTIONS = [
   [tr('Projects'), ['proj']],
   [tr('Inventory'), ['item']],
   [tr('Documents'), ['doc']],
+  [tr('Connected folders (file servers)'), ['files']],
   ['Mail', ['mail', 'contacts']],
   [tr('Workspace chat'), ['chat', 'notifications']],
   [tr('Bots'), ['agent', 'mcp']],

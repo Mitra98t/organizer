@@ -18,6 +18,7 @@ import { APP_ICONS, currentIcon, setIcon, applyIcon, themeIcon } from './appicon
 import { AREAS, LEVELS, CAPS, WRITE_NEEDS, READ_NEEDS, PRIVACY_NOTE, fullAccess, setLevel, isRestricted } from './perms.js';
 import { draggable } from './dnd.js';
 import { moveDoc } from './pickers.js';
+import { itemFromFolder, docToFolder, canPickFile, canSendDoc } from './files.js';
 import { openBrowser } from './web.js';
 import { startTour, deleteTour, tourState } from './tour.js';
 import { tr, trn, LANG, LANGS, setLang } from './i18n.js';
@@ -1188,7 +1189,7 @@ async function uploadDocs(it, files) {
 function docSection(it) {
   const D = S.data;
   const docs = D.docsOf.get(it.id) || [];
-  const files = docs.filter(d => !d.url).length;
+  const files = docs.filter(d => !d.url && !d.folder_id).length;
   const fileInput = h('input', { type: 'file', multiple: true, hidden: true, onchange: ev => { const files = [...ev.target.files]; ev.target.value = ''; uploadDocs(it, files); } });
   const addLink = async () => {
     const f = await askFields([
@@ -1206,6 +1207,7 @@ function docSection(it) {
       h('input', { placeholder: tr('version'), size: 9, value: ui.docVer, 'data-fk': `docver-${it.id}`, oninput: ev => { ui.docVer = ev.target.value; } }),
       h('button.btn', { onclick: () => fileInput.click() }, icon('upload'), tr('File')),
       h('button.btn.ghost', { onclick: addLink }, icon('link'), tr('Link')),
+      canPickFile() && h('button.btn.ghost', { title: tr('A file of a connected folder (file server): copied here or linked'), onclick: () => itemFromFolder(it, { kind: ui.docKind, version: ui.docVer.trim() }) }, icon('server'), tr('From a folder')),
       fileInput,
       // A link and not a button: it stays active also for those who can only read.
       files > 1 && h('a.btn.ghost.dl-all', { href: `api/items/${it.id}/docs.zip`, download: '', title: tr('The item\'s {n} files in a .zip (not the links)', { n: files }) },
@@ -1217,8 +1219,10 @@ function docSection(it) {
         h('span.doc-name',
           peekable(h('a', { href: `#/d/${d.id}` }, docName(d)), () => docPeek(d), 'peek-doc'),
           h('button.icon-btn.sm', { title: tr('Rename'), onclick: () => renameDoc(d) }, icon('edit')),
-          h('button.icon-btn.sm', { title: tr('Move or copy to another item'), onclick: () => moveDoc(d) }, icon('copy'))),
+          h('button.icon-btn.sm', { title: tr('Move or copy to another item'), onclick: () => moveDoc(d) }, icon('copy')),
+          !d.url && !d.folder_id && canSendDoc() && h('button.icon-btn.sm', { title: tr('Copy to a connected folder'), onclick: () => docToFolder(d) }, icon('server'))),
         h('div.meta',
+          d.folder_id && h('span', { title: d.folder_path || null }, icon('server'), ' ', D.folders?.find(f => f.id === d.folder_id)?.name || tr('connected folder')),
           d.label && d.filename && h('span', d.filename),
           d.size != null && h('span', fmtSize(d.size)),
           d.sha256 && h('button.sha', { title: tr('sha256 {hash} (click to copy)', { hash: d.sha256 }), onclick: () => copy(d.sha256) }, d.sha256.slice(0, 10)),

@@ -10,7 +10,7 @@ import { backlinksBox } from './views.js';
 import { h, icon, S, ui, api, act, render, richText, mdText, fmtTime, fmtSize, userName, toast, trashIt, autosize, itemAttrs, save, load, docFileUrl, dkAttrs, kindLabel, kindPicker, docName, renameDoc, can, roClass, isReadOnly, shareBox, askConfirm} from './core.js';
 import { moveDoc } from './pickers.js';
 import { today } from './parse.js';
-import { tr, trn } from './i18n.js';
+import { LANG, tr, trn } from './i18n.js';
 import { WEB_W, checkPage, webFrame, pageInfo, placeOver, unplace } from './web.js';
 
 const PDFJS = new URL('../vendor/pdfjs/', import.meta.url).href;
@@ -54,7 +54,7 @@ export function kindOf(d) {
   if (d.mime === 'application/pdf' || /\.pdf$/i.test(d.filename || '')) return 'pdf';
   if (/^image\/(png|jpeg|gif|webp)$/.test(d.mime || '')) return 'image';
   // An uploaded web page: shown like a link's copy, cleaned by the server (not a mail attachment's preview: its source).
-  if (!d.blob && (d.mime === 'text/html' || /\.html?$/i.test(d.filename || ''))) return 'web';
+  if (!d.blob && !d.folder_id && (d.mime === 'text/html' || /\.html?$/i.test(d.filename || ''))) return 'web';
   if (TABLE_EXT.test(d.filename || '') || d.mime === 'text/csv' || d.mime === 'text/tab-separated-values') return 'table';
   if (/^text\//.test(d.mime || '') || /\.(txt|log|md|ini|cfg|json|ya?ml|h|c|cpp|py|sh)$/i.test(d.filename || '')) return 'text';
   return 'none';
@@ -216,6 +216,8 @@ function destroyViewer(v) {
 function wantedDocs() {
   const att = location.hash.match(/^#\/allegato\/(\d+)\?n=(\d+)/);
   if (att) return [`att:${att[1]}:${att[2]}`];
+  const file = location.hash.match(/^#\/cartelle\/(\d+)\?f=([^&]+)/); // files.js
+  if (file) return [`file:${file[1]}:${decodeURIComponent(file[2])}`];
   const single = location.hash.match(/^#\/d\/(\d+)/);
   if (single) return [+single[1]];
   const review = location.hash.match(/^#\/review\?d=([\d,]+)/);
@@ -242,9 +244,9 @@ async function openPdf(v, d) {
     // PDF from a link: the server downloads it; the answer is read first to show the reason of an error.
     let data;
     if (d.blob) data = new Uint8Array(await d.blob.arrayBuffer()); // attachment preview: PDF.js does not read blob:
-    else if (d.url) {
-      v.pagesEl.replaceChildren(h('div.empty', tr('Downloading the PDF from the link…')));
-      const r = await fetch(`api/docs/${d.id}/remote`, { credentials: 'same-origin' });
+    else if (d.url || d.folder_id) {
+      v.pagesEl.replaceChildren(h('div.empty', d.url ? tr('Downloading the PDF from the link…') : tr('Reading the file…')));
+      const r = await fetch(d.url ? `api/docs/${d.id}/remote` : docFileUrl(d, { inline: true }), { credentials: 'same-origin', headers: { 'X-Lang': LANG } });
       if (!r.ok) return fail(v, (await r.json().catch(() => null))?.error || tr('Error {status}', { status: r.status }));
       data = new Uint8Array(await r.arrayBuffer());
     }

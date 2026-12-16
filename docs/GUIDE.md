@@ -137,6 +137,27 @@ The **Documents** page (sidebar; on a phone from the bottom bar) gathers all the
 
 Each note can be edited, marked as resolved (it disappears, you see it again with the "resolved" filter), deleted (it goes to the trash) or turned into a todo with **→ todo**: the entry is born with the item's `#CODE` and in the updates a link that reopens the document on that note. The original file is not modified: the notes live in the app. On the item's page each document shows how many open notes it has; the search also finds the notes' text.
 
+### Connected folders (file servers)
+
+A folder of a computer, typically a file server mounted there (SMB, NFS, a NAS), can be browsed from Organizer, and its files moved to and from the inventory's items.
+
+Organizer does not connect to the file server and does not know its address nor its password: the computer where it is mounted answers for it, through the `org` command. So it works wherever Organizer runs, as long as **that computer is on** and the file server is mounted there. On that computer:
+
+```bash
+org login https://organizer.example.com       # once, as you
+org files connect /Volumes/Archive            # --name NAME to call it otherwise, --read-only to only read
+```
+
+The service of the bots' agent (`make agent-on`) keeps it connected by itself; without it, `org files run` does while it stays open. `org files disconnect NAME` takes it out.
+
+- **Documents → Connected folders** (in the menu once there is one) lists them, with whether they are connected now. Inside, the field at the top filters the folder, **Enter** searches the folders inside too; a click on a file shows it, like a document but without notes.
+- **→ inventory** on a file puts it on an item. **Copy**: a document like the others, in the backups too, which does not follow the file any more. **Link**: the document opens the file where it is, in its latest version, only while the folder is connected and for whoever sees it (the others see its name and size). On the item's page **From a folder** does the same from there.
+- The button with the server next to a document, on the item's page, **copies it to a folder**; **File** and dragging files upload from your device.
+- **Who sees it**: at first only whoever connected it; **Visible to** shares it with people, bots or everyone, with all it contains (and adding files, unless it was connected with `--read-only`). The areas' permissions count too: reading or writing *Documents*. Think about it before sharing a company's file server: whoever sees the folder reaches it from anywhere Organizer is reached from.
+- **Nothing there is lost**: from Organizer no file can be overwritten, renamed or deleted. A file with a name already taken becomes `name (2).ext`. Hidden and system files do not show, nor links that lead out of the folder.
+
+On macOS the first time the service reads a file server the system may ask to allow it, or refuse: System Settings → Privacy & Security → Files and Folders (or Full Disk Access) → `node`. Until then the folder says that the computer is not allowed to read it.
+
 ## Mail
 
 An entry of kind mail is a real mail: recipients (To, Cc) with suggestions from the address book, subject (if empty it uses the title), text and attachments. Attachments can be uploaded files (by dragging them too) or documents already in the inventory, for example the firmware to send to the customer. In the text `#` suggests the inventory items and inserts the code without `#` (e.g. `#sch051` → `SCH-051`).
@@ -339,6 +360,7 @@ server/       HTTP, REST API, authentication, SSE (Node, standard modules only)
   backup.js   restore of a .db backup from the browser
   tokens.js   API tokens for the CLI and external programs
   chat.js     workspace chat
+  folders.js  connected folders: requests to the computer that has them (cli/lib/foldershare.js answers)
 public/       PWA without a build: HTML, CSS, ES modules
   js/i18n.js  interface language; js/locales/it/ the Italian texts
   js/parse.js quick bar parser, shared with the server

@@ -16,7 +16,7 @@ export function createClient({ server, token, workspace }) {
   const base = String(server).replace(/\/+$/, '');
 
   // json: JSON body; body + type: raw body (file); raw: returns the Response (downloads).
-  async function request(method, url, { json, body, type, raw = false } = {}) {
+  async function request(method, url, { json, body, type, raw = false, signal } = {}) {
     const headers = { 'X-Requested-With': 'organizer', 'User-Agent': `organizer-cli/${VERSION}`, 'X-Lang': LANG };
     if (token) headers.Authorization = `Bearer ${token}`;
     if (workspace) headers['X-Workspace'] = String(workspace);
@@ -28,7 +28,7 @@ export function createClient({ server, token, workspace }) {
     }
     let res;
     try {
-      res = await fetch(`${base}/api${url}`, { method, headers, body });
+      res = await fetch(`${base}/api${url}`, { method, headers, body, signal });
     } catch (e) {
       throw new ApiError(0, tr('Server unreachable ({base}): {why}', { base, why: e.cause?.code || e.cause?.message || e.message }));
     }

@@ -46,11 +46,11 @@ route('GET', '/api/export', ({ res, user }) => {
     T.category_colors = json('SELECT * FROM category_colors');
   }
   if (can('documenti')) {
-    T.documents = json('SELECT d.* FROM documents d JOIN items i ON i.id = d.item_id WHERE d.deleted_at IS NULL AND i.deleted_at IS NULL');
+    T.documents = json('SELECT d.* FROM documents d JOIN items i ON i.id = d.item_id WHERE d.deleted_at IS NULL AND i.deleted_at IS NULL AND d.folder_id IS NULL'); // not the links to a connected folder (folders.js): it is only in this workspace
     T.doc_kinds = json('SELECT * FROM doc_kinds');
     T.doc_pages = json('SELECT p.* FROM doc_pages p JOIN documents d ON d.id = p.doc_id JOIN items i ON i.id = d.item_id WHERE d.deleted_at IS NULL AND i.deleted_at IS NULL');
     T.doc_notes = json(`SELECT n.* FROM doc_notes n JOIN documents d ON d.id = n.doc_id
-      WHERE n.created_by = $uid AND n.deleted_at IS NULL AND d.deleted_at IS NULL`, { uid });
+      WHERE n.created_by = $uid AND n.deleted_at IS NULL AND d.deleted_at IS NULL AND d.folder_id IS NULL`, { uid });
   }
   if (can('progetti')) {
     T.projects = json('SELECT * FROM projects WHERE created_by = $uid AND deleted_at IS NULL', { uid });
