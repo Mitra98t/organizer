@@ -444,6 +444,7 @@ export default {
   'Not the whole computer nor your home: choose a folder inside': 'Non tutto il computer né la tua home: scegli una cartella dentro',
   '{name} in "{ws}"': '{name} in "{ws}"',
   'It stays connected while the bots\' agent service is on (make agent-on), or with org files run. Share it from the app: Documents → Connected folders.': 'Resta collegata finché è attivo il servizio dell\'agente dei bot (make agent-on), oppure con org files run. Si condivide dall\'app: Documenti → Cartelle collegate.',
+  '{name} is already connected, from {path}: give this one another name with --name': '{name} è già collegata, da {path}: dai a questa un altro nome con --name',
   'files disconnect NAME': 'files disconnect NOME',
   'takes a folder of this computer out of Organizer (its files stay where they are)': 'toglie da Organizer una cartella di questo computer (i file restano dove sono)',
   'No folder of this computer called {name}': 'Nessuna cartella di questo computer si chiama {name}',

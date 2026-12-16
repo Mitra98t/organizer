@@ -165,7 +165,11 @@ export default {
       const api = ctx.api();
       const ws = (await api.get('/me')).workspace ?? fail(tr('no workspace'));
       const write = !o['read-only'];
-      const r = await api.post('/folders', { name: o.name || path.basename(real), host: os.hostname().replace(/\.local$/, ''), write });
+      // Another folder of this computer with the same name would be replaced, and the links to its files with it.
+      const name = o.name || path.basename(real);
+      const same = local().find(f => f.server === api.base && f.workspace === ws.id && f.name.toLowerCase() === name.toLowerCase() && f.path !== real);
+      if (same) fail(tr('{name} is already connected, from {path}: give this one another name with --name', { name: same.name, path: same.path }));
+      const r = await api.post('/folders', { name, host: os.hostname().replace(/\.local$/, ''), write });
       saveLocal([...local().filter(f => !(f.server === api.base && f.workspace === ws.id && f.id === r.id)),
         { id: r.id, name: r.name, path: real, write, mounted: isMounted(real), server: api.base, workspace: ws.id }]);
       console.log(`${c.green('✓')} ${tr('{name} in "{ws}"', { name: c.bold(r.name), ws: ws.name })} ${c.dim(`${real}${write ? '' : ` · ${tr('read only')}`}`)}`);

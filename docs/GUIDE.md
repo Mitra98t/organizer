@@ -150,6 +150,8 @@ org files connect /Volumes/Archive            # --name NAME to call it otherwise
 
 The service of the bots' agent (`make agent-on`) keeps it connected by itself; without it, `org files run` does while it stays open. `org files disconnect NAME` takes it out.
 
+Any folder will do, not only a file server: one on the computer's disk, an external disk. Run `connect` once for each one; two folders with the same name need `--name`. The whole disk and the whole home are refused.
+
 - **Documents → Connected folders** (in the menu once there is one) lists them, with whether they are connected now. Inside, the field at the top filters the folder, **Enter** searches the folders inside too; a click on a file shows it, like a document but without notes.
 - **→ inventory** on a file puts it on an item. **Copy**: a document like the others, in the backups too, which does not follow the file any more. **Link**: the document opens the file where it is, in its latest version, only while the folder is connected and for whoever sees it (the others see its name and size). On the item's page **From a folder** does the same from there.
 - The button with the server next to a document, on the item's page, **copies it to a folder**; **File** and dragging files upload from your device.

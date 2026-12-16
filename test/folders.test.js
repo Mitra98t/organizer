@@ -174,6 +174,20 @@ test('only whom it is shared with, bots included', async () => {
   await refused(['files', 'put', path.join(dir, 'outside.txt'), 'Archive'], /Bots can use only the files/, { env: { ORG_AGENT_DIR: work } });
 });
 
+test('several folders of the same computer, any folder', async () => {
+  const other = path.join(dir, 'elsewhere', 'Archive');
+  fs.mkdirSync(other, { recursive: true });
+  fs.writeFileSync(path.join(other, 'second.txt'), 'two');
+  await refused(['files', 'connect', other], /already connected/); // the same name: it would take the place of the first
+  assert.match(await org(['files', 'connect', other, '--name', 'Second']), /Second in/);
+  await until(online('Second'), 'the running client takes it by itself');
+  await until(online('Archive'), 'and keeps the first');
+  assert.match(await org(['files', 'ls', 'Second']), /second\.txt/);
+  assert.match(await org(['files', 'ls', 'Archive']), /big\.bin/);
+  await org(['files', 'disconnect', 'Second']);
+  await until(online('Archive'), 'the first stays');
+});
+
 test('read only, disconnected, connected again', async () => {
   await org(['files', 'connect', nas, '--name', 'Archive', '--read-only']);
   await until(async () => !(await json('GET', '/folders')).body[0].can_write && await online('Archive')(), 'read only');
