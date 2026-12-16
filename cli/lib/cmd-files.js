@@ -11,7 +11,8 @@ import { CONFIG_FILE, settings } from './config.js';
 import { c, fail, table, fmtSize, fmtTime, localPath, notForBots } from './term.js';
 import { itemRef } from './data.js';
 import { checkKind, guessKind, safeName, mimeOf, docRef } from './cmd-docs.js';
-import { serve, isMounted } from './foldershare.js';
+import { serve, listen, isMounted } from './foldershare.js';
+import { canPick, pickFolder } from './folderpick.js';
 import { tr } from './i18n.js';
 
 // The folders of this computer: { folders: [{ id, name, path, write, mounted, server, workspace }] }. No token: it is
@@ -23,6 +24,61 @@ function saveLocal(folders) {
   fs.writeFileSync(FILE, `${JSON.stringify({ folders }, null, 2)}\n`, { mode: 0o600 });
 }
 export const hasFolders = () => local().length > 0;
+
+const HOST = os.hostname().replace(/\.local$/, '');
+const tooMuch = real => real === '/' || real === os.homedir() || os.homedir().startsWith(real + path.sep);
+
+// Connects a folder of this computer to a workspace and remembers it here.
+async function connectFolder(api, workspace, real, { name, write }) {
+  const r = await api.post('/folders', { name, host: HOST, write });
+  saveLocal([...local().filter(f => !(f.server === api.base && f.workspace === workspace && f.id === r.id)),
+    { id: r.id, name: r.name, path: real, write, mounted: isMounted(real), server: api.base, workspace }]);
+  return r;
+}
+
+// The app asked for a folder: chosen in a window here, it takes its own name (or "name (2)" when it is taken).
+async function choose(s, job, { signal, log }) {
+  const api = createClient({ server: s.server, token: s.token, workspace: job.workspace });
+  const me = await api.get('/me');
+  const ws = me.workspaces.find(w => w.id === job.workspace)?.name ?? '?';
+  const dir = await pickFolder(job.write
+    ? tr('Folder to connect to Organizer, workspace "{ws}". Only {user} sees it until it is shared; files can be added, never changed or deleted.', { ws, user: me.user.username })
+    : tr('Folder to connect to Organizer, workspace "{ws}", read only. Only {user} sees it until it is shared.', { ws, user: me.user.username }), tr('Connect'), { signal });
+  if (!dir) return { problem: 'cancelled' };
+  const real = fs.realpathSync(dir);
+  if (tooMuch(real)) return { problem: 'whole' };
+  const here = local().filter(f => f.server === api.base && f.workspace === job.workspace);
+  const taken = new Set((await api.get('/folders')).filter(f => f.created_by === me.user.id).map(f => f.name.toLowerCase()));
+  const base = path.basename(real);
+  let name = here.find(f => f.path === real)?.name; // connected already: only whether it is read only may change
+  for (let n = 1; !name; n++) {
+    const x = n === 1 ? base : `${base} (${n})`;
+    if (!taken.has(x.toLowerCase())) name = x;
+  }
+  const r = await connectFolder(api, job.workspace, real, { name, write: job.write });
+  log(`+ ${r.name}: ${real}`);
+  return { folder: r.id, name: r.name };
+}
+
+// This computer, ready for the app's "Connect a folder".
+function waitForPicks(s, { signal, log }) {
+  const api = createClient({ server: s.server, token: s.token });
+  let open = null; // { id, stop }: one window at a time
+  signal.addEventListener('abort', () => open?.stop.abort(), { once: true });
+  listen(api, () => `/folders/computer?${q({ host: HOST, ...(canPick ? { pick: 1 } : {}) })}`, {
+    signal, log, optional: true,
+    onEvent(type, job) {
+      if (type === 'unpick' && open?.id === job.id) open.stop.abort();
+      if (type !== 'pick') return;
+      open?.stop.abort();
+      const mine = open = { id: job.id, stop: new AbortController() };
+      choose(s, job, { signal: mine.stop.signal, log })
+        .catch(e => { log(e.message); return { problem: 'failed' }; })
+        .then(r => api.post(`/folders/pick/${job.id}`, r)).catch(e => { if (e.status !== 404) log(e.message); })
+        .finally(() => { if (open === mine) open = null; });
+    },
+  });
+}
 
 const seen = async ctx => (await ctx.data()).folders || [];
 
@@ -160,8 +216,7 @@ export default {
       } catch {
         fail(tr('{dir}: no such folder (is the file server mounted?)', { dir }));
       }
-      const home = os.homedir();
-      if (real === '/' || real === home || home.startsWith(real + path.sep)) fail(tr('Not the whole computer nor your home: choose a folder inside'));
+      if (tooMuch(real)) fail(tr('Not the whole computer nor your home: choose a folder inside'));
       const api = ctx.api();
       const ws = (await api.get('/me')).workspace ?? fail(tr('no workspace'));
       const write = !o['read-only'];
@@ -169,9 +224,7 @@ export default {
       const name = o.name || path.basename(real);
       const same = local().find(f => f.server === api.base && f.workspace === ws.id && f.name.toLowerCase() === name.toLowerCase() && f.path !== real);
       if (same) fail(tr('{name} is already connected, from {path}: give this one another name with --name', { name: same.name, path: same.path }));
-      const r = await api.post('/folders', { name, host: os.hostname().replace(/\.local$/, ''), write });
-      saveLocal([...local().filter(f => !(f.server === api.base && f.workspace === ws.id && f.id === r.id)),
-        { id: r.id, name: r.name, path: real, write, mounted: isMounted(real), server: api.base, workspace: ws.id }]);
+      const r = await connectFolder(api, ws.id, real, { name, write });
       console.log(`${c.green('✓')} ${tr('{name} in "{ws}"', { name: c.bold(r.name), ws: ws.name })} ${c.dim(`${real}${write ? '' : ` · ${tr('read only')}`}`)}`);
       console.log(c.dim(`  ${tr('It stays connected while the bots\' agent service is on (make agent-on), or with org files run. Share it from the app: Documents → Connected folders.')}`));
     },
@@ -197,13 +250,23 @@ export default {
     async run(ctx, _pos, o) {
       notForBots();
       const log = text => console.log(`${new Date().toISOString().replace('T', ' ').slice(0, 19)} [${tr('folders')}] ${text}`);
-      if (!o.wait && !local().length) fail(tr('No folder connected from this computer: org files connect PATH'));
+      if (!o.wait && !local().length && !settings().token) fail(tr('Sign in first: org login URL'));
       const parent = process.ppid;
       let stop = null;
+      let pc = null;
+      let account = '';
       let now = '';
       for (;;) {
         // Folders or sign-in changed (connect, disconnect, login): the connections start again.
         const s = settings();
+        // This computer, for the app's button: apart, so that connecting a folder does not interrupt it.
+        const who = JSON.stringify([s.server, s.token]);
+        if (who !== account) {
+          account = who;
+          pc?.abort();
+          pc = new AbortController();
+          if (s.server && s.token) waitForPicks(s, { signal: pc.signal, log });
+        }
         const key = JSON.stringify([local(), s.server, s.token]);
         if (key !== now) {
           now = key;
@@ -214,10 +277,13 @@ export default {
             if (!s.token || f.server !== String(s.server).replace(/\/+$/, '')) { log(tr('{name}: sign in again on {server} (org login)', { name: f.name, server: f.server })); continue; }
             groups.set(f.workspace, [...(groups.get(f.workspace) || []), f]);
           }
+          const server = String(s.server).replace(/\/+$/, '');
           for (const [workspace, list] of groups) {
             const names = list.map(f => f.name).join(', ');
             serve(createClient({ server: s.server, token: s.token, workspace }), list, {
-              signal: stop.signal, log, onState: on => log(on ? tr('{name} connected', { name: names }) : tr('{name}: connection lost, trying again', { name: names })),
+              signal: stop.signal, log,
+              onGone: id => saveLocal(local().filter(f => !(f.id === id && f.workspace === workspace && f.server === server))),
+              onState: on => log(on ? tr('{name} connected', { name: names }) : tr('{name}: connection lost, trying again', { name: names })),
             });
           }
         }

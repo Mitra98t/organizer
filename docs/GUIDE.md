@@ -141,18 +141,24 @@ Each note can be edited, marked as resolved (it disappears, you see it again wit
 
 A folder of a computer, typically a file server mounted there (SMB, NFS, a NAS), can be browsed from Organizer, and its files moved to and from the inventory's items.
 
-Organizer does not connect to the file server and does not know its address nor its password: the computer where it is mounted answers for it, through the `org` command. So it works wherever Organizer runs, as long as **that computer is on** and the file server is mounted there. On that computer:
+Organizer does not connect to the file server and does not know its address nor its password: the computer where it is mounted answers for it, through the `org` command. So it works wherever Organizer runs, as long as **that computer is on**. Each person connects their own, from their own computer. Once per computer:
 
 ```bash
-org login https://organizer.example.com       # once, as you
-org files connect /Volumes/Archive            # --name NAME to call it otherwise, --read-only to only read
+org login https://organizer.example.com       # as you
+make agent-on                                 # the service that stays on (also without bots); or: org files run
 ```
 
-The service of the bots' agent (`make agent-on`) keeps it connected by itself; without it, `org files run` does while it stays open. `org files disconnect NAME` takes it out.
+Then **Connect a folder**, in Documents → Connected folders: it lists your computers where `org` runs, and the window to choose the folder opens **on that computer**. It is on purpose: whoever got into your account from elsewhere cannot connect a folder of yours. It works with macOS; from the terminal, on any system:
 
-Any folder will do, not only a file server: one on the computer's disk, an external disk. Run `connect` once for each one; two folders with the same name need `--name`. The whole disk and the whole home are refused.
+```bash
+org files connect /Volumes/Archive            # --name NAME to call it otherwise, --read-only to only read
+org files disconnect Archive                  # its files stay where they are
+```
+
+Any folder will do, not only a file server: one on the computer's disk, an external disk, only a part of a file server; as many as you like. The whole disk and the whole home are refused.
 
 - **Documents → Connected folders** (in the menu once there is one) lists them, with whether they are connected now. Inside, the field at the top filters the folder, **Enter** searches the folders inside too; a click on a file shows it, like a document but without notes.
+- **Views**: list, tree (a click opens the folder in place) and columns side by side, where a click on a file says what it is and another one opens it. The menu next to them, or a click on a column's title, sorts by name, kind, size, date modified or created; folders come first. Not every file server keeps the date of creation.
 - **→ inventory** on a file puts it on an item. **Copy**: a document like the others, in the backups too, which does not follow the file any more. **Link**: the document opens the file where it is, in its latest version, only while the folder is connected and for whoever sees it (the others see its name and size). On the item's page **From a folder** does the same from there.
 - The button with the server next to a document, on the item's page, **copies it to a folder**; **File** and dragging files upload from your device.
 - **Who sees it**: at first only whoever connected it; **Visible to** shares it with people, bots or everyone, with all it contains (and adding files, unless it was connected with `--read-only`). The areas' permissions count too: reading or writing *Documents*. Think about it before sharing a company's file server: whoever sees the folder reaches it from anywhere Organizer is reached from.

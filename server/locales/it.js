@@ -366,4 +366,11 @@ export default {
   'Request expired': 'Richiesta scaduta',
   'Write at least two characters': 'Scrivi almeno due caratteri',
   'This document is a link: there is no file to copy': 'Questo documento è un collegamento: non c\'è un file da copiare',
+  'A folder is chosen from the app': 'La cartella si sceglie dall\'app',
+  '{host} is no longer connected': '{host} non è più collegato',
+  'The folder cannot be chosen from the app on {host}: use org files connect there': 'Su {host} la cartella non si può scegliere dall\'app: usa lì org files connect',
+  'The window to choose the folder is already open on {host}': 'La finestra per scegliere la cartella è già aperta su {host}',
+  'No folder chosen on {host}': 'Nessuna cartella scelta su {host}',
+  'Not the whole computer nor your home: choose a folder inside': 'Non tutto il computer né la tua home: scegli una cartella dentro',
+  'The folder could not be connected: see the log of org on {host}': 'Non è stato possibile collegare la cartella: guarda il log di org su {host}',
 };

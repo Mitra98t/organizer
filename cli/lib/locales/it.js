@@ -451,9 +451,12 @@ export default {
   '{name} disconnected': '{name} scollegata',
   'keeps the folders of this computer connected (the bots\' agent service does it by itself; Ctrl-C to quit)': 'tiene collegate le cartelle di questo computer (il servizio dell\'agente dei bot lo fa da solo; Ctrl-C per uscire)',
   'folders': 'cartelle',
-  'No folder connected from this computer: org files connect PATH': 'Nessuna cartella collegata da questo computer: org files connect PERCORSO',
   '{name}: sign in again on {server} (org login)': '{name}: rifai l\'accesso su {server} (org login)',
   '{name} connected': '{name} collegata',
   '{name}: connection lost, trying again': '{name}: connessione persa, riprovo',
   'Connected folders (file servers)': 'Cartelle collegate (file server)',
+  'Folder to connect to Organizer, workspace "{ws}". Only {user} sees it until it is shared; files can be added, never changed or deleted.': 'Cartella da collegare a Organizer, workspace "{ws}". La vede solo {user} finché non viene condivisa; si possono aggiungere file, mai modificarli o eliminarli.',
+  'Folder to connect to Organizer, workspace "{ws}", read only. Only {user} sees it until it is shared.': 'Cartella da collegare a Organizer, workspace "{ws}", in sola lettura. La vede solo {user} finché non viene condivisa.',
+  'Connect': 'Collega',
+  'Sign in first: org login URL': 'Fai prima l\'accesso: org login URL',
 };

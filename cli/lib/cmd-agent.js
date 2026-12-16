@@ -35,7 +35,7 @@ import files, { hasFolders } from './cmd-files.js';
 import mail from './cmd-mail.js';
 import chat from './cmd-chat.js';
 import { loadData, refName } from './data.js';
-import { loadConfig } from './config.js';
+import { loadConfig, settings } from './config.js';
 import { c, fail, ask, askHidden, readStdin, table } from './term.js';
 import { tr } from './i18n.js';
 
@@ -945,7 +945,7 @@ export default {
         summary: tr('listens with every saved bot and answers through Claude Code (Ctrl-C to quit)'),
         async run() {
           const list = saved();
-          if (!list.length && !hasFolders()) fail(tr('No bot saved: org agent add'));
+          if (!list.length && !hasFolders() && !settings().token) fail(tr('No bot saved: org agent add'));
           await Promise.all([keepFolders(), ...list.map(listen)]);
         },
       },

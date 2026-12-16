@@ -17,6 +17,7 @@ import { db, tx, UPLOAD_DIR } from './db.js';
 import { route, saveUpload, docKind, insertId, downloadName, INLINE_OK } from './api.js';
 import { FVIS, links, linkKey, foldersSync } from './folderstate.js';
 import { bump } from './events.js';
+import { tr } from './i18n.js';
 import { fail, now, bool, str, readBody, HttpError } from './util.js';
 
 const CHUNK = 4 * 1048576;
@@ -227,6 +228,92 @@ route('GET', '/api/folders/jobs/:id/data', async ({ res, params, user }) => {
   res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': size, 'Cache-Control': 'no-store' });
   await pipeline(stream, res).catch(() => res.destroy());
 }, { quiet: true, area: 'documenti' });
+
+// ---------- connecting one from the app ----------
+// The computers of a person where org runs (org files run, started by the agent's service too), and the folder asked
+// for on one of them: the window to choose it opens there, on its screen, and only who is in front of it can answer.
+// So whoever got into an account from far away cannot connect a folder by themselves, and the browser never says
+// which folder to take.
+const computers = new Map(); // "user:host" → { res, userId, host, pick, bound }
+const picks = new Map(); // id → { userId, ws, key, host, status: waiting | done | error, name, folder, message, vars }
+const PICK_WAIT = 5 * 60e3;
+
+const PICK_PROBLEMS = {
+  cancelled: 'No folder chosen on {host}',
+  whole: 'Not the whole computer nor your home: choose a folder inside',
+  failed: 'The folder could not be connected: see the log of org on {host}',
+};
+
+route('GET', '/api/folders/computer', ({ req, res, user, query }) => {
+  if (user.bot) fail(403, 'Bots cannot connect folders');
+  const host = str(query.host, 100) || fail(400, 'The name is missing');
+  const key = `${user.id}:${host}`;
+  res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
+  res.write('event: hello\ndata: {}\n\n');
+  const pc = { res, userId: user.id, host, pick: !!query.pick, bound: user.bound };
+  computers.set(key, pc);
+  const heartbeat = setInterval(() => { if (!res.writableEnded) res.write(': ping\n\n'); }, 25e3);
+  req.on('close', () => {
+    clearInterval(heartbeat);
+    if (computers.get(key) !== pc) return;
+    computers.delete(key);
+    for (const p of picks.values()) if (p.key === key && p.status === 'waiting') endPick(p, { status: 'error', message: '{host} is no longer connected' });
+  });
+}, { ws: false, quiet: true, bound: true });
+
+const myComputers = user => [...computers.values()].filter(c => c.userId === user.id && (!c.bound || c.bound === user.workspace_id) && !c.res.writableEnded);
+
+function endPick(p, result) {
+  clearTimeout(p.timer);
+  Object.assign(p, result);
+  setTimeout(() => picks.delete(p.id), 60e3).unref(); // the app reads how it ended
+}
+
+route('GET', '/api/folders/computers', ({ user }) => myComputers(user).map(c => ({ host: c.host, pick: c.pick })), { area: 'documenti' });
+
+route('POST', '/api/folders/pick', async ({ user, body }) => {
+  if (user.bot || user.api_token) fail(403, 'A folder is chosen from the app');
+  const b = await body();
+  const c = myComputers(user).find(x => x.host === b.host) || fail(409, '{host} is no longer connected', { host: str(b.host, 100) || '?' });
+  if (!c.pick) fail(400, 'The folder cannot be chosen from the app on {host}: use org files connect there', { host: c.host });
+  const key = `${user.id}:${c.host}`;
+  if ([...picks.values()].some(p => p.key === key && p.status === 'waiting')) fail(409, 'The window to choose the folder is already open on {host}', { host: c.host });
+  const p = { id: crypto.randomBytes(12).toString('hex'), userId: user.id, ws: user.workspace_id, key, host: c.host, status: 'waiting' };
+  p.timer = setTimeout(() => {
+    c.res.write(`event: unpick\ndata: ${JSON.stringify({ id: p.id })}\n\n`);
+    endPick(p, { status: 'error', message: PICK_PROBLEMS.cancelled });
+  }, PICK_WAIT);
+  picks.set(p.id, p);
+  c.res.write(`event: pick\ndata: ${JSON.stringify({ id: p.id, workspace: user.workspace_id, write: !b.read_only })}\n\n`);
+  return { id: p.id };
+}, { quiet: true, area: 'documenti' });
+
+const pickOf = (id, user) => {
+  const p = picks.get(id);
+  return p && p.userId === user.id ? p : fail(404, 'Request expired');
+};
+
+route('GET', '/api/folders/pick/:id', ({ params, user }) => {
+  const p = pickOf(params.id, user);
+  return { status: p.status, name: p.name, folder: p.folder, message: p.message && tr(p.message, { host: p.host }) };
+}, { area: 'documenti' });
+
+// From the app: no longer wanted, the window there closes.
+route('DELETE', '/api/folders/pick/:id', ({ params, user }) => {
+  const p = pickOf(params.id, user);
+  if (p.status !== 'waiting') return;
+  computers.get(p.key)?.res.write(`event: unpick\ndata: ${JSON.stringify({ id: p.id })}\n\n`);
+  endPick(p, { status: 'error', message: PICK_PROBLEMS.cancelled });
+}, { quiet: true, area: 'documenti' });
+
+// From the computer: how it ended.
+route('POST', '/api/folders/pick/:id', async ({ params, user, body }) => {
+  const p = pickOf(params.id, user);
+  const b = await body();
+  if (p.status !== 'waiting') return;
+  if (b.problem) return endPick(p, { status: 'error', message: PICK_PROBLEMS[b.problem] || PICK_PROBLEMS.failed });
+  endPick(p, { status: 'done', name: str(b.name, 100), folder: +b.folder || null });
+}, { ws: false, quiet: true, bound: true });
 
 // ---------- files ----------
 // The content of a folder: folders first. The computer leaves out hidden and system files.

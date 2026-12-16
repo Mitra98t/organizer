@@ -50,7 +50,8 @@ async function locate(f, rel) {
   return { root, real };
 }
 
-const entry = (name, st) => ({ name, dir: st.isDirectory(), ...(st.isDirectory() ? {} : { size: st.size }), mtime: Math.round(st.mtimeMs) });
+const entry = (name, st) => ({ name, dir: st.isDirectory(), ...(st.isDirectory() ? {} : { size: st.size }), mtime: Math.round(st.mtimeMs),
+  ...(st.birthtimeMs > 0 ? { created: Math.round(st.birthtimeMs) } : {}) }); // not every file server keeps it
 
 // What is in a folder, with sizes and dates (a few at a time: on a file server each one is a question).
 async function listing(root, dir) {
@@ -199,8 +200,9 @@ async function handle(api, f, job, log) {
   await api.request('POST', `/folders/jobs/${job.id}`, reply).catch(e => { if (e.status !== 404) log(e.message); }); // 404: too late
 }
 
-// Keeps the folders of one workspace connected, until signal says to stop.
-export async function serve(api, folders, { signal, log, onState = () => {} }) {
+// Keeps a stream of events open until signal says to stop: onEvent(type, data) for each one; false ends it.
+// optional: a server that does not have it yet (older than this CLI) is left alone.
+export async function listen(api, url, { signal, log, onState = () => {}, onEvent, optional = false }) {
   let wait = 2000;
   while (!signal.aborted) {
     const lost = new AbortController();
@@ -208,7 +210,7 @@ export async function serve(api, folders, { signal, log, onState = () => {} }) {
     const alive = () => { clearTimeout(timer); timer = setTimeout(() => lost.abort(), SILENCE); };
     try {
       alive();
-      const res = await api.request('GET', `/folders/link?ids=${folders.map(f => f.id).join(',')}`, { raw: true, signal: AbortSignal.any([signal, lost.signal]) });
+      const res = await api.request('GET', url(), { raw: true, signal: AbortSignal.any([signal, lost.signal]) });
       wait = 2000;
       onState(true);
       const decoder = new TextDecoder();
@@ -219,19 +221,13 @@ export async function serve(api, folders, { signal, log, onState = () => {} }) {
         const events = buf.split('\n\n');
         buf = events.pop();
         for (const ev of events) {
+          const type = ev.match(/^event: (.*)$/m)?.[1];
           const data = ev.match(/^data: (.*)$/m)?.[1];
-          if (/^event: job$/m.test(ev) && data) {
-            const job = JSON.parse(data);
-            handle(api, folders.find(f => f.id === job.folder), job, log);
-          } else if (/^event: gone$/m.test(ev) && data) {
-            const f = folders.find(x => x.id === JSON.parse(data).folder);
-            if (f) folders.splice(folders.indexOf(f), 1);
-            if (!folders.length) return;
-          }
+          if (type && data && onEvent(type, JSON.parse(data)) === false) return;
         }
       }
     } catch (e) {
-      if (signal.aborted) return;
+      if (signal.aborted || (optional && e.status === 404)) return;
       if (e.status) { log(e.message); wait = 60e3; } // refused: not in a hurry to ask again
     } finally {
       clearTimeout(timer);
@@ -240,4 +236,19 @@ export async function serve(api, folders, { signal, log, onState = () => {} }) {
     await new Promise(r => { const t = setTimeout(r, wait); signal.addEventListener('abort', () => { clearTimeout(t); r(); }, { once: true }); });
     wait = Math.min(wait * 2, 30e3);
   }
+}
+
+// The folders of one workspace. onGone(id): disconnected from the app.
+export function serve(api, folders, { signal, log, onState, onGone = () => {} }) {
+  return listen(api, () => `/folders/link?ids=${folders.map(f => f.id).join(',')}`, {
+    signal, log, onState,
+    onEvent(type, data) {
+      if (type === 'job') handle(api, folders.find(f => f.id === data.folder), data, log);
+      if (type !== 'gone') return true;
+      const i = folders.findIndex(f => f.id === data.folder);
+      if (i >= 0) folders.splice(i, 1);
+      onGone(data.folder);
+      return folders.length > 0;
+    },
+  });
 }

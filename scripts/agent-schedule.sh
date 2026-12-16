@@ -21,7 +21,8 @@ on)
     exit 0
   fi
   node=$(command -v node) || { echo "Node is not installed (Node 22 is needed)."; exit 1; }
-  claude=$(command -v claude) || { echo "Claude Code (claude) is not installed: the agent answers through it."; exit 1; }
+  # Without Claude Code it only keeps the connected folders (org files): the bots answer through it.
+  claude=$(command -v claude) || { echo "Claude Code (claude) is not installed: the bots cannot answer, only the connected folders work."; claude=$node; }
   mkdir -p "$HOME/Library/LaunchAgents" "$HOME/Library/Logs"
   cat > "$PLIST" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>

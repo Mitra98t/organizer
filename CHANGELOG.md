@@ -3,6 +3,11 @@
 What's new in each version, most recent first. Versions are the git tags (`v0.7`, `v0.6.2`…); the number in `package.json` is the same.
 Updating needs nothing by hand: the database migrates by itself at startup (the schema version is given when it changes).
 
+## 0.34.0-rc.2 — 2026-12-16
+- **Connect a folder from the app**: **Connect a folder**, in Connected folders, lists your computers where `org` runs; choose one and the folder window opens **on that computer**, so only who is in front of it decides what is connected (macOS; on the others `org files connect`). Once per computer it still takes `org login` and the service running; `make agent-on` also works without bots or Claude Code, only for the folders.
+- **Three ways to look at a folder**: **list**, **tree** (folders open in place) and **columns** side by side, with a panel about the chosen file. Sorted by **name, kind, size, modified or created**, from the menu or a click on a column's title; the choice is remembered on that device.
+- Several folders of the same computer, and any folder, not only a file server. A second one with the same name no longer takes the place of the first: from the terminal it asks for `--name`, from the app it becomes "name (2)". A folder disconnected from the app is forgotten by its computer too.
+
 ## 0.34.0-rc.1 — 2026-12-16
 - **Connected folders**: a folder of a computer, typically a **file server** (SMB, NFS) mounted there, browsed from Organizer. Organizer never connects to the file server and knows neither its address nor its password: on the computer where it is mounted `org files connect /Volumes/Archive` is enough, and the service of the bots' agent (or `org files run`) keeps it connected, wherever Organizer runs. Files are there while that computer is on.
 - **Documents → Connected folders** (in the menu once there is one): go through the folders, filter, search the folders inside, see the files (PDFs, images, 3D models, drawings, tables, text) without downloading them, download, upload, make a folder.

@@ -218,7 +218,7 @@ Folders of a computer (file servers mounted there), in `folders` of `/api/sync`:
 | | |
 |---|---|
 | `GET /api/folders` | the folders one sees |
-| `GET /api/folders/:id/ls?path=…` | `{path, entries: [{name, dir, size, mtime}], cut}` (folders first; `cut`: there are more than 3000) |
+| `GET /api/folders/:id/ls?path=…` | `{path, entries: [{name, dir, size, mtime, created?}], cut}` (folders first; `cut`: there are more than 3000) |
 | `GET /api/folders/:id/find?path=…&q=…` | files and folders whose name has all the words, from `path` down, with their `path` (at most 200, 18 seconds) |
 | `GET /api/folders/:id/file?path=…` | downloads (`&inline=1` to see it in the browser) |
 | `POST /api/folders/:id/file?path=…&name=…` | new file in `path` (the body is the file) → `{path}`; a name already taken gets a number |
@@ -227,7 +227,7 @@ Folders of a computer (file servers mounted there), in `folders` of `/api/sync`:
 | `POST /api/folders/:id/from-doc` `{doc_id, path}` | copies a document there → `{path}` or `{pending: true}` |
 | `PATCH /api/folders/:id` `{name}` · `DELETE /api/folders/:id` | renames, disconnects (only whoever connected it; the files stay) |
 
-`POST /api/folders` `{name, host, write}`, `GET /api/folders/link` (events) and `/api/folders/jobs/:id` are for the computer that has the folder: see `cli/lib/foldershare.js`.
+`POST /api/folders` `{name, host, write}`, `GET /api/folders/link` (events) and `/api/folders/jobs/:id` are for the computer that has the folder: see `cli/lib/foldershare.js`. `GET /api/folders/computer` (events), `GET /api/folders/computers` and `/api/folders/pick` are the app's **Connect a folder**: the request starts from the app only (not with a token) and is answered on the computer.
 
 ## Mail
 

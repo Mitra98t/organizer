@@ -40,7 +40,18 @@ const until = async (fn, what) => {
   assert.fail(`timeout: ${what}`);
 };
 const online = name => async () => (await json('GET', '/folders')).body.find(f => f.name === name)?.online;
-const run = () => spawn(process.execPath, [path.join(root, 'cli/bin/org.js'), 'files', 'run'], { env: cliEnv(), stdio: 'ignore' });
+// The window to choose a folder: here a script that prints what is in the file "choice" (empty = cancelled; none = open).
+const picker = path.join(dir, 'picker.sh');
+const choice = path.join(dir, 'choice');
+fs.writeFileSync(picker, `#!/bin/sh\nwhile [ ! -f '${choice}' ]; do sleep 0.1; done\ncat '${choice}'\n`, { mode: 0o755 });
+const run = () => spawn(process.execPath, [path.join(root, 'cli/bin/org.js'), 'files', 'run'], { env: cliEnv('config', { ORG_FOLDER_PICKER: picker }), stdio: 'ignore' });
+let session; // fede in the app
+const app = async (method, p, body) => {
+  session ??= (await raw('POST', '/login', { as: null, body: { username: 'fede', password: 'test-password' } })).headers.get('set-cookie').split(';')[0];
+  const r = await fetch(`${url}/api${p}`, { method, headers: { Cookie: session, 'Content-Type': 'application/json', 'X-Requested-With': 'organizer' }, body: body && JSON.stringify(body) });
+  const t = await r.text();
+  return { status: r.status, body: t ? JSON.parse(t) : null };
+};
 
 before(async () => {
   const port = await freePort();
@@ -185,6 +196,44 @@ test('several folders of the same computer, any folder', async () => {
   assert.match(await org(['files', 'ls', 'Second']), /second\.txt/);
   assert.match(await org(['files', 'ls', 'Archive']), /big\.bin/);
   await org(['files', 'disconnect', 'Second']);
+  await until(online('Archive'), 'the first stays');
+});
+
+test('connected from the app: chosen on the computer', async () => {
+  const host = (await app('GET', '/folders/computers')).body[0]?.host;
+  assert.ok(host);
+  assert.deepEqual((await json('GET', '/folders/computers', { as: marco })).body, [], 'only one\'s own computers');
+  assert.equal((await raw('POST', '/folders/pick', { body: { host } })).status, 403, 'not with a token');
+  const pick = async (chosen, opts = {}) => {
+    fs.rmSync(choice, { force: true });
+    const { body, status } = await app('POST', '/folders/pick', { host, ...opts });
+    assert.equal(status, 200, JSON.stringify(body));
+    assert.equal((await app('GET', `/folders/pick/${body.id}`)).body.status, 'waiting');
+    assert.equal((await app('POST', '/folders/pick', { host })).status, 409, 'one window at a time');
+    assert.equal((await raw('GET', `/folders/pick/${body.id}`, { as: marco })).status, 404);
+    if (chosen === undefined) await app('DELETE', `/folders/pick/${body.id}`);
+    else fs.writeFileSync(choice, chosen);
+    let r;
+    await until(async () => { r = (await app('GET', `/folders/pick/${body.id}`)).body; return r.status !== 'waiting'; }, 'answer');
+    return r;
+  };
+  assert.match((await pick('')).message, /No folder chosen/);
+  assert.match((await pick(undefined)).message, /No folder chosen/);
+  assert.match((await pick(os.homedir())).message, /Not the whole computer/);
+  // A name already taken: the second gets a number; the folder connected before keeps its own.
+  const other = path.join(dir, 'elsewhere', 'Archive');
+  const r = await pick(other, { read_only: true });
+  assert.deepEqual([r.status, r.name], ['done', 'Archive (2)']);
+  await until(online('Archive (2)'), 'connected');
+  const f = (await json('GET', '/folders')).body.find(x => x.name === 'Archive (2)');
+  assert.equal(f.can_write, 0);
+  assert.equal((await pick(other)).name, 'Archive (2)', 'the same one again');
+  assert.equal((await json('GET', '/folders')).body.find(x => x.id === f.id).can_write, 1);
+  // Disconnected from the app: this computer forgets it too.
+  const saved = () => JSON.parse(fs.readFileSync(path.join(dir, 'config/organizer/folders.json'), 'utf8')).folders.map(x => x.name);
+  await until(online('Archive (2)'), 'connected');
+  await app('DELETE', `/folders/${f.id}`);
+  await until(() => !saved().includes('Archive (2)'), 'forgotten');
   await until(online('Archive'), 'the first stays');
 });
 
