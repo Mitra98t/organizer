@@ -22,6 +22,10 @@ import (
 // MAX_UPLOAD: the largest file doc_upload takes (its base64 is a third larger; the endpoint's body limit has room).
 const MAX_UPLOAD = 16 << 20
 
+// TEXT_MIME: the types of the text files an agent writes most, which the system's table may not know (macOS has no .md).
+var TEXT_MIME = map[string]string{".md": "text/markdown; charset=utf-8", ".markdown": "text/markdown; charset=utf-8", ".txt": "text/plain; charset=utf-8",
+	".csv": "text/csv; charset=utf-8", ".json": "application/json", ".yaml": "application/yaml", ".yml": "application/yaml", ".log": "text/plain; charset=utf-8"}
+
 // MAX_READ: the most of a file doc_read loads to give its text.
 const MAX_READ = 4 << 20
 
@@ -223,7 +227,11 @@ func docUpload(x *Call) any {
 		util.Fail(413, "File too large (max {mb} MB)", map[string]any{"mb": min(MAX_UPLOAD, int(documents.MaxUpload())) >> 20})
 	}
 	name := x.str("name", 255)
-	ctype := mime.TypeByExtension(strings.ToLower(path.Ext(name)))
+	ext := strings.ToLower(path.Ext(name))
+	ctype := TEXT_MIME[ext]
+	if ctype == "" {
+		ctype = mime.TypeByExtension(ext)
+	}
 	if ctype == "" {
 		ctype = "application/octet-stream"
 	}

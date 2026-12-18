@@ -467,8 +467,7 @@ func (x *exchange) handle(m *message) (result any, rerr *rpcError) {
 		}
 		out = x.initialize(p)
 	case "server/discover":
-		out = map[string]any{"supportedVersions": SUPPORTED, "capabilities": capabilities(), "instructions": instructions(x.c),
-			"ttlMs": 3600000, "cacheScope": "private"}
+		out = map[string]any{"supportedVersions": SUPPORTED, "capabilities": capabilities(), "instructions": instructions(x.c)}
 	case "ping":
 		out = map[string]any{}
 	case "tools/list":
@@ -495,6 +494,11 @@ func (x *exchange) handle(m *message) (result any, rerr *rpcError) {
 	}
 	if x.modern {
 		out["resultType"] = "complete"
+		// Caching hints, required on these (caching.md): always private (what is listed is the caller's, by their
+		// policy or permissions); a minute for the lists, so that a change of policy shows soon; reads not at all.
+		if ttl, ok := TTL[m.Method]; ok {
+			out["ttlMs"], out["cacheScope"] = ttl, "private"
+		}
 		mt, _ := out["_meta"].(map[string]any)
 		if mt == nil {
 			mt = map[string]any{}
@@ -504,6 +508,9 @@ func (x *exchange) handle(m *message) (result any, rerr *rpcError) {
 	}
 	return out, nil
 }
+
+// TTL: the caching hints of the modern results that must have them (milliseconds).
+var TTL = map[string]int{"server/discover": 3600000, "tools/list": 60000, "resources/list": 60000, "resources/templates/list": 60000, "resources/read": 0}
 
 func serverInfo() map[string]any {
 	return map[string]any{"name": "organizer", "title": "Organizer", "version": tokens.Version()}

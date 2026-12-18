@@ -241,7 +241,7 @@ func TestInboxWakesUp(t *testing.T) {
 	}()
 	body := map[string]any{"jsonrpc": "2.0", "id": 77, "method": "tools/call", "params": map[string]any{"name": "inbox",
 		"arguments": map[string]any{"since": again["cursor"], "wait": 10},
-		"_meta": map[string]any{"progressToken": "p1", "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": map[string]any{}}}}
+		"_meta":     map[string]any{"progressToken": "p1", "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": map[string]any{}}}}
 	res := bot.Do("POST", "/mcp", body, map[string]string{"Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2026-07-28",
 		"Mcp-Method": "tools/call", "Mcp-Name": "inbox"})
 	raw, _ := io.ReadAll(res.Body)

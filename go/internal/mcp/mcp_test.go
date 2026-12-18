@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"organizer/internal/apitest"
 	_ "organizer/internal/agents"
+	"organizer/internal/apitest"
 	_ "organizer/internal/chat"
 	_ "organizer/internal/contacts"
 	_ "organizer/internal/core"
@@ -183,7 +183,9 @@ func legacy(t *testing.T, c *apitest.Client, version string) *mc {
 	return m
 }
 
-func modern(t *testing.T, c *apitest.Client) *mc { return &mc{t: t, c: c, modern: true, ver: "2026-07-28"} }
+func modern(t *testing.T, c *apitest.Client) *mc {
+	return &mc{t: t, c: c, modern: true, ver: "2026-07-28"}
+}
 
 func has(list []string, s string) bool {
 	for _, x := range list {
@@ -329,7 +331,7 @@ func TestModern(t *testing.T) {
 	if d["resultType"] != "complete" || !strings.Contains(fmt.Sprint(d["supportedVersions"]), "2026-07-28") || apitest.Path(d, "_meta", "io.modelcontextprotocol/serverInfo", "name") != "organizer" {
 		t.Errorf("discover: %v", d)
 	}
-	if r := m.rpc("tools/list", nil); r["resultType"] != "complete" || len(r["tools"].([]any)) < 20 {
+	if r := m.rpc("tools/list", nil); r["resultType"] != "complete" || len(r["tools"].([]any)) < 20 || r["cacheScope"] != "private" || r["ttlMs"] == nil {
 		t.Errorf("tools/list: %d tools", len(r["tools"].([]any)))
 	}
 	out := m.ok("whoami", nil)
