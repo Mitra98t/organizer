@@ -1,0 +1,532 @@
+package entries_test
+
+// The same requests to the Node server and to the Go one, each on its own fresh data folder: the answers (status,
+// JSON with timestamps blanked, file headers), the notifications written and the rows left in the workspace's tables
+// must be the same. It covers what the contract tests cannot reach yet while other modules are being ported
+// (notifications, mail, history). Needs node (skipped without it).
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	"regexp"
+	"sort"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"organizer/internal/apitest"
+	"organizer/internal/config"
+	"organizer/internal/db"
+
+	_ "organizer/internal/contacts"
+	_ "organizer/internal/core"
+	_ "organizer/internal/documents"
+	_ "organizer/internal/entries"
+	_ "organizer/internal/trash"
+)
+
+type side struct {
+	name    string
+	url     string
+	dir     string
+	cookies map[string]string
+}
+
+type answer struct {
+	status  int
+	body    any
+	headers map[string]string
+}
+
+var isoRe = regexp.MustCompile(`^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$`)
+
+// blank replaces what differs between two runs: instants, random file names; and what only the Node server fills
+// because its other modules are there (the mail conversation of a mail, the item's history head).
+func blank(v any) any {
+	switch x := v.(type) {
+	case map[string]any:
+		out := map[string]any{}
+		for k, e := range x {
+			switch k {
+			case "stored", "thread_id", "head":
+				out[k] = "<blank>"
+			default:
+				out[k] = blank(e)
+			}
+		}
+		return out
+	case []any:
+		out := make([]any, len(x))
+		for i, e := range x {
+			out[i] = blank(e)
+		}
+		return out
+	case string:
+		if isoRe.MatchString(x) {
+			return "<ts>"
+		}
+	}
+	return v
+}
+
+func (s *side) call(t *testing.T, as, method, path string, body any, raw []byte, ctype string) answer {
+	t.Helper()
+	var rd io.Reader
+	if raw != nil {
+		rd = bytes.NewReader(raw)
+	} else if body != nil {
+		data, _ := json.Marshal(body)
+		rd = bytes.NewReader(data)
+	}
+	req, _ := http.NewRequest(method, s.url+path, rd)
+	req.Header.Set("X-Requested-With", "organizer")
+	switch {
+	case ctype != "":
+		req.Header.Set("Content-Type", ctype)
+	case raw == nil:
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if c := s.cookies[as]; c != "" {
+		req.Header.Set("Cookie", c)
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	data, _ := io.ReadAll(res.Body)
+	a := answer{status: res.StatusCode, headers: map[string]string{}}
+	for _, h := range []string{"Content-Type", "Content-Disposition", "Content-Security-Policy", "X-Content-Type-Options", "Cache-Control"} {
+		a.headers[h] = res.Header.Get(h)
+	}
+	if strings.HasPrefix(res.Header.Get("Content-Type"), "application/json") {
+		json.Unmarshal(data, &a.body)
+	} else if !strings.HasPrefix(res.Header.Get("Content-Type"), "application/zip") {
+		a.body = string(data)
+	} else {
+		a.body = fmt.Sprintf("zip of %d bytes", len(data))
+	}
+	for _, c := range res.Header.Values("Set-Cookie") {
+		if strings.HasPrefix(c, "sid=") {
+			s.cookies[as] = strings.SplitN(c, ";", 2)[0]
+		}
+	}
+	return a
+}
+
+func startNodeOn(t *testing.T, dir string) *side {
+	t.Helper()
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not found")
+	}
+	ln, _ := net.Listen("tcp", "127.0.0.1:0")
+	port := ln.Addr().(*net.TCPAddr).Port
+	ln.Close()
+	cmd := exec.Command(node, "--disable-warning=ExperimentalWarning", "server/index.js")
+	cmd.Dir = config.AppRoot
+	cmd.Env = append(os.Environ(), "DATA_DIR="+dir, fmt.Sprintf("PORT=%d", port), "HOST=127.0.0.1")
+	var out bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &out
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		cmd.Process.Signal(syscall.SIGTERM)
+		cmd.Wait()
+	})
+	s := &side{name: "node", url: fmt.Sprintf("http://127.0.0.1:%d", port), dir: dir, cookies: map[string]string{}}
+	for i := 0; i < 100; i++ {
+		if res, err := http.Get(s.url + "/healthz"); err == nil {
+			res.Body.Close()
+			return s
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatalf("node server did not start: %s", out.String())
+	return nil
+}
+
+// ref is an id saved from an earlier answer, put in a path ({name}) or a body (ref("name")).
+type ref string
+
+type step struct {
+	as     string
+	method string
+	path   string
+	body   any
+	raw    string
+	ctype  string
+	save   string // the answer's id is saved under this name
+	only   []string
+}
+
+func fill(v any, ids map[string]float64) any {
+	switch x := v.(type) {
+	case ref:
+		return ids[string(x)]
+	case string:
+		return placeholder.ReplaceAllStringFunc(x, func(m string) string { return fmt.Sprint(ids[m[1:len(m)-1]]) })
+	case map[string]any:
+		out := map[string]any{}
+		for k, e := range x {
+			out[k] = fill(e, ids)
+		}
+		return out
+	case []any:
+		out := make([]any, len(x))
+		for i, e := range x {
+			out[i] = fill(e, ids)
+		}
+		return out
+	}
+	return v
+}
+
+var placeholder = regexp.MustCompile(`\{(\w+)\}`)
+
+func TestSameAnswersAsNode(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("node not found")
+	}
+	n := startNodeOn(t, filepath.Join(t.TempDir(), "node"))
+	gs := apitest.Start(t)
+	g := &side{name: "go", url: gs.URL, dir: gs.Dir, cookies: map[string]string{}}
+	sides := []*side{n, g}
+	ids := map[string]float64{}
+	const today = "2026-10-27"
+
+	run := func(i int, st step) {
+		t.Helper()
+		path := placeholder.ReplaceAllStringFunc(st.path, func(m string) string {
+			return fmt.Sprint(ids[m[1:len(m)-1]])
+		})
+		var raw []byte
+		if st.raw != "" {
+			raw = []byte(st.raw)
+		}
+		var answers []answer
+		for _, s := range sides {
+			answers = append(answers, s.call(t, st.as, st.method, path, fill(st.body, ids), raw, st.ctype))
+		}
+		a, b := answers[0], answers[1]
+		if st.save != "" {
+			if m, ok := a.body.(map[string]any); ok {
+				ids[st.save], _ = m["id"].(float64)
+			}
+		}
+		pick := func(v any) any {
+			m, ok := v.(map[string]any)
+			if !ok || st.only == nil {
+				return v
+			}
+			out := map[string]any{}
+			for _, k := range st.only {
+				if k == "shares" {
+					// Node lists all the shares in one query, Go per area: the same rows in another order.
+					l, _ := m[k].([]any)
+					s := make([]string, len(l))
+					for i, x := range l {
+						s[i] = fmt.Sprint(x)
+					}
+					sort.Strings(s)
+					out[k] = s
+					continue
+				}
+				if k == "docs" {
+					// Documents come newest first: two added in the same millisecond may come in either order.
+					l, _ := m[k].([]any)
+					l = append([]any{}, l...)
+					sort.SliceStable(l, func(i, j int) bool {
+						return l[i].(map[string]any)["id"].(float64) < l[j].(map[string]any)["id"].(float64)
+					})
+					out[k] = l
+					continue
+				}
+				out[k] = m[k]
+			}
+			return out
+		}
+		if a.status != b.status || !reflect.DeepEqual(blank(pick(a.body)), blank(pick(b.body))) || !reflect.DeepEqual(a.headers, b.headers) {
+			na, _ := json.Marshal(blank(pick(a.body)))
+			gb, _ := json.Marshal(blank(pick(b.body)))
+			t.Errorf("step %d %s %s %s:\n node %d %s %v\n go   %d %s %v", i, st.as, st.method, path, a.status, na, a.headers, b.status, gb, b.headers)
+		}
+	}
+
+	// The same people on both: fede (admin), anna and marco (members).
+	for _, s := range sides {
+		s.call(t, "fede", "POST", "/api/setup", map[string]any{"username": "fede", "password": "test-password"}, nil, "")
+		for _, who := range []string{"anna", "marco"} {
+			inv := s.call(t, "fede", "POST", "/api/admin/invites", nil, nil, "")
+			code := inv.body.(map[string]any)["code"]
+			s.call(t, who, "POST", "/api/register", map[string]any{"code": code, "username": who, "password": "test-password"}, nil, "")
+		}
+	}
+
+	e := func(text string, extra ...any) map[string]any {
+		b := map[string]any{"text": text, "today": today}
+		for i := 0; i+1 < len(extra); i += 2 {
+			b[extra[i].(string)] = extra[i+1]
+		}
+		return b
+	}
+	sync := []string{"projects", "entries", "logs", "entryDeps", "entryItems", "items", "itemAliases", "itemLinks", "entryProjects",
+		"projectItems", "categoryColors", "attachments", "docs", "docKinds", "customDocKinds", "docNotes", "contacts", "shares"}
+
+	steps := []step{
+		{as: "fede", method: "POST", path: "/api/contacts", body: map[string]any{"name": "Paolo Buyer", "email": "paolo@example.com"}, save: "paolo"},
+		{as: "fede", method: "POST", path: "/api/contacts", body: map[string]any{"name": "Paola Other", "email": "paola@example.com", "hue": 12}},
+		{as: "fede", method: "POST", path: "/api/contacts", body: map[string]any{"email": "bad email"}},
+		{as: "fede", method: "POST", path: "/api/contacts", body: map[string]any{"phone": "123"}},
+		{as: "fede", method: "POST", path: "/api/contacts", body: map[string]any{"name": "x", "hue": 360}},
+		{as: "fede", method: "PATCH", path: "/api/contacts/{paolo}", body: map[string]any{"company": "ACME", "hue": nil}},
+		{as: "anna", method: "PATCH", path: "/api/contacts/{paolo}", body: map[string]any{"company": "x"}},
+		{as: "fede", method: "POST", path: "/api/entries", body: e("flash fw 2.3.1 #SCH-042 @rover !2026-11-25 +anna ++marco"), save: "e1"},
+		{as: "fede", method: "GET", path: "/api/entries/{e1}"},
+		{as: "anna", method: "GET", path: "/api/entries/{e1}"},
+		{as: "fede", method: "POST", path: "/api/entries", body: e("call the supplier !fri #sch-042, #PSU-12V/B (#R1) @Rover @mars +nobody ^{e1}"), save: "e2"},
+		{as: "fede", method: "POST", path: "/api/entries", body: e("wait ^1"), save: "e3"},
+		{as: "fede", method: "PUT", path: "/api/entries/{e3}/after", body: map[string]any{"after_ids": []any{ref("e2"), ref("e2"), "x", nil}}},
+		{as: "fede", method: "PUT", path: "/api/entries/{e3}/after", body: map[string]any{"after_ids": []any{ref("e2")}}},
+		{as: "fede", method: "POST", path: "/api/entries/{e2}/after", body: map[string]any{"after_id": ref("e3")}},
+		{as: "fede", method: "POST", path: "/api/entries/{e1}/after", body: map[string]any{"after_id": ref("e1")}},
+		{as: "fede", method: "GET", path: "/api/entries/{e2}"},
+		{as: "fede", method: "POST", path: "/api/entries", body: e("n: met the supplier !mon"), save: "n1"},
+		{as: "fede", method: "POST", path: "/api/entries/{n1}/after", body: map[string]any{"after_id": ref("e1")}},
+		{as: "fede", method: "POST", path: "/api/entries", body: e("m: offer for the boards >Paolo"), save: "m1"},
+		{as: "fede", method: "POST", path: "/api/entries", body: e("m: offer >paol"), save: "m2"},
+		{as: "fede", method: "POST", path: "/api/entries", body: e("m: offer >paolo_buyer about SCH-042 sch42")},
+		{as: "fede", method: "POST", path: "/api/entries", body: e("team meeting +all", "kind", "note")},
+		{as: "fede", method: "POST", path: "/api/entries", body: e("repaint !eventually", "client_id", "c-1", "done", "2026-10-20T10:00:00.000Z"), save: "cl"},
+		{as: "fede", method: "POST", path: "/api/entries", body: e("repaint again", "client_id", "c-1")},
+		{as: "fede", method: "POST", path: "/api/entries", body: e("mount wheels", "parent_id", ref("e1")), save: "sub"},
+		{as: "fede", method: "POST", path: "/api/entries", body: e("tighten", "parent_id", ref("sub"), "project_id", ref("e1"))},
+		{as: "fede", method: "POST", path: "/api/entries", body: e("   ")},
+		{as: "fede", method: "POST", path: "/api/entries", body: e("@rover !fri")},
+		{as: "fede", method: "POST", path: "/api/entries", body: e("x", "parent_id", 999999)},
+		{as: "anna", method: "POST", path: "/api/entries", body: e("mine too @rover")},
+		{as: "fede", method: "PATCH", path: "/api/entries/{e2}", body: map[string]any{"title": "call them v2 !2026-11-02 @lab +marco", "today": today}},
+		{as: "fede", method: "PATCH", path: "/api/entries/{e2}", body: map[string]any{"due": "tomorrow", "today": today}},
+		{as: "fede", method: "PATCH", path: "/api/entries/{e2}", body: map[string]any{"due": "eventually", "today": today}},
+		{as: "fede", method: "PATCH", path: "/api/entries/{e2}", body: map[string]any{"due": "2026-12-01", "today": today}},
+		{as: "fede", method: "PATCH", path: "/api/entries/{e2}", body: map[string]any{"due": "!no", "today": today}},
+		{as: "fede", method: "PATCH", path: "/api/entries/{e2}", body: map[string]any{"due": "someday"}},
+		{as: "fede", method: "PATCH", path: "/api/entries/{e2}", body: map[string]any{"title": "   "}},
+		{as: "fede", method: "PATCH", path: "/api/entries/{e2}", body: map[string]any{"kind": "bogus"}},
+		{as: "fede", method: "PATCH", path: "/api/entries/{e2}", body: map[string]any{"archived": true}},
+		{as: "fede", method: "PATCH", path: "/api/entries/{n1}", body: map[string]any{"archived": true, "pinned": true, "notes": "see [[voce:t{e1}]] #NEW-1"}},
+		{as: "fede", method: "PATCH", path: "/api/entries/{n1}", body: map[string]any{"title": "t: now a todo"}},
+		{as: "fede", method: "PATCH", path: "/api/entries/{e1}", body: map[string]any{"done": true}},
+		{as: "fede", method: "PATCH", path: "/api/entries/{m1}", body: map[string]any{"done": true}},
+		{as: "fede", method: "PATCH", path: "/api/entries/{m1}", body: map[string]any{"awaiting": false, "mail_subject": "Re: offer", "mail_cc": " ", "contact": "x@example.com"}},
+		{as: "fede", method: "PATCH", path: "/api/entries/{m1}", body: map[string]any{"assignee_id": ref("anna_id")}},
+		{as: "fede", method: "POST", path: "/api/entries/{e2}/log", body: map[string]any{"text": "found it +anna ++marco !fri #SCH-042", "today": today}},
+		{as: "fede", method: "POST", path: "/api/entries/{e2}/log", body: map[string]any{"text": "   "}},
+		{as: "fede", method: "POST", path: "/api/entries/{e2}/log", body: map[string]any{"text": "!no"}},
+		{as: "fede", method: "GET", path: "/api/entries/{e2}"},
+		{as: "fede", method: "POST", path: "/api/entries/{e2}/projects", body: map[string]any{"project_id": 1}},
+		{as: "fede", method: "DELETE", path: "/api/entries/{e2}/projects/1"},
+		{as: "fede", method: "DELETE", path: "/api/entries/{e2}/projects/2"},
+		{as: "fede", method: "DELETE", path: "/api/entries/{e3}/after/{e2}"},
+		{as: "fede", method: "POST", path: "/api/refs", body: map[string]any{"refs": []any{[]any{"voce", ref("e1")}, []any{"voce", 999}, []any{"progetto", 1}, []any{"contatto", ref("paolo")},
+			[]any{"doc", 1}, []any{"nota", 1}, []any{"voce"}, "vx", []any{"x", 1}}}},
+		{as: "anna", method: "POST", path: "/api/refs", body: map[string]any{"refs": []any{[]any{"voce", ref("e1")}, []any{"voce", ref("e2")}, []any{"contatto", ref("paolo")}}}},
+		{as: "fede", method: "GET", path: "/api/backlinks/voce/{e1}"},
+		{as: "fede", method: "GET", path: "/api/backlinks/articolo/1"},
+		{as: "fede", method: "GET", path: "/api/backlinks/contatto/{paolo}"},
+		{as: "fede", method: "GET", path: "/api/backlinks/bogus/1"},
+		{as: "fede", method: "GET", path: "/api/archive?q=flash"},
+		// projects
+		{as: "fede", method: "POST", path: "/api/projects", body: map[string]any{"name": "Città nuova! Ünïcode", "share": []any{"anna", "all"}}, save: "p1"},
+		{as: "fede", method: "POST", path: "/api/projects", body: map[string]any{"name": "Città nuova! Ünïcode"}},
+		{as: "fede", method: "POST", path: "/api/projects", body: map[string]any{"name": "x", "tag": "rover"}},
+		{as: "fede", method: "POST", path: "/api/projects", body: map[string]any{"name": "x", "tag": "!!"}},
+		{as: "fede", method: "POST", path: "/api/projects", body: map[string]any{"name": "x", "share": []any{"nobody", "ghost"}}},
+		{as: "fede", method: "POST", path: "/api/projects", body: map[string]any{"name": "Sub", "parent_id": ref("p1")}, save: "p2"},
+		{as: "fede", method: "PATCH", path: "/api/projects/{p1}", body: map[string]any{"parent_id": ref("p2")}},
+		{as: "fede", method: "PATCH", path: "/api/projects/{p1}", body: map[string]any{"status": "paused", "hue": "200", "notes": " n ", "tag": "Ünï Tag"}},
+		{as: "fede", method: "PATCH", path: "/api/projects/{p1}", body: map[string]any{"status": "nope"}},
+		{as: "fede", method: "PATCH", path: "/api/projects/{p1}", body: map[string]any{"hue": 1.5}},
+		{as: "fede", method: "PATCH", path: "/api/projects/{p1}", body: map[string]any{"tag": "rover"}},
+		{as: "fede", method: "POST", path: "/api/projects/{p1}/items", body: map[string]any{"code": "#PRJ-100"}},
+		{as: "fede", method: "POST", path: "/api/projects/{p1}/items", body: map[string]any{"code": "-bad"}},
+		{as: "fede", method: "DELETE", path: "/api/projects/{p1}/items/1"},
+		{as: "anna", method: "DELETE", path: "/api/projects/{p1}"},
+		{as: "fede", method: "PUT", path: "/api/categories/color", body: map[string]any{"name": "boards", "hue": 30}},
+		{as: "fede", method: "PUT", path: "/api/categories/color", body: map[string]any{"name": "cables", "hue": 40}},
+		{as: "fede", method: "PUT", path: "/api/categories/color", body: map[string]any{"name": "cables", "hue": ""}},
+		{as: "fede", method: "PUT", path: "/api/categories/color", body: map[string]any{"name": "boards"}},
+		{as: "fede", method: "PUT", path: "/api/categories/color", body: map[string]any{"hue": 3}},
+		// items
+		{as: "fede", method: "POST", path: "/api/items", body: map[string]any{"code": "BRD-001", "name": "board", "url": "example.com/x", "qty": "4", "status": "evaluation", "project_id": ref("p1")}, save: "i1"},
+		{as: "fede", method: "POST", path: "/api/items", body: map[string]any{"code": "BRD-001"}},
+		{as: "fede", method: "POST", path: "/api/items", body: map[string]any{"code": "BRD-002", "qty": 1.5}},
+		{as: "fede", method: "POST", path: "/api/items", body: map[string]any{"code": "BRD-002", "status": "gone"}},
+		{as: "fede", method: "POST", path: "/api/items", body: map[string]any{"code": "bad code"}},
+		{as: "fede", method: "POST", path: "/api/items/{i1}/aliases", body: map[string]any{"code": "#BRD-1"}},
+		{as: "fede", method: "POST", path: "/api/items/{i1}/aliases", body: map[string]any{"code": "brd-001"}},
+		{as: "fede", method: "POST", path: "/api/items/{i1}/aliases", body: map[string]any{"code": "SCH-042"}},
+		{as: "fede", method: "POST", path: "/api/entries", body: e("solder #BRD-1 and #BRD-001; (#brd-001.)")},
+		{as: "fede", method: "PATCH", path: "/api/items/{i1}", body: map[string]any{"code": "BRD-1"}},
+		{as: "fede", method: "PATCH", path: "/api/items/{i1}", body: map[string]any{"code": "BRD-100", "qty": nil, "notes": "n"}},
+		{as: "fede", method: "PATCH", path: "/api/items/{i1}", body: map[string]any{"code": "SCH-042"}},
+		{as: "fede", method: "DELETE", path: "/api/items/{i1}/aliases/BRD-001"},
+		{as: "fede", method: "DELETE", path: "/api/items/{i1}/aliases/NOPE"},
+		{as: "fede", method: "POST", path: "/api/items/{i1}/children", body: map[string]any{"code": "CHD-1"}},
+		{as: "fede", method: "POST", path: "/api/items/{i1}/children", body: map[string]any{"code": "BRD-100"}},
+		{as: "fede", method: "DELETE", path: "/api/items/{i1}/children/999"},
+		// documents
+		{as: "fede", method: "POST", path: "/api/items/{i1}/docs?name=Data%20sheet.pdf&kind=datasheet&label=DS", raw: "%PDF-1", ctype: "application/pdf", save: "d1"},
+		{as: "fede", method: "POST", path: "/api/items/{i1}/docs?name=fw.bin&kind=firmware&version=2.3.1", raw: "fw 2.3.1", save: "fw"},
+		{as: "fede", method: "POST", path: "/api/items/{i1}/docs?name=fw.bin&kind=firmware", raw: "", ctype: "application/octet-stream"},
+		{as: "fede", method: "POST", path: "/api/items/{i1}/docs", body: map[string]any{"url": "https://example.com/repo", "label": "Repo", "kind": "nope"}, save: "link"},
+		{as: "fede", method: "POST", path: "/api/items/{i1}/docs", body: map[string]any{"url": "ftp://x"}},
+		{as: "fede", method: "POST", path: "/api/items/{i1}/docs?name=data.json", raw: `{"a":1}`, ctype: "application/json", save: "dj"},
+		{as: "fede", method: "POST", path: "/api/items/{i1}/docs?name=photo&label=Front%20%22view%22%20%E2%9C%93%F0%9F%98%80", raw: "img", ctype: "image/png", save: "ph"},
+		{as: "fede", method: "GET", path: "/api/docs/{d1}/file"},
+		{as: "fede", method: "GET", path: "/api/docs/{d1}/file?inline=1"},
+		{as: "fede", method: "GET", path: "/api/docs/{ph}/file?inline=1"},
+		{as: "fede", method: "GET", path: "/api/docs/{dj}/file?inline=1"},
+		{as: "fede", method: "GET", path: "/api/docs/{link}/file"},
+		{as: "fede", method: "POST", path: "/api/docs/{fw}/file?name=fw2.bin&version=2.4.0", raw: "fw 2.4.0"},
+		{as: "fede", method: "POST", path: "/api/docs/{link}/file?name=x.bin", raw: "x"},
+		{as: "fede", method: "PATCH", path: "/api/docs/{d1}", body: map[string]any{"label": "Data sheet.", "kind": "manuale", "version": "B"}},
+		{as: "fede", method: "PATCH", path: "/api/docs/{fw}", body: map[string]any{"kind": "altro"}},
+		{as: "fede", method: "PATCH", path: "/api/docs/{fw}", body: map[string]any{"item_id": 999}},
+		{as: "fede", method: "POST", path: "/api/docs/{d1}/copy", body: map[string]any{"item_id": ref("i1")}},
+		{as: "fede", method: "POST", path: "/api/docs/{link}/copy", body: map[string]any{"item_id": ref("i1")}},
+		{as: "fede", method: "GET", path: "/api/items/{i1}/docs.zip"},
+		{as: "fede", method: "GET", path: "/api/items/999/docs.zip"},
+		{as: "fede", method: "POST", path: "/api/doc-kinds", body: map[string]any{"name": " Gerber Files "}},
+		{as: "fede", method: "POST", path: "/api/doc-kinds", body: map[string]any{"name": "gerber-files"}},
+		{as: "fede", method: "POST", path: "/api/doc-kinds", body: map[string]any{"name": "a/b"}},
+		{as: "fede", method: "PATCH", path: "/api/docs/{d1}", body: map[string]any{"kind": "gerber-files"}},
+		{as: "fede", method: "DELETE", path: "/api/doc-kinds/firmware"},
+		{as: "fede", method: "DELETE", path: "/api/doc-kinds/gerber-files"},
+		{as: "fede", method: "POST", path: "/api/docs/{d1}/notes", body: map[string]any{"text": "wrong pinout +anna  here", "page": 2, "x": 0.25, "y": 0.75,
+			"quote": " Pin 3\n is  GND ", "marks": []any{[]any{2, 0.1, 0.2, 0.30004, -0.005}}}, save: "dn"},
+		{as: "fede", method: "POST", path: "/api/docs/{d1}/notes", body: map[string]any{"text": "general +nobody"}},
+		{as: "fede", method: "POST", path: "/api/docs/{d1}/notes", body: map[string]any{"text": "3d", "page": 1, "x": 0.5, "y": 0.5, "z": 0.5, "marks": []any{[]any{1, 0, 0, 0, 0}}}},
+		{as: "fede", method: "POST", path: "/api/docs/{d1}/notes", body: map[string]any{"text": "bad", "page": 0, "x": 0, "y": 0}},
+		{as: "fede", method: "POST", path: "/api/docs/{d1}/notes", body: map[string]any{"text": "bad", "page": 1, "x": 0, "y": 0, "marks": []any{[]any{1, 2, 0, 0, 0}}}},
+		{as: "fede", method: "POST", path: "/api/docs/{d1}/notes", body: map[string]any{"text": "+anna"}},
+		{as: "fede", method: "PATCH", path: "/api/doc-notes/{dn}", body: map[string]any{"text": "fixed +marco", "resolved": true, "page": nil}},
+		{as: "anna", method: "PATCH", path: "/api/doc-notes/{dn}", body: map[string]any{"text": "mine +all"}},
+		{as: "anna", method: "DELETE", path: "/api/doc-notes/{dn}"},
+		// sharing
+		{as: "fede", method: "PUT", path: "/api/shares/project/{p1}", body: map[string]any{"users": []any{ref("marco_id"), "x", ref("fede_id")}, "all": false}},
+		{as: "fede", method: "PUT", path: "/api/shares/contact/{paolo}", body: map[string]any{"users": []any{ref("anna_id")}, "all": 1}},
+		{as: "fede", method: "PUT", path: "/api/shares/docnote/{dn}", body: map[string]any{"users": []any{ref("anna_id"), ref("marco_id")}}},
+		{as: "fede", method: "PUT", path: "/api/shares/entry/{e2}", body: map[string]any{"users": []any{ref("anna_id")}}},
+		{as: "anna", method: "PUT", path: "/api/shares/entry/{e2}", body: map[string]any{"users": []any{}}},
+		{as: "fede", method: "PUT", path: "/api/shares/bogus/1", body: map[string]any{}},
+		{as: "fede", method: "PUT", path: "/api/shares/entry/99999", body: map[string]any{}},
+		{as: "fede", method: "GET", path: "/api/sync", only: sync},
+		{as: "anna", method: "GET", path: "/api/sync", only: sync},
+		// a member with restricted permissions
+		{as: "fede", method: "PATCH", path: "/api/admin/users/{anna_id}", body: map[string]any{"perms": map[string]any{"magazzino": "read", "mail": "none", "progetti": "read", "contatti": "none"}}},
+		{as: "anna", method: "POST", path: "/api/entries", body: e("check #NEW-9 and #BRD-100", "today", today), save: "a1"},
+		{as: "anna", method: "POST", path: "/api/entries", body: e("plan @newplan")},
+		{as: "anna", method: "POST", path: "/api/entries", body: e("m: offer >a@example.com")},
+		{as: "anna", method: "PATCH", path: "/api/entries/{a1}", body: map[string]any{"kind": "mail"}},
+		{as: "anna", method: "POST", path: "/api/items", body: map[string]any{"code": "PRM-001"}},
+		{as: "anna", method: "POST", path: "/api/projects", body: map[string]any{"name": "Mine"}},
+		{as: "anna", method: "POST", path: "/api/contacts", body: map[string]any{"name": "x"}},
+		{as: "anna", method: "GET", path: "/api/entries/{m1}"},
+		{as: "anna", method: "POST", path: "/api/refs", body: map[string]any{"refs": []any{[]any{"voce", ref("m1")}, []any{"progetto", ref("p1")}, []any{"contatto", ref("paolo")}}}},
+		{as: "anna", method: "GET", path: "/api/backlinks/articolo/{i1}"},
+		{as: "anna", method: "GET", path: "/api/sync", only: append(sync, "trashCount")},
+		{as: "fede", method: "POST", path: "/api/entries", body: e("old one", "done", "2020-01-02T03:04:05.678Z")},
+		{as: "fede", method: "GET", path: "/api/archive"},
+		{as: "fede", method: "GET", path: "/api/archive?q=old"},
+		// deletions and the trash
+		{as: "fede", method: "DELETE", path: "/api/entries/{e1}"},
+		{as: "fede", method: "DELETE", path: "/api/logs/1"},
+		{as: "anna", method: "DELETE", path: "/api/logs/2"},
+		{as: "fede", method: "DELETE", path: "/api/docs/{ph}"},
+		{as: "fede", method: "DELETE", path: "/api/contacts/{paolo}"},
+		{as: "fede", method: "DELETE", path: "/api/projects/{p2}"},
+		{as: "fede", method: "DELETE", path: "/api/items/{i1}"},
+		{as: "fede", method: "POST", path: "/api/entries", body: e("bring back @sub #BRD-100")},
+		{as: "fede", method: "GET", path: "/api/trash"},
+		{as: "anna", method: "GET", path: "/api/trash"},
+		{as: "fede", method: "POST", path: "/api/trash/entry/{e1}/restore"},
+		{as: "fede", method: "POST", path: "/api/trash/bogus/1/restore"},
+		{as: "fede", method: "POST", path: "/api/trash/doc/{ph}/restore"},
+		{as: "anna", method: "DELETE", path: "/api/trash/contact/{paolo}"},
+		{as: "fede", method: "DELETE", path: "/api/trash/doc/{ph}"},
+		{as: "fede", method: "DELETE", path: "/api/entries/{e3}"},
+		{as: "anna", method: "DELETE", path: "/api/trash"},
+		{as: "fede", method: "DELETE", path: "/api/trash"},
+		{as: "fede", method: "GET", path: "/api/trash"},
+		{as: "fede", method: "GET", path: "/api/sync", only: append(sync, "trashCount")},
+	}
+
+	// The ids of the people (the same on both).
+	for _, who := range []string{"fede", "anna", "marco"} {
+		me := n.call(t, who, "GET", "/api/me", nil, nil, "")
+		ids[who+"_id"], _ = me.body.(map[string]any)["user"].(map[string]any)["id"].(float64)
+	}
+	for i, st := range steps {
+		run(i, st)
+	}
+
+	// What was written: the notifications (titles in the recipient's language) and the workspace's tables.
+	rows := func(s *side, file, q string) []map[string]any {
+		d := db.OpenSqlite(filepath.Join(s.dir, file))
+		defer d.Close()
+		var out []map[string]any
+		for _, r := range d.All(q) {
+			m := map[string]any{}
+			for k, v := range r.Map() {
+				if b, ok := v.([]byte); ok {
+					v = string(b)
+				}
+				m[k] = v
+			}
+			out = append(out, blank(m).(map[string]any))
+		}
+		return out
+	}
+	wsFile := func(s *side) string {
+		d := db.OpenSqlite(filepath.Join(s.dir, "accounts.db"))
+		defer d.Close()
+		return d.Get("SELECT file FROM workspaces ORDER BY id LIMIT 1").Str("file")
+	}
+	same := func(what, file, q string) {
+		fa, fb := file, file
+		if file == "" {
+			fa, fb = wsFile(n), wsFile(g)
+		}
+		a, b := rows(n, fa, q), rows(g, fb, q)
+		if len(a) == 0 && (what == "notifications" || strings.Contains(q, "FROM entries ") || strings.Contains(q, "FROM documents ")) {
+			t.Errorf("%s: no rows on node", what)
+		}
+		if !reflect.DeepEqual(a, b) {
+			na, _ := json.Marshal(a)
+			gb, _ := json.Marshal(b)
+			t.Errorf("%s:\n node %s\n go   %s", what, na, gb)
+		}
+	}
+	same("notifications", "accounts.db", "SELECT user_id, workspace_id, kind, title, body, url, actor_id FROM notifications ORDER BY id")
+	for _, q := range []string{
+		"SELECT * FROM entries ORDER BY id", "SELECT * FROM entry_log ORDER BY id", "SELECT * FROM entry_items ORDER BY entry_id, item_id",
+		"SELECT * FROM entry_links ORDER BY entry_id, kind, target_id", "SELECT * FROM entry_deps ORDER BY entry_id, after_id",
+		"SELECT * FROM entry_projects ORDER BY entry_id, project_id", "SELECT * FROM projects ORDER BY id", "SELECT * FROM project_items ORDER BY project_id, item_id",
+		"SELECT * FROM items ORDER BY id", "SELECT * FROM item_aliases ORDER BY code", "SELECT * FROM item_links ORDER BY parent_id, child_id",
+		"SELECT * FROM category_colors ORDER BY name", "SELECT * FROM documents ORDER BY id", "SELECT * FROM doc_kinds ORDER BY name",
+		"SELECT * FROM doc_notes ORDER BY id", "SELECT * FROM contacts ORDER BY id", "SELECT * FROM shares ORDER BY kind, obj_id, user_id",
+	} {
+		same(q, "", q)
+	}
+}
