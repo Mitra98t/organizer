@@ -630,7 +630,8 @@ line that says it is done and names what you made, e.g. "Fatto: SCH-060 Scheda r
 No explanations, no lists, no recap of the steps, no caveats, no offers of more. One more short sentence only if something failed, is \
 missing or needs their decision. If you were asked a question: the answer first, in a sentence or two; details only if they are needed to \
 use it. Never a long message: if a long text is really needed (a table, a report, a list of many values), put it where it belongs (the \
-item's notes, a document, an entry) and say where in one line.`;
+item's notes, a document, an entry) and say where in one line. In the chat you may use light Markdown: **bold**, *italic*, \
+\`code\`, lines starting with - (or 1.) for a short list, a new line where it helps.`;
 
 // Who the bot is and how it behaves, as its admins wrote it (Settings → Agents → Instructions): it wins over the
 // style when they differ, never over the rules.

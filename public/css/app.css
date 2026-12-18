@@ -2176,3 +2176,7 @@ details.st-block summary { cursor: pointer; font-size: 13px; }
 }
 .agent-group { padding: 4px 10px; font-size: 12px; font-weight: 600; color: var(--muted); }
 .agent-group.below { margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
+/* Chat: the light Markdown of the messages (lists and code blocks inside the text). */
+.msg-t .md-list { margin: 2px 0; padding-left: 20px; white-space: normal; }
+.msg-t .md-list li { margin: 1px 0; }
+.msg-t .md-pre { margin: 4px 0; white-space: pre; }

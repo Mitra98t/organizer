@@ -987,11 +987,13 @@ const masonryWatch = new ResizeObserver(entries => {
 // code blocks (```), rules (---), **bold**, *italic*, ~~strikethrough~~, `code` and [text](url); #CODES, URLs and
 // [[…]] links keep working inside. "#CODE" is not a heading: a heading needs a space after the #.
 const MD_INLINE = /`([^`\n]+)`|\*\*([^*\n]+?)\*\*|~~([^~\n]+?)~~|(?<![\w*])\*(?!\s)([^*\n]+?)\*(?![\w*])|(?<![\w_])_(?!\s)([^_\n]+?)_(?![\w_])|\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/g;
+// opts.rich: what makes the links in the plain text (richText; the chat's chatLinks).
 function mdInline(s, opts) {
+  const rich = opts.rich || richText;
   const out = [];
   let last = 0;
   for (const m of s.matchAll(MD_INLINE)) {
-    if (m.index > last) out.push(...richText(s.slice(last, m.index), opts));
+    if (m.index > last) out.push(...rich(s.slice(last, m.index), opts));
     if (m[1] != null) out.push(h('code.md-code', m[1]));
     else if (m[2] != null) out.push(h('b', mdInline(m[2], opts)));
     else if (m[3] != null) out.push(h('s', mdInline(m[3], opts)));
@@ -999,7 +1001,7 @@ function mdInline(s, opts) {
     else out.push(h('a.ext', { href: m[7], target: '_blank', rel: 'noopener noreferrer', onclick: stop }, m[6]));
     last = m.index + m[0].length;
   }
-  if (last < s.length) out.push(...richText(s.slice(last), opts));
+  if (last < s.length) out.push(...rich(s.slice(last), opts));
   return out;
 }
 
@@ -1234,7 +1236,43 @@ export function backlinks(kind, id) {
 // Chat: on top of what richText does, @project and +person become links.
 const CHAT_RE = /(^|[\s(\[,;:])([@+])([\p{L}\d_][\p{L}\d_.-]*[\p{L}\d_]|[\p{L}\d_])/gu;
 
+// A chat message: a light Markdown (lines as they are, - or 1. lists, **bold**, *italic*, ~~struck~~, `code`, blocks
+// between ```), with the links of the text (chatLinks).
+const CHAT_LIST = /^\s*([-*•]|\d+[.)])\s+(.*)$/;
 export function chatText(text) {
+  const lines = String(text).replace(/\r/g, '').split('\n');
+  const out = [];
+  const inline = t => mdInline(t, { rich: chatLinks });
+  let list = null;
+  let gap = false; // a line break is owed before the next text line
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (/^\s*```/.test(line)) {
+      const code = [];
+      while (++i < lines.length && !/^\s*```/.test(lines[i])) code.push(lines[i]);
+      out.push(h('pre.md-pre', code.join('\n')));
+      list = null;
+      gap = false;
+      continue;
+    }
+    const m = line.match(CHAT_LIST);
+    if (m) {
+      const ordered = /\d/.test(m[1]);
+      if (!list || list.ordered !== ordered) out.push((list = { ordered, el: h(ordered ? 'ol.md-list' : 'ul.md-list') }).el);
+      list.el.append(h('li', inline(m[2])));
+      gap = false;
+      continue;
+    }
+    if (list && !line.trim()) { list = null; continue; } // the empty line after a list: only the space under it
+    list = null;
+    if (gap) out.push('\n');
+    out.push(...inline(line));
+    gap = true;
+  }
+  return out;
+}
+
+function chatLinks(text) {
   const D = S.data;
   const out = [];
   let last = 0;

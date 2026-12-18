@@ -1,6 +1,6 @@
 {
   "name": "organizer-cli",
-  "version": "0.34.0-rc.5",
+  "version": "0.34.0-rc.6",
   "description": "Organizer from the terminal: entries, projects, inventory, documents and mail",
   "type": "module",
   "bin": {
