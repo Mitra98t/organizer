@@ -99,10 +99,10 @@ func seeTopic(w *db.WS, id any, user *api.User) *db.Row {
 	return t
 }
 
-// actsFor: the owner, or a bot acting for them (given access to their mail, bot_access).
+// actsFor: the owner, or one of the owner's agents that sees their things (agent_scope, its policy: see agents).
 func actsFor(w *db.WS, user *api.User, ownerID int64) bool {
 	return user.ID == ownerID ||
-		(user.Bot && w.Get("SELECT 1 FROM bot_access WHERE bot_id = ? AND person_id = ? AND area = 'mail'", user.ID, ownerID) != nil)
+		(user.Agent && w.Get("SELECT 1 FROM agent_scope WHERE agent_id = ? AND owner_id = ? AND scope != 'own'", user.ID, ownerID) != nil)
 }
 
 func mayUnlink(w *db.WS, user *api.User, ownerID int64) {

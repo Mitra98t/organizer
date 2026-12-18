@@ -301,12 +301,20 @@ func init() {
 			util.Fail(400, "A private chat is with someone else")
 		}
 		me := c.WS.Get("SELECT bot, bot_owner FROM users WHERE id = ?", c.User.ID)
-		// Bots are only data here (users with bot = 1): who may talk to them privately is kept as it was.
-		if other.Truthy("bot") && other.Int("bot_owner") != c.User.ID {
-			util.Fail(403, "A private chat with a bot is only for whoever owns it")
-		}
-		if me != nil && me.Truthy("bot") && other.Int("id") != me.Int("bot_owner") {
-			util.Fail(403, "A bot has a private chat only with whoever owns it")
+		// Agents (users with bot = 1): who may talk to them privately is the agents module's (links); without it, the
+		// rule of 0.34 (only a bot's owner).
+		if MayDirect != nil {
+			if !MayDirect(c.WS, c.User.ID, other.Int("id")) {
+				name := c.WS.Get("SELECT username FROM users WHERE id = ?", other.Get("id")).Get("username")
+				util.Fail(403, "There is no link between you and {name}: its owner can open one", map[string]any{"name": name})
+			}
+		} else {
+			if other.Truthy("bot") && other.Int("bot_owner") != c.User.ID {
+				util.Fail(403, "A private chat with a bot is only for whoever owns it")
+			}
+			if me != nil && me.Truthy("bot") && other.Int("id") != me.Int("bot_owner") {
+				util.Fail(403, "A bot has a private chat only with whoever owns it")
+			}
 		}
 		var out *db.Row
 		c.WS.Tx(func() { out = DirectChannel(c.WS, c.User.ID, other.Int("id")) })
