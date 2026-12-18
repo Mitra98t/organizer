@@ -156,6 +156,7 @@ func handleAPI(w *recorder, r *http.Request, u *url.URL, lang string) {
 	started := time.Now()
 	var noted *api.User
 	bearer := ""
+	var dones []func(status int) // the guards' (api.Guard), when the answer is over
 	defer func() {
 		e := recover()
 		if e != nil && e != http.ErrAbortHandler {
@@ -164,6 +165,16 @@ func handleAPI(w *recorder, r *http.Request, u *url.URL, lang string) {
 		status := w.status
 		if status == 0 {
 			status = 200
+		}
+		for _, d := range dones {
+			func() {
+				defer func() {
+					if e := recover(); e != nil {
+						log.Printf("Guard's end of request failed: %v", e)
+					}
+				}()
+				d(status)
+			}()
 		}
 		usage.NoteAPICall(r, status, noted, route, u.Path, bearer != "", float64(time.Since(started).Microseconds())/1000)
 		if e == http.ErrAbortHandler {
@@ -201,7 +212,8 @@ func handleAPI(w *recorder, r *http.Request, u *url.URL, lang string) {
 		user = &api.User{
 			ID: a.Account.Int("id"), Username: a.Account.Str("username"), Name: a.Account.Str("name"),
 			IsAdmin: a.Role == "admin", APIToken: a.APIToken, Perms: a.Perms, Bound: a.Bound,
-			Bot: a.Account.Str("kind") == "bot", Lang: lang,
+			Bot: a.Account.Str("kind") == "bot" || a.Account.Str("kind") == "agent", Agent: a.Account.Str("kind") == "agent",
+			OwnerID: a.Account.Int("owner_id"), Lang: lang,
 		}
 		if a.WS != nil {
 			user.WorkspaceID = a.WS.Int("id")
@@ -216,6 +228,14 @@ func handleAPI(w *recorder, r *http.Request, u *url.URL, lang string) {
 	}
 	// Logged when the answer is over (status and time known, errors and long streams included).
 	noted = user
+	// The guards (agents: an agent's policy) before the route's own checks, which then see the narrowed user.
+	if user != nil {
+		for _, g := range api.Guards() {
+			if d := g(w, r, route, user); d != nil {
+				dones = append(dones, d)
+			}
+		}
+	}
 	if route.Auth == "admin" && !user.IsAdmin {
 		util.Fail(403, "Workspace admins only")
 	}
@@ -287,10 +307,10 @@ func handleAPI(w *recorder, r *http.Request, u *url.URL, lang string) {
 					}
 				}
 			}()
-			out = route.Handler(c)
+			out = handle(c)
 		}()
 	} else {
-		out = route.Handler(c)
+		out = handle(c)
 	}
 	usage.NoteRequest(r, user, token, route, u.Path, bearer != "") // usage: only what went through
 	if r.Method != "GET" && !route.Quiet {
@@ -315,6 +335,16 @@ func handleAPI(w *recorder, r *http.Request, u *url.URL, lang string) {
 	default:
 		util.SendJSON(w, r, 200, out)
 	}
+}
+
+// handle runs the route's handler after the Before hooks (agents: links, approvals), unless one of them answered.
+func handle(c *api.Ctx) any {
+	for _, h := range api.BeforeHooks() {
+		if h(c) {
+			return nil
+		}
+	}
+	return c.Route.Handler(c)
 }
 
 // sendError answers a failed request: an HttpError with its status and message, a constraint failure of SQLite as

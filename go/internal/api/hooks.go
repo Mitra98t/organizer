@@ -173,3 +173,48 @@ func StartupTasks() (names []string, fns []func()) {
 	}
 	return
 }
+
+// ---------- guards ----------
+
+// GuardFunc sees every API request with a user, once the user is known and before the route's own checks (admin,
+// workspace, area): it may change the user (the agents module narrows an agent's permissions there), refuse the
+// request (util.Fail) and return a function called when the answer is over, with its status (nil = nothing to do).
+type GuardFunc func(w http.ResponseWriter, r *http.Request, route *RouteDef, u *User) (done func(status int))
+
+// BeforeFunc runs right before the handler, in the request's workspace when it has one: it may read the body
+// (c.Body, read once and kept for the handler), stop the request (util.Fail) or answer it itself (true: the handler
+// does not run).
+type BeforeFunc func(c *Ctx) (answered bool)
+
+var (
+	guards  []GuardFunc
+	befores []BeforeFunc
+)
+
+// Guard registers a GuardFunc (package agents: an agent's policy, so that the handlers need not know about it).
+func Guard(fn GuardFunc) {
+	mu.Lock()
+	defer mu.Unlock()
+	guards = append(guards, fn)
+}
+
+// Guards are the registered GuardFuncs.
+func Guards() []GuardFunc {
+	mu.Lock()
+	defer mu.Unlock()
+	return append([]GuardFunc{}, guards...)
+}
+
+// Before registers a BeforeFunc (package agents: who may talk to whom, the owner's approvals).
+func Before(fn BeforeFunc) {
+	mu.Lock()
+	defer mu.Unlock()
+	befores = append(befores, fn)
+}
+
+// BeforeHooks are the registered BeforeFuncs.
+func BeforeHooks() []BeforeFunc {
+	mu.Lock()
+	defer mu.Unlock()
+	return append([]BeforeFunc{}, befores...)
+}
