@@ -154,6 +154,21 @@ func DropUser(userID, wsID int64) {
 	}
 }
 
+// CloseAll ends every stream (at shutdown: the requests in progress can finish, the streams never would).
+func CloseAll() {
+	mu.Lock()
+	defer mu.Unlock()
+	for c := range clients {
+		delete(clients, c)
+		c.close()
+	}
+	for _, set := range mailExt {
+		for c := range set {
+			c.close()
+		}
+	}
+}
+
 // ---------- Thunderbird extension ----------
 // Each user may have more than one connected (several computers). While there is one, "Send" goes through it; when
 // it connects or disconnects the app updates.

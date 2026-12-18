@@ -120,4 +120,3 @@ func TestOldDataMigratesAsInNode(t *testing.T) {
 		}
 	}
 }
-

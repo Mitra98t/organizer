@@ -241,7 +241,7 @@ func TestAccess(t *testing.T) {
 			t.Errorf("fake token: %d", st)
 		}
 		fede.JSON("GET", "/api/sync", nil) // the app's own request
-		time.Sleep(100 * time.Millisecond)  // written when the answer is over
+		time.Sleep(100 * time.Millisecond) // written when the answer is over
 
 		_, r := fede.JSON("GET", "/api/admin/requests", nil)
 		var viaBot []map[string]any
@@ -257,10 +257,14 @@ func TestAccess(t *testing.T) {
 		}) {
 			t.Errorf("bot sync not written: %v", viaBot)
 		}
-		if !some(viaBot, func(x map[string]any) bool { return x["status"] == 404.0 && (x["route"] == "/api/entries/:id" || x["route"] == "/api/tokens/:id") }) {
+		if !some(viaBot, func(x map[string]any) bool {
+			return x["status"] == 404.0 && (x["route"] == "/api/entries/:id" || x["route"] == "/api/tokens/:id")
+		}) {
 			t.Errorf("bot 404 not written: %v", viaBot)
 		}
-		if !some(all, func(x map[string]any) bool { return x["method"] == "GET" && x["path"] == "/api/wp-admin" && x["route"] == "(unknown)" }) {
+		if !some(all, func(x map[string]any) bool {
+			return x["method"] == "GET" && x["path"] == "/api/wp-admin" && x["route"] == "(unknown)"
+		}) {
 			t.Error("unknown endpoint not written")
 		}
 		if !some(all, func(x map[string]any) bool {

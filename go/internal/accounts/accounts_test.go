@@ -28,7 +28,7 @@ func newAccount(name string) int64 {
 	return Acc.Exec("INSERT INTO users (username, name, pass, created_at) VALUES (?, ?, 'x', '2026-01-01')", name, name).LastInsertID
 }
 
-// failure runs fn and gives the message it failed with ('' if it did not).
+// failure runs fn and gives the message it failed with (” if it did not).
 func failure(fn func()) (msg string) {
 	defer func() {
 		if e := recover(); e != nil {
@@ -111,7 +111,9 @@ func TestWorkspaces(t *testing.T) {
 		if n := w.Get("SELECT COUNT(*) AS n FROM items").Int("n"); n != 0 {
 			t.Errorf("rolled back: %d items", n)
 		}
-		w.Tx(func() { w.Exec("INSERT INTO items (code, created_at, updated_at) VALUES ('SCH-042', '2026-01-01', '2026-01-01')") })
+		w.Tx(func() {
+			w.Exec("INSERT INTO items (code, created_at, updated_at) VALUES ('SCH-042', '2026-01-01', '2026-01-01')")
+		})
 		if n := w.Get("SELECT COUNT(*) AS n FROM items").Int("n"); n != 1 {
 			t.Errorf("committed: %d items", n)
 		}

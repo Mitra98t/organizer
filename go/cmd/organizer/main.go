@@ -18,6 +18,7 @@ import (
 	"organizer/internal/api"
 	"organizer/internal/config"
 	"organizer/internal/db"
+	"organizer/internal/events"
 	"organizer/internal/server"
 )
 
@@ -45,6 +46,7 @@ func main() {
 		ReadHeaderTimeout: 60 * time.Second,
 		IdleTimeout:       5 * time.Minute,
 	}
+	srv.RegisterOnShutdown(events.CloseAll)
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		log.Fatal(err)
@@ -56,7 +58,7 @@ func main() {
 	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
 	go func() {
 		<-stop
-		// The event streams never end by themselves: a short wait for the requests in progress, then out.
+		// The requests in progress get a few seconds (the event streams are closed at once), then out.
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
 		srv.Shutdown(ctx)

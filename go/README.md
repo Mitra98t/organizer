@@ -1,0 +1,242 @@
+# Organizer server in Go
+
+The port of `server/` (Node 22) to Go. Same data folder (`DATA_DIR`: `accounts.db`, one SQLite file per
+workspace, `uploads/`, `vapid.json`), same HTTP API and JSON shapes, same app (`public/`, served as it is): the
+web app, the Thunderbird add-on and the CLI do not change. Node and Go can open the same data folder, so going
+back to Node stays possible.
+
+```
+make go-build      # go/bin/organizer (this computer) and go/bin/organizer-linux-arm64 (Raspberry Pi, no cgo)
+make go-test       # go vet + go test ./...
+DATA_DIR=data PORT=8080 go/bin/organizer
+```
+
+The binary finds `public/`, `package.json` (the version) and `CHANGELOG.md` in the folder that contains
+`public/index.html`, looking from the executable's folder upwards, then from the working directory;
+`ORGANIZER_ROOT` forces it. The other settings are the Node server's environment variables (`internal/config`).
+
+## Layout
+
+```
+cmd/organizer/main.go      start-up (index.js): accounts.db, start-up tasks, listen, SIGINT/SIGTERM
+cmd/organizer/modules.go   one blank import per module package: what is not imported there does not exist
+internal/config            environment variables (PORT, HOST, DATA_DIR, CLIENT_IP_HEADER, MAX_UPLOAD_MB, …)
+internal/util              util.js + the JavaScript semantics the Node code relied on (below)
+internal/i18n              i18n.js; it.json is the Italian catalog
+internal/db                db.js: open, migrations, Row, Q, WS (the request's workspace), transactions, itemstate.js
+internal/perms             public/js/perms.js + server/perms.js
+internal/auth              auth.js: scrypt hashes, cookie, validation, random codes
+internal/accounts          accounts.js (Acc = accounts.db)
+internal/events            events.js: SSE (/api/events), Bump, Rev, DropUser, the Thunderbird extension's streams
+internal/notify            notify.js: Notify, PushTo (push via the notify.SendPush hook), MentionedIn, NotificationsOf
+internal/access            access.js: the access log
+internal/usage             usage.js (+ POST /api/usage)
+internal/vis               the visibility SQL of api.js (VIS, PVIS_ANY, TVIS_ANY, …) and FVIS of folderstate.js
+internal/zip               zip.js
+internal/api               the registry: Route, Ctx, User, Sync, AfterWrite, Static, Startup
+internal/server            index.js: the router (auth, CSRF, permissions, errors), static files, /healthz
+internal/core              api.js: setup, login, register, invites, logout, me, events, sync (core), admin invites/users/backup
+internal/workspaces        workspaces.js
+internal/tokens            tokens.js (+ /api/info, /api/changelog)
+internal/accessapi         access-api.js
+internal/apitest           test server and clients
+```
+
+### Packages for the rest
+
+One package per Node file (or pair), named after it, under `internal/`. Exported Go names are the Node names
+capitalised (`shareTargets` → `ShareTargets`, `ensureEntryThread` → `EnsureEntryThread`), so modules ported at
+the same time can call each other by a name known in advance.
+
+| Node | Go package | notes |
+|---|---|---|
+| api.js (entries, projects, items, shares, refs, backlinks, archive, categories) | `entries` | `api.Sync("entries", …)` |
+| api.js (documents, uploads, doc notes, doc kinds) | `documents` | `SaveUpload`, `SendStored`, `DownloadName` used by mail/history |
+| contacts.js | `contacts` | |
+| history.js | `history` | itemstate.js is already `db.ItemSnapshot` / `db.StateKey`; flushHistory is an `api.AfterWrite` |
+| folders.js, folderstate.js | `folders` | FVIS is already `vis.FVIS` |
+| transfer.js | `transfer` | |
+| webpage.js, remote.js | `webpage` | |
+| mail.js, maildata.js | `mail` | maildata's `PVIS_ANY`/`TVIS_ANY` come from `vis` (no cycle with entries) |
+| thunderbird.js | `thunderbird` | streams: `events.OpenMailExtStream`, `events.NotifyMailExt`; migrateInbox/relinkAllActive are `api.Startup` |
+| chat.js, chatdata.js | `chat` | `core.ReadKey` is chatdata's readKey (the sync ETag) |
+| notifications.js | `notifications` | the helpers of notify.js are in `notify` |
+| push.js | `push` | sets `notify.SendPush` |
+| feedback.js, feedback-export.js | `feedback` | |
+| trash.js | `trash` | cleanTrash (start-up + every 6 hours) is an `api.Startup` |
+| tour.js | `tour` | |
+| demo.js | `demo` | |
+| backup.js, snapshot.js | `backup` | `db.Migrate(d)` brings a restored file to the latest schema |
+| bots.js, botstate.js | `bots` | |
+| appicons.js | `appicons` | an `api.Static` |
+| cli.js | subcommands of the binary | |
+
+`cmd/organizer/testdata/node-routes.txt` lists every Node route with its file; `go test -v -run TestRoutesAsInNode
+./cmd/organizer` prints those still to port. `TestRoutesAreNotAmbiguous` fails if two routes of one method can
+match the same path (Node took the first registered; Go's registration order is not Node's, so it must never
+matter).
+
+## A route
+
+```go
+package workspaces
+
+func init() {
+	// Node: route('PATCH', '/api/workspaces/:id', handler, { ws: false })
+	api.Route("PATCH", "/api/workspaces/:id", func(c *api.Ctx) any {
+		b := c.Body()                       // await body(): util.Obj, the JSON object ({} when empty)
+		ws := accounts.WorkspaceByID(c.Params["id"]) // params are URI-decoded strings
+		if ws == nil {
+			util.Fail(404, "Workspace not found") // fail(): panics, the router answers {"error": …}
+		}
+		name := b.Str("name", 80)           // str(b.name, 80)
+		if name == "" {
+			util.Fail(400, "The name cannot be empty")
+		}
+		accounts.Acc.Exec("UPDATE workspaces SET name = ? WHERE id = ?", name, ws.Get("id"))
+		return nil                          // undefined → 204; anything else → 200 JSON
+	}, api.NoWS)
+}
+```
+
+- Options (Node's route options): `api.AuthNone`, `api.AuthAdmin` (default: signed in), `api.NoWS` (`ws: false`;
+  the default is `auth != "none"`), `api.Quiet`, `api.Bound`, `api.Area("magazzino")`, `api.Level("read")`.
+- Patterns are Node's: `:name` is one segment, the rest a regexp anchored at both ends (a `.` matches any
+  character, as it did). Matching is on the path as sent (percent-encoded); params are decoded.
+- `Ctx`: `R`, `W` (the response, a Flusher for streams), `URL`, `User` (nil only on `AuthNone` routes), `Token`
+  (the session cookie, '' with an API token), `Query` (last value wins), `Params`, `Lang`, `Route`, `WS`.
+  `c.Tr("text", vars)` is `tr()`; `c.Perms()`; `c.Header(name)`.
+- `User`: `ID`, `Username`, `Name`, `IsAdmin` (of the active workspace), `WorkspaceID` (0 = none), `APIToken`
+  (0 = the app), `Perms` (nil = everything), `Bound` (0 = not bound), `Bot`, `Lang`.
+- Return values: `nil` → 204; `api.JSONNull` → `null`; maps, slices, `*db.Row`, `[]*db.Row` → JSON (no HTML
+  escaping). A handler that writes the response itself (a file, a stream, a 304) returns `nil` after writing:
+  the router sees the answer started and adds nothing.
+- Raw bodies (uploads): `api.ReadBody(c.R, limit)` (413 beyond), or stream `c.R.Body`; `api.MaxJSON` is the JSON
+  limit (1 MB). `c.BodyValue()` is the decoded body when it is not an object.
+- The router does what `handleApi` did, in the same order: 404 without a route; CSRF (`X-Requested-With:
+  organizer` for non-GET without a token); Bearer token + `X-Workspace`, or the `sid` cookie; `users.lang` from
+  `X-Lang`; 401/403/409 by the options; `Area` permission; `/api/mailpkg/<ws>x…` picks its workspace from the
+  token; the handler in the workspace's scope; after a non-GET the `AfterWrite` hooks (even when it failed); usage;
+  `events.Bump` for non-GET non-quiet routes; every API request is logged when its answer is over.
+
+## Errors and texts
+
+- `util.Fail(status, "English text {name}", map[string]any{"name": v})` stops the request. The message is
+  translated when sent, in the request's language (`X-Lang`, else `Accept-Language`). A placeholder starting with
+  `_` is translated too (`{_area}`).
+- Any other panic is a 500 "Internal server error", logged with its stack; a SQLite constraint failure is 409
+  "Conflict with existing data" (as index.js did).
+- New texts: add the English → Italian pair to `internal/i18n/it.json` (keys in English, `"Open||project status"`
+  for a context). `go generate ./internal/i18n` merges what is new in `server/locales/it.js` (needs Node) and
+  keeps the Go-only texts.
+- Notifications are in the recipient's language: `notify.Notify(ids, notify.Note{WS: c.WS.ID, Kind: "mention",
+  Title: notify.T("{actor} mentioned you", vars), Body: notify.Plain(text), URL: "#/v/12", Actor: c.User.ID})`.
+
+## Database
+
+- `accounts.Acc` is accounts.db (Node's `acc`); `c.WS` is the request's workspace (Node's `db`: nil without one,
+  and using it then panics "No active workspace for this operation"); `c.WS.ID` is `currentWorkspace()`.
+  Background work: `accounts.Scope(wsRow)` or `db.Workspace(id, file)` (Node's `withWorkspace`).
+- `Exec(sql, args...) db.Result{Changes, LastInsertID}`, `Get(...) *db.Row` (nil = no row), `All(...) []*db.Row`
+  (never nil). Errors panic. Positional `?` or named: `c.WS.All("… WHERE x = $uid", db.P{"uid": id})` (`$uid`, the
+  same SQL as Node). Arguments are bound as node:sqlite bound them: float64 integers as integers, NaN as NULL,
+  bools as 1/0, `*int64`/`*string` nil as NULL.
+- Ids from the URL: pass `util.Num(c.Params["id"])` to the query, as Node passed `+params.id` (a non-number is NaN
+  → NULL → no row → your 404); use `row.Int("id")` once the row is found.
+- `*db.Row` keeps the column order (the JSON is written in that order): `Get`, `Int`, `IntP`, `Str`, `Float`,
+  `Truthy`, `IsNull`, `Has`; `Set(k, v)` adds or replaces (`{...row, k: v}`), `Delete`, `Clone`, `Map`.
+  `db.NewRow("id", 1, "name", "x")` builds one. `db.Ints(rows, "id")`, `db.Strs(rows, "code")` are `.map(r => r.x)`.
+- Transactions: `c.WS.Tx(func() { … })` is `tx()`: everything through `c.WS` inside it is in the transaction
+  (helpers that take a `*db.WS` just work), committed at the end, rolled back on panic. `accounts.Atx(func(q db.Q)
+  { … })` is `atx()`: inside, use `q`, not `accounts.Acc` (helpers that read accounts.db inside take an optional
+  `q`, e.g. `accounts.RoleIn(ws, user, q)`).
+  Each file has a pool of connections, so requests run in parallel (Node ran one at a time): a write through the
+  pool while the same request holds a transaction waits for itself and fails after 5 s. Keep it inside `q`/`c.WS`.
+- JSON kept in the database: write it with `util.JSON(v)` (JSON.stringify: no HTML escaping), read it with
+  `db.ParseJSON` when it will be written again or compared as text (it keeps the order of the keys, as JSON.parse
+  does); plain `encoding/json` into structs is fine otherwise.
+- Times: `util.Now()` is `new Date().toISOString()`; `util.ISO(t)`, `util.NowMs()` (`Date.now()`),
+  `util.ParseISO`.
+
+### Migrations
+
+`db.MIGRATIONS` (workspaces, server/db.js) and `accounts.MIGRATIONS` (server/accounts.js) are the Node lists,
+verbatim; the version is `PRAGMA user_version` = how many ran. Never change one that was released: add a
+`db.Migration{SQL: "…"}` at the end (`Step: func(q db.Q)` for Go code in the same transaction; `Own` for one that
+needs pragmas outside a transaction and sets user_version itself). From now on migrations are added in Go only;
+keep them additive (new tables, new nullable or defaulted columns), so the Node server can still open the files
+(it runs nothing when user_version is beyond its list).
+
+## /api/sync
+
+The core (`internal/core/sync.go`) answers the ETag/304 and builds an `api.SyncReq` once: `C`, `UID`, `Cutoff`,
+`P` (binds `$uid`, `$cutoff`), `Kinds` (SQL list of the readable entry kinds), `Where` (the entries sent, alias
+`e`), `OwnBots`, `Can(area)`, `All(area, sql, args...)` (Node's `all()`: `[]` when the area cannot be read). Each
+module adds its keys from its `init`:
+
+```go
+api.Sync("entries", func(s *api.SyncReq) map[string]any {
+	return map[string]any{
+		"entries": s.C.WS.All("SELECT e.* FROM entries e WHERE "+s.Where+" ORDER BY e.id", s.P),
+		"items":   s.All("magazzino", "SELECT …"),
+		"trashCount": int64(n), // summed with the other areas' counts
+		"shares":  rows,        // []*db.Row, joined with the other areas' shares
+	}
+})
+```
+
+A key may come from two contributions only to add up: `int64` values are summed, `[]*db.Row` (or `[]any`) lists
+joined; anything else given twice panics. The core gives `perms`, `memberPerms`, `rev`, `me`, `users`,
+`workspace`, `workspaces`, `mailExt`, `mailExtVersion`, `myAddresses`, `mailIgnore`, `feedbackOpen`,
+`accessFailed`, `onboarded`, `tourWs`, `notifications`, `notifUnread`, `pushDevices`, and `shares: []`,
+`trashCount: 0` to add to. The rest of api.js's sync object belongs to the modules: entries (`projects`, `entries`,
+`logs`, `entryDeps`, `entryItems`, `items`, `itemAliases`, `itemLinks`, `entryProjects`, `projectItems`,
+`categoryColors`, `attachments`, the shares of entries/projects, trash counts of entries/projects/items), history
+(`itemVersions`, `releases`, `releaseItems`, `projectTrees`), documents (`docs`, `docKinds`, `customDocKinds`,
+`docNotes`, docnote shares, trash counts of documents and notes), contacts (`contacts`, contact shares and trash),
+folders (`folders`, folder shares), mail (`mailTopics`, `topicLinks`, `mailThreads`, `mailMsgs`, `threadLinks`,
+mail/mailtopic shares, mail trash count), chat (`chatChannels`, `chat`, `chatUnread`, `canManageChannels`), bots
+(`canManageBots`, `botsWorking`, `botApprovals`, `canOwnBots`, `botAccess`). Each returns its empty values when
+the area cannot be read, as api.js did.
+
+## Other hooks
+
+- `api.AfterWrite(func(c *api.Ctx))`: after every non-GET request with a workspace, in its scope (history).
+- `api.Startup(name, func())`: once before listening, in name order; start a goroutine for what repeats.
+- `api.Static(func(w, r, u) bool)`: answers a GET outside `/api/` before the files of `public/` (app icons).
+- `notify.SendPush = func(sub, data *db.Row) (status int, err error)`: the push package's sender.
+- `events.Bump(by, wsID)` (0 = everyone; `events.Omit` = no `by`), `events.DropUser(id, wsID)`,
+  `events.OpenStream`, `events.OpenMailExtStream`, `events.NotifyMailExt`, `events.MailExtOn`.
+
+## JavaScript semantics
+
+The Node code leans on JavaScript conversions; `util` has them so the port behaves the same:
+`util.Str(v, max)` (`str()`: String, trim, cut), `util.JSString` (String()), `util.JSNumber`/`util.Num` (Number(),
+unary +), `util.Truthy`, `util.Trim` (String.prototype.trim), `util.Len16`/`util.Slice16` (`.length`/`.slice`
+count UTF-16 units: emoji are 2), `util.NumberToString`, `util.DecodeURIComponent`,
+`util.EncodeURIComponent`, `util.CanonRefs`. On `util.Obj` (bodies): `Has` (`!== undefined`), `Str`, `Num`,
+`Truthy`, `IsNull`, `Obj`, `Array`.
+Regexps: Go's `\s` is ASCII only, use `util.JSSpace` where Node's `\s` met user text; avoid `(?i)` on `[a-z]`
+where it matters (Go folds `k` with the Kelvin sign, JavaScript without `/u` does not); `\w`, `\d`, `\b` are ASCII
+in both.
+
+## Tests
+
+`go test ./...` (or `make go-test`). `apitest` runs a server on a temporary data folder:
+
+```go
+s := apitest.Start(t)
+fede := s.Setup("fede", "test-password")          // first account, admin of workspace 1
+st, v := fede.JSON("POST", "/api/workspaces", map[string]any{"name": "Lab"})
+_, inv := fede.Obj("POST", "/api/admin/invites", nil)
+marco := s.Register(inv["code"].(string), "marco", "marco-password")
+bot := s.WithToken(token); bot.Headers["X-Workspace"] = "1"
+apitest.Path(v, "rows", 0, "event")
+```
+
+A test in a module's package imports the packages whose routes it needs (`_ "organizer/internal/core"` for
+setup and login). Tests in `cmd/organizer` see every module. Those that compare with the Node server
+(`compat_test.go`, `migrate_test.go`, part of `auth_test.go`) run `node server/index.js` and skip without Node.
+The JS tests in `test/` that start a server take `ORGANIZER_SERVER_BIN=go/bin/organizer` to run against the Go
+binary (once they use the shared helper that spawns it).
+Examples in tests and docs are invented (`SCH-042`, `fede`, `test-password`), never real data.
