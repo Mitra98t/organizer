@@ -416,8 +416,15 @@ impl Sharing {
     /// rt: where the connections run; file: the list of the folders (folders.json); picker: the folder dialog (None:
     /// this computer cannot open one, "Connect a folder" says to use the command).
     pub fn new(rt: Handle, file: PathBuf, host: String, lang: &str, picker: Option<Picker>) -> Arc<Self> {
+        // The app's version in X-Organizer-App, as in all of the app's own requests (docs/design/UPDATES.md).
+        let mut headers = header::HeaderMap::new();
+        headers.insert(
+            crate::device::APP_HEADER,
+            header::HeaderValue::from_static(crate::VERSION),
+        );
         let http = reqwest::Client::builder()
             .user_agent(concat!("organizer-app/", env!("CARGO_PKG_VERSION")))
+            .default_headers(headers)
             .connect_timeout(Duration::from_secs(15))
             .build()
             .expect("the HTTP client");

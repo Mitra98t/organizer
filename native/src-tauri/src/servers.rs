@@ -111,14 +111,24 @@ pub fn origin(url: &Url) -> String {
 }
 
 #[derive(Deserialize)]
-struct Info {
+#[serde(rename_all = "camelCase")]
+struct InfoJson {
     app: Option<String>,
     version: Option<String>,
+    min_app: Option<String>,
 }
 
-/// Is an Organizer server there? GET <base>api/info, the same request `org login` makes. Blocking: call it off the
-/// main thread. Returns its version.
-pub fn check(base: &Url) -> Result<String, Problem> {
+/// What a server says of itself.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Info {
+    pub version: String,
+    /// The oldest app it works with (the Go server; None from the others): an older app asks to be updated.
+    pub min_app: Option<String>,
+}
+
+/// Is an Organizer server there? GET <base>api/info, the same request `org login` makes, with the app's version
+/// (X-Organizer-App). Blocking: call it off the main thread.
+pub fn check(base: &Url) -> Result<Info, Problem> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(10)))
         .http_status_as_error(false)
@@ -128,20 +138,24 @@ pub fn check(base: &Url) -> Result<String, Problem> {
     let mut res = agent
         .get(url.as_str())
         .header("X-Requested-With", "organizer")
+        .header(crate::device::APP_HEADER, crate::VERSION)
         .call()
         .map_err(|e| problem("unreachable", e.to_string()))?;
     let status = res.status().as_u16();
     if status != 200 {
         return Err(problem("not-organizer", format!("HTTP {status} on api/info")));
     }
-    let info: Info = res
+    let info: InfoJson = res
         .body_mut()
         .read_json()
         .map_err(|_| problem("not-organizer", "api/info is not JSON"))?;
     if info.app.as_deref() != Some("organizer") {
         return Err(problem("not-organizer", format!("app: {:?}", info.app)));
     }
-    Ok(info.version.unwrap_or_default())
+    Ok(Info {
+        version: info.version.unwrap_or_default(),
+        min_app: info.min_app,
+    })
 }
 
 #[cfg(test)]

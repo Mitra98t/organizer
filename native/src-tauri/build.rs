@@ -19,6 +19,12 @@ const COMMANDS: &[&str] = &[
     "shares_disconnect",
     "shares_take_cli",
     "shares_reveal",
+    // app updates: the dialog and the card in Settings → App
+    "update_status",
+    "update_check",
+    "update_install",
+    "update_later",
+    "update_channel",
 ];
 
 fn main() {

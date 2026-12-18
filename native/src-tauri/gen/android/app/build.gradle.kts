@@ -14,7 +14,28 @@ val tauriProperties = Properties().apply {
     }
 }
 
+// The key that signs the release APK. Updates install over the app only when signed by the same key, so every
+// release must use the same one. Given by the environment (the release workflow) or by Gradle properties
+// (~/.gradle/gradle.properties, or -P): ORGANIZER_KEYSTORE (path), ORGANIZER_KEYSTORE_PASSWORD, ORGANIZER_KEY_ALIAS,
+// ORGANIZER_KEY_PASSWORD (default: the keystore's password). Without them the release APK is signed with the debug
+// key of this computer (~/.android/debug.keystore), as the owner chose for now (docs/design/UPDATES.md). Moving to
+// a release key later is only a change of these values, but every phone must uninstall the app once (Android
+// refuses an update signed by another key).
+fun signingValue(name: String): String? =
+    System.getenv(name)?.takeIf { it.isNotBlank() } ?: (project.findProperty(name) as String?)?.takeIf { it.isNotBlank() }
+
 android {
+    signingConfigs {
+        val store = signingValue("ORGANIZER_KEYSTORE")
+        if (store != null) {
+            create("release") {
+                storeFile = file(store)
+                storePassword = signingValue("ORGANIZER_KEYSTORE_PASSWORD")
+                keyAlias = signingValue("ORGANIZER_KEY_ALIAS")
+                keyPassword = signingValue("ORGANIZER_KEY_PASSWORD") ?: signingValue("ORGANIZER_KEYSTORE_PASSWORD")
+            }
+        }
+    }
     compileSdk = 36
     namespace = "io.github.mitra98t.organizer"
     defaultConfig {
@@ -41,6 +62,7 @@ android {
             }
         }
         getByName("release") {
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             optimization {
                enable = true
             }

@@ -7,12 +7,19 @@
 // - The native commands are granted at runtime to that server's origin only (grant()): no other site can call them,
 //   and the window does not go to other sites (allowed()): their links open in the system browser.
 // - Desktop: this computer's connected folders (computer.rs), served while the app runs, in place of `org files run`.
+// - The device secret of approved devices (device.rs): the webview's cookie put back from the keychain before the
+//   window goes to the server.
+// - App updates (update.rs): a dialog in the window when a release is out, or when the server needs a newer app.
 #[cfg(desktop)]
 pub mod computer;
+pub mod device;
 mod folders;
 #[cfg(desktop)]
 pub mod foldershare;
+#[cfg(target_os = "android")]
+mod mobile;
 mod servers;
+mod update;
 
 use serde::Serialize;
 use servers::{Problem, Servers};
@@ -32,6 +39,9 @@ use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
 
 const MAIN: &str = "main";
+
+/// The app's version (Cargo.toml's, the release's: the release workflow sets it from the tag).
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 struct Shell {
     file: PathBuf,
@@ -135,7 +145,12 @@ fn grant(app: &AppHandle, origin: &str) -> Result<(), String> {
         .permission("allow-shares-off")
         .permission("allow-shares-disconnect")
         .permission("allow-shares-take-cli")
-        .permission("allow-shares-reveal");
+        .permission("allow-shares-reveal")
+        .permission("allow-update-status")
+        .permission("allow-update-check")
+        .permission("allow-update-install")
+        .permission("allow-update-later")
+        .permission("allow-update-channel");
     app.add_capability(cap).map_err(|e| e.to_string())?;
     granted.insert(origin.to_string());
     Ok(())
@@ -292,12 +307,12 @@ fn servers(app: AppHandle) -> Servers {
     shell(&app).servers.lock().unwrap().clone()
 }
 
-/// Checks the server (unless force: e.g. offline, the UI can still open from the service worker's cache), remembers
-/// it, grants it the native commands and takes the window there.
+/// Checks the server (unless force: e.g. offline, the UI can still open from the service worker's cache), puts the
+/// device cookie into the webview, remembers the server, grants it the native commands and takes the window there.
 #[tauri::command]
 async fn connect(app: AppHandle, url: String, force: bool) -> Result<(), Problem> {
     let base = servers::normalize(&url)?;
-    let version = if force {
+    let info = if force {
         None
     } else {
         let b = base.clone();
@@ -314,15 +329,71 @@ async fn connect(app: AppHandle, url: String, force: bool) -> Result<(), Problem
         code: "failed",
         detail: e,
     };
+    let w = app.get_webview_window(MAIN).ok_or_else(|| fail("no window".into()))?;
+    // The device cookie, before the first request of the page. Not fatal: without it the server's pairing page
+    // introduces the device by itself, as in a browser.
+    let (a, ww, b, online) = (app.clone(), w.clone(), base.clone(), info.is_some());
+    match tauri::async_runtime::spawn_blocking(move || ensure_device(&a, &ww, &b, online)).await {
+        Ok(Ok(_)) => {}
+        Ok(Err(e)) => eprintln!("device cookie for {base}: {e}"),
+        Err(e) => eprintln!("device cookie for {base}: {e}"),
+    }
+    app.state::<update::Updates>()
+        .set_min_app(info.as_ref().and_then(|i| i.min_app.clone()));
     {
         let sh = shell(&app);
         let mut list = sh.servers.lock().unwrap();
-        list.use_server(base.as_str(), version);
+        list.use_server(base.as_str(), info.map(|i| i.version));
         list.save(&sh.file).map_err(fail)?;
     }
     grant(&app, &servers::origin(&base)).map_err(fail)?;
-    let w = app.get_webview_window(MAIN).ok_or_else(|| fail("no window".into()))?;
     w.navigate(base).map_err(|e| fail(e.to_string()))
+}
+
+/// The webview's cookies of the server (desktop: the webview's own store).
+#[cfg(desktop)]
+struct WebJar(WebviewWindow);
+
+#[cfg(desktop)]
+impl device::Jar for WebJar {
+    fn get(&self, base: &Url) -> Option<String> {
+        self.0
+            .cookies_for_url(base.clone())
+            .ok()?
+            .into_iter()
+            .find(|c| c.name() == device::COOKIE)
+            .map(|c| c.value().to_string())
+    }
+
+    fn set(&self, base: &Url, secret: &str) -> Result<(), String> {
+        self.0
+            .set_cookie(device::cookie_for(base, secret))
+            .map_err(|e| e.to_string())
+    }
+}
+
+/// The device secret of this install for the server (device.rs). online: the server answered its check, so it is
+/// asked about the device too. Blocking (the keychain, the requests, the webview's cookie store): not on the main
+/// thread.
+fn ensure_device(app: &AppHandle, w: &WebviewWindow, base: &Url, online: bool) -> Result<device::Outcome, String> {
+    let remote = device::Remote::new(base);
+    let pairing: Option<&dyn device::Pairing> = if online { Some(&remote) } else { None };
+    #[cfg(desktop)]
+    {
+        let _ = app;
+        device::ensure(base, &device::Keychain, &WebJar(w.clone()), pairing)
+    }
+    #[cfg(target_os = "android")]
+    {
+        let _ = w;
+        let a = mobile::android(app);
+        device::ensure(base, &*a, &*a, pairing)
+    }
+    #[cfg(target_os = "ios")]
+    {
+        let _ = (app, w, pairing);
+        Ok(device::Outcome::Nothing)
+    }
 }
 
 #[tauri::command]
@@ -342,16 +413,18 @@ struct Info {
     platform: &'static str,
     folders: bool, // whole folders can be chosen (desktop)
     shares: bool,  // this computer can serve connected folders (desktop)
+    updates: bool, // the update_* commands (the dialog, the channel and Check now in Settings → App)
     host: String,  // this computer's name, as the server shows it
 }
 
 #[tauri::command]
 fn info() -> Info {
     Info {
-        version: env!("CARGO_PKG_VERSION"),
+        version: VERSION,
         platform: std::env::consts::OS,
         folders: cfg!(desktop),
         shares: cfg!(desktop),
+        updates: true,
         #[cfg(desktop)]
         host: computer::host_name(),
         #[cfg(mobile)]
@@ -576,6 +649,39 @@ async fn shares_reveal(app: AppHandle, id: i64) -> Result<(), String> {
     }
 }
 
+// ---------- app updates (update.rs): the dialog and Settings → App (native.js) ----------
+
+#[tauri::command]
+fn update_status(app: AppHandle) -> update::Status {
+    app.state::<update::Updates>().status()
+}
+
+/// Check now (Settings → App).
+#[tauri::command]
+async fn update_check(app: AppHandle) -> update::Status {
+    update::check(&app).await
+}
+
+/// Update: the progress is in update_status while it runs. On the desktop the app restarts at the end.
+#[tauri::command]
+async fn update_install(app: AppHandle) -> Result<update::Status, String> {
+    update::install(&app).await
+}
+
+/// Later: asked again at the next start, or in 24 hours.
+#[tauri::command]
+fn update_later(app: AppHandle) -> update::Status {
+    let u = app.state::<update::Updates>();
+    u.later();
+    u.status()
+}
+
+#[tauri::command]
+async fn update_channel(app: AppHandle, channel: update::Channel) -> Result<update::Status, String> {
+    app.state::<update::Updates>().set_channel(channel)?;
+    Ok(update::check(&app).await)
+}
+
 /// The folder dialog for "Connect a folder" (asked by the server, on this computer's screen). Not attached to the
 /// window, which may be hidden: the system's panel floats above the other apps, like the CLI's.
 #[cfg(desktop)]
@@ -649,10 +755,13 @@ pub fn run() {
                 .build(),
         )
         .plugin(tauri_plugin_dialog::init());
+    #[cfg(target_os = "android")]
+    let builder = builder.plugin(mobile::init());
     builder
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             servers,
             connect,
@@ -667,10 +776,17 @@ pub fn run() {
             shares_off,
             shares_disconnect,
             shares_take_cli,
-            shares_reveal
+            shares_reveal,
+            update_status,
+            update_check,
+            update_install,
+            update_later,
+            update_channel
         ])
         .setup(|app| {
-            let file = app.path().app_config_dir()?.join("servers.json");
+            let config = app.path().app_config_dir()?;
+            app.manage(update::Updates::new(config.join("updates.json")));
+            let file = config.join("servers.json");
             let list = Servers::load(&file);
             app.manage(Shell {
                 file,
@@ -687,6 +803,7 @@ pub fn run() {
             menu(&handle)?;
             #[cfg(desktop)]
             start_sharing(app)?;
+            update::schedule(&handle);
 
             // A click on a system notification: the window comes forward on what it is about.
             let h = handle.clone();
