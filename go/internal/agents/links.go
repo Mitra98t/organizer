@@ -120,6 +120,25 @@ func HearsIn(w *db.WS, agentID, channelID int64) bool {
 	return linked(w, RulesOf(w.ID), agentID, "channel", channelID, false)
 }
 
+// Reaches: a message of from in the channel reaches to (a notification, an agent's inbox). mentioned: to was named
+// in it (+name; in a private chat every message is for the other). People reach each other as always. An agent hears
+// a channel it takes part in through a link (HearsIn), and is reached by a mention only from someone it talks to;
+// what its owner writes elsewhere is not for it unless it is mentioned. A person is reached by an agent the way
+// checkChat let the agent write: talking to them, or through the channel's link.
+func Reaches(w *db.WS, from, to, channelID int64, mentioned bool) bool {
+	f, t := principalOf(w, from), principalOf(w, to)
+	if f == nil || t == nil {
+		return false
+	}
+	if !f.Agent && !t.Agent {
+		return true
+	}
+	if t.Agent {
+		return HearsIn(w, to, channelID) || mentioned && Talk(w, from, to)
+	}
+	return Talk(w, from, to) || TalkChannel(w, from, channelID)
+}
+
 // LinkView is a link as the app shows it: its status as it works now and the names of both sides.
 func LinkView(w *db.WS, r policy.Rules, l *db.Row) *db.Row {
 	out := l.Clone()
