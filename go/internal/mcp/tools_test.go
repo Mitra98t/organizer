@@ -409,7 +409,8 @@ func TestConnect(t *testing.T) {
 	st, v := w.fede.Obj("GET", fmt.Sprintf("/api/agents/%d/connect", id), nil)
 	cmd, _ := apitest.Path(v, "clients", "claude_code", "command").(string)
 	if st != 200 || !strings.HasPrefix(cmd, "claude mcp add --transport http organizer http://") || !strings.Contains(cmd, `/mcp --header "Authorization: Bearer $ORGANIZER_TOKEN"`) ||
-		!strings.Contains(apitest.Path(v, "clients", "codex", "text").(string), "bearer_token_env_var") {
+		!strings.Contains(apitest.Path(v, "clients", "codex", "text").(string), "bearer_token_env_var") ||
+		apitest.Path(v, "snippets", "claude") != cmd || !strings.HasPrefix(apitest.Path(v, "snippets", "codex").(string), "# ~/.codex/config.toml") {
 		t.Errorf("connect: %d %v", st, v)
 	}
 	if st, _ := w.marco.Obj("GET", fmt.Sprintf("/api/agents/%d/connect", id), nil); st != 403 {

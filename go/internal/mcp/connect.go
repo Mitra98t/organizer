@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
@@ -58,6 +59,24 @@ func Snippets(url, name string) map[string]any {
 	}
 }
 
+// PasteSnippets are the same as one text per client (the app's Connect tab shows them as they are): claude, codex,
+// qwen, gemini, other.
+func PasteSnippets(url, name string) map[string]string {
+	s := Snippets(url, name)
+	pretty := func(v any) string {
+		b, _ := json.MarshalIndent(v, "", "  ")
+		return string(b)
+	}
+	get := func(client, key string) any { return s[client].(map[string]any)[key] }
+	return map[string]string{
+		"claude": get("claude_code", "command").(string),
+		"codex":  "# " + get("codex", "file").(string) + "\n" + get("codex", "text").(string),
+		"qwen":   pretty(get("qwen", "json")),
+		"gemini": pretty(get("gemini", "json")),
+		"other":  fmt.Sprintf("URL:    %s  (MCP, Streamable HTTP)\nHeader: Authorization: Bearer $%s", url, TOKEN_VAR),
+	}
+}
+
 func init() {
 	// The agent's owner only, from the app (the session): the same rule as the agents' other routes.
 	api.Route("GET", "/api/agents/:id/connect", func(c *api.Ctx) any {
@@ -76,6 +95,7 @@ func init() {
 			"url": url, "token_var": TOKEN_VAR, "agent": a.Username,
 			"token_note": "The token was shown when the agent was made (or its token renewed): put it in " + TOKEN_VAR + ". Lost? Make a new one (the old one stops working).",
 			"clients":    Snippets(url, "organizer"),
+			"snippets":   PasteSnippets(url, "organizer"),
 		}
 	})
 }
