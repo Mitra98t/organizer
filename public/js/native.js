@@ -248,11 +248,13 @@ function shareRow(f) {
   ];
 }
 
-// The card's content, drawn again in place every few seconds while it is on screen.
-const sharesBody = h('div');
+// The card, made once and drawn again in place when the app's state changes (asked every few seconds while it is on
+// screen). Its content goes straight under its title, like the other cards'.
+let sharesEl = null;
 let polling = null;
+let logOpen = false;
 // What h() does with its children (nested lists, false and null left out), which replaceChildren does not.
-const fill = (...kids) => sharesBody.replaceChildren(...kids.flat(Infinity).filter(k => k != null && typeof k !== 'boolean'));
+const fill = (...kids) => sharesEl?.replaceChildren(sharesEl.querySelector('h3'), ...kids.flat(Infinity).filter(k => k != null && typeof k !== 'boolean'));
 
 function draw() {
   const s = shares;
@@ -283,32 +285,35 @@ function draw() {
       ? s.folders.map(shareRow)
       : h('p.muted', tr('No folder of this computer yet.'), ' ', h('a', { href: '#/cartelle' }, tr('Connect a folder'))),
     s.cli.length > 0 && [
-      h('p.warn', tr('org files run on this computer also serves {names}. Both work, but each folder answers from the one that connected last: move them here and org files run stops serving them.', { names: s.cli.join(', ') })),
+      h('p', tr('org files run on this computer also serves {names}. Both work, but each folder answers from the one that connected last: move them here and org files run stops serving them.', { names: s.cli.join(', ') })),
       h('div.toolbar', h('button.btn', { onclick: () => act(async () => { await call('shares_take_cli'); shares = await call('shares'); draw(); }) }, icon('restore'), tr('Move them to the app'))),
     ],
     s.elsewhere.length > 0 && h('p.muted', tr('This computer also shares folders with {servers}.', { servers: s.elsewhere.join(', ') })),
     h('p.muted', stays),
-    s.log.length > 0 && h('details',
+    s.log.length > 0 && h('details', { open: logOpen, ontoggle: ev => { logOpen = ev.target.open; } },
       h('summary.muted', tr('Activity')),
       h('ul.muted', s.log.slice(-15).reverse().map(l => h('li', `${fmtTime(new Date(l.at).toISOString())} ${l.text}`)))),
     h('div.toolbar', h('button.btn.ghost', { onclick: () => act(async () => { await sharesOff(); draw(); }) }, tr('Stop sharing'))),
   );
 }
 
+// Drawn again only when something changed: what the person is doing in the card (a button, the open activity) stays.
 async function refresh() {
+  const before = JSON.stringify(shares);
   try { shares = await call('shares'); } catch (e) { shares = { err: e.message }; }
-  if (sharesBody.isConnected) draw();
+  if (sharesEl?.isConnected && JSON.stringify(shares) !== before) draw();
 }
 
 function sharesCard(card) {
+  sharesEl ??= card('set-shares', tr('This computer shares folders'), []);
   draw();
   refresh();
   // While the card is on screen: online or not, the folders the server says gone, the activity.
   polling ??= setInterval(() => {
-    if (sharesBody.isConnected) refresh();
+    if (sharesEl.isConnected) refresh();
     else { clearInterval(polling); polling = null; }
   }, 3000);
-  return card('set-shares', tr('This computer shares folders'), [sharesBody]);
+  return sharesEl;
 }
 
 // ---------- links ----------
