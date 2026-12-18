@@ -65,9 +65,11 @@ async function upload(e, files) {
 
 // The mail to write. Attachments are managed in the side column, but they can be dropped here too.
 // The owner of the conversation of a mail written here, when it is not me (a draft I prepared for them).
+// Whose Thunderbird a reply leaves from, when it is not mine. A new mail (no message in its conversation yet) is
+// sent by whoever it was handed to: the conversation becomes theirs when it goes.
 const theirs = e => {
   const t = e.thread_id && S.data.threadById.get(e.thread_id);
-  return t && t.created_by != null && t.created_by !== S.data.me.id ? t.created_by : null;
+  return t && t.created_by != null && t.created_by !== S.data.me.id && S.data.msgsOfThread.get(t.id)?.length ? t.created_by : null;
 };
 
 export function mailComposer(e) {

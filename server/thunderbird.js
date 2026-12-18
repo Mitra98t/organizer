@@ -15,7 +15,7 @@ import { db, tx, withWorkspace, UPLOAD_DIR } from './db.js';
 import { acc, workspacesOf, workspaceById, permsIn, mailAddressesOf, defaultWorkspace } from './accounts.js';
 import { Readable } from 'node:stream';
 import { route, entryFor, updateEntry, addLog, insertId, syncEntryItems, docKind, saveUpload, addShares, CVIS_ANY, TVIS_ANY, VIS } from './api.js';
-import { newThread, ensureEntryThread, touchThread, autoLink, findThread, dropEmptyTopics, ensureTopic, relinkThread, topicFollows } from './maildata.js';
+import { newThread, ensureEntryThread, touchThread, autoLink, findThread, dropEmptyTopics, ensureTopic, relinkThread, topicFollows, handOverThread } from './maildata.js';
 import { mailParts, sendFile, ownerSends } from './mail.js';
 import { allows } from './perms.js';
 import { bump, mailExtOn, mailExtVersion, openMailExtStream, notifyMailExt } from './events.js';
@@ -574,6 +574,8 @@ route('POST', '/api/mail/sent', async ({ user, body }) => {
     const o = outboxRow(b.outbox_id, u);
     const e = entryFor(o.entry_id, u, 'write');
     tx(() => {
+      // A new mail written by someone else and sent from here: the conversation becomes this person's.
+      if (e.thread_id) handOverThread(e.thread_id, u.id);
       updateEntry(e, { done: true, awaiting: true }, u);
       const tid = ensureEntryThread(e);
       const mid = cleanId(b.message_id);

@@ -68,6 +68,7 @@ export default {
   'This site draws its page with scripts, which Organizer does not run: here is what the page says about itself. To see it whole, open the original page.': 'Questo sito costruisce la pagina con script che Organizer non esegue: ecco cosa dice la pagina di sé. Per vederla intera, apri la pagina originale.',
   '{actor} prepared a reply for you to send': '{actor} ha preparato una risposta da inviare',
   "The conversation is {name}'s: they send it, from their Thunderbird": 'La conversazione è di {name}: è {name} a inviarla, dal suo Thunderbird',
+  'A bot does not send mail: it writes the draft and shares it with whoever sends it': 'Un bot non invia mail: scrive la bozza e la condivide con chi la invia',
   'The Thunderbird of {name}, who shared the conversation, is not connected: try again when it is': 'Il Thunderbird di {name}, che ha condiviso la conversazione, non è collegato: riprova quando lo è',
   '{actor} shared a contact with you': '{actor} ti ha condiviso un contatto',
   '{actor} shared a note on a document with you': '{actor} ti ha condiviso una nota su un documento',
