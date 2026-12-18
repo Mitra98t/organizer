@@ -48,6 +48,7 @@ internal/entries           api.js: entries, projects, inventory, shares, refs, b
 internal/documents         api.js: documents, uploads, revisions, doc kinds, notes on documents
 internal/contacts          contacts.js
 internal/trash             trash.js
+internal/folders           folders.js, folderstate.js (PROTOCOL.md: what the computer that has a folder does)
 ```
 
 ### Packages for the rest
@@ -62,7 +63,7 @@ the same time can call each other by a name known in advance.
 | api.js (documents, uploads, doc notes, doc kinds) | `documents` | done; `SaveUpload`, `SendStored`, `DownloadName` used by mail/history; `SendLinked` hook |
 | contacts.js | `contacts` | done |
 | history.js | `history` | itemstate.js is already `db.ItemSnapshot` / `db.StateKey`; flushHistory is an `api.AfterWrite` |
-| folders.js, folderstate.js | `folders` | FVIS is already `vis.FVIS` |
+| folders.js, folderstate.js | `folders` | done; sets `documents.SendLinked`; `FoldersSync(w, ws, uid)`, `Online(ws, id)`, `MimeOfName`. The computer's side (org files run) is described in `internal/folders/PROTOCOL.md` |
 | transfer.js | `transfer` | |
 | webpage.js, remote.js | `webpage` | done. `FetchPublic` (fetchPublic) pins the checked IPs for the connection; `ParseURL`/`Abs` are JavaScript's URL class (WHATWG); `TestSameAsNode` compares the cleaning with Node's |
 | mail.js, maildata.js | `mail` | maildata's `PVIS_ANY`/`TVIS_ANY` come from `vis` (no cycle with entries) |
@@ -102,8 +103,8 @@ Hooks, because the module that has the code imports the one that needs it (Go ha
 - `mail` must set, in its `init`, `entries.EnsureEntryThread = func(w, e *db.Row) int64` (maildata ensureEntryThread:
   returns the thread id), `entries.AutoLink = func(w, threadID, uid, text)`, `entries.RelinkItem = func(w, itemID)`,
   `entries.EnsureTopic = func(w, threadID)`. Until then a mail entry has no conversation and nothing is linked.
-- `folders` must set `documents.SendLinked = func(c *api.Ctx, d *db.Row, inline bool, name string)` (folders.js
-  sendLinked); until then a document in a connected folder answers 404.
+- `folders` sets `documents.SendLinked = func(c *api.Ctx, d *db.Row, inline bool, name string)` (folders.js
+  sendLinked): without that package a document in a connected folder answers 404.
 
 `internal/entries/differential_test.go` sends the same requests to the Node server and to this one and compares the
 answers, the notifications and the tables: extend it when porting something that changes entries or documents.
