@@ -286,6 +286,8 @@ func init() {
 	// Mail sent by Thunderbird: it is "sent", awaiting reply, and its Message-ID joins the conversation.
 	api.Route("POST", "/api/mail/sent", func(c *api.Ctx) any {
 		b := c.Body()
+		serial.Lock()
+		defer serial.Unlock()
 		m, w := inWorkspace(c.User, b.Get("ws"), "write")
 		u := m.u
 		o := outboxRow(w, b.Get("outbox_id"), u)
@@ -352,6 +354,11 @@ func init() {
 	}, api.NoWS, api.Quiet)
 }
 
+// serial: the mails the extension passes (incoming, sent) are taken one at a time, as Node took every request:
+// each looks in all the workspaces for the message and its conversation before writing it (in one of them, maybe
+// in a new conversation), so two of them at once could both find nothing and put the same mail in twice.
+var serial sync.Mutex
+
 type hit struct {
 	m      member
 	thread int64
@@ -370,6 +377,8 @@ type hit struct {
 func incoming(c *api.Ctx) any {
 	user := c.User
 	b := c.Body()
+	serial.Lock()
+	defer serial.Unlock()
 	mid := cleanId(b.Get("message_id"))
 	if mid == "" {
 		util.Fail(400, "Missing Message-ID")
