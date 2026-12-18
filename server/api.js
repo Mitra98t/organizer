@@ -1349,9 +1349,11 @@ route('POST', '/api/docs/:id/file', async ({ req, params, query }) => {
   const { stored, size, sha256, mime } = await saveUpload(req);
   const version = query.version !== undefined ? str(query.version, 60) : d.version;
   tx(() => {
-    db.prepare('UPDATE documents SET stored = ?, size = ?, sha256 = ?, mime = ?, filename = ?, version = ? WHERE id = ?')
-      .run(stored, size, sha256, mime, str(query.name, 255) || d.filename, version, d.id);
-    if (d.kind === 'firmware') refreshFirmware(d.item_id);
+    // Its date is the new file's: it is the latest firmware of the item, and the list shows when the file came.
+    db.prepare('UPDATE documents SET stored = ?, size = ?, sha256 = ?, mime = ?, filename = ?, version = ?, created_at = ? WHERE id = ?')
+      .run(stored, size, sha256, mime, str(query.name, 255) || d.filename, version, now(), d.id);
+    // The item's firmware is the one just uploaded.
+    if (d.kind === 'firmware' && version) db.prepare('UPDATE items SET firmware = ?, updated_at = ? WHERE id = ?').run(version, now(), d.item_id);
   });
   return { id: d.id };
 }, { area: 'documenti' });

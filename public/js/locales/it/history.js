@@ -58,7 +58,8 @@ export default {
   'Notes before this change': 'Le note prima di questa modifica',
   'Version of the new file (it was {v})': 'Versione del nuovo file (era {v})',
   '{name}: new revision': '{name}: nuova revisione',
-  'Drop the files here. A new file for a document already there: its ↑ button (the previous file stays in the history).': 'Trascina qui i file. Un file nuovo per un documento che c\'è già: il suo pulsante ↑ (il file di prima resta nella cronologia).',
+  'Drop the files here for new documents, or on a document to replace its file (the previous one stays in the history).': 'Trascina qui i file per nuovi documenti, o sopra un documento per sostituirne il file (quello di prima resta nella cronologia).',
+  'Drop to replace the file: the previous one stays in the history': 'Rilascia per sostituire il file: quello di prima resta nella cronologia',
   'New revision: another file for this document (the previous one stays in the history)': 'Nuova revisione: un altro file per questo documento (quello di prima resta nella cronologia)',
 
   // releases

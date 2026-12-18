@@ -114,6 +114,19 @@ test('versions: named points in major.minor.patch, the next one by the kind of c
   assert.equal((await req('POST', `/items/${board.id}/versions`, { tag: 'bad tag!' })).status, 400);
 });
 
+test('new revisions: the item\'s firmware is the file just uploaded, also on an older document', async () => {
+  const id = (await req('POST', '/items', { code: 'SCH-078', name: 'Relay board' })).body.id;
+  const fw = async () => (await req('GET', '/sync')).body.items.find(i => i.id === id).firmware;
+  const a = (await req('POST', `/items/${id}/docs?name=fw_1.0.txt&kind=firmware&version=1.0`, null, { raw: 'one' })).body.id;
+  const b = (await req('POST', `/items/${id}/docs?name=fw_0.9.txt&kind=firmware&version=0.9`, null, { raw: 'old' })).body.id;
+  await req('POST', `/docs/${a}/file?name=fw_1.1.txt&version=1.1`, null, { raw: 'two' });
+  assert.equal(await fw(), '1.1');
+  await req('POST', `/docs/${b}/file?name=fw_0.9.1.txt&version=0.9.1`, null, { raw: 'old fix' });
+  assert.equal(await fw(), '0.9.1');
+  const docs = (await req('GET', '/sync')).body.docs.filter(d => d.item_id === id);
+  assert.equal(docs.length, 2); // the same two documents, with their new files
+});
+
 test('versions: the next name follows the highest one of the item', async () => {
   const id = (await req('POST', '/items', { code: 'SCH-077', name: 'Probe' })).body.id;
   const tag = async body => (await req('POST', `/items/${id}/versions`, body)).body.tag;

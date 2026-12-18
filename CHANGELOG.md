@@ -3,6 +3,10 @@
 What's new in each version, most recent first. Versions are the git tags (`v0.7`, `v0.6.2`…); the number in `package.json` is the same.
 Updating needs nothing by hand: the database migrates by itself at startup (the schema version is given when it changes).
 
+## 0.34.0-rc.8 — 2026-12-18
+- **New file for a document by dragging it**: drop the file on the document (the row lights up) and it becomes its new revision, the previous file stays in the history. Dropped elsewhere in Documents, or several at once, files are new documents as before.
+- A new revision of a firmware sets the item's **Firmware** to its version also when the document is not the latest one; the document's date is the new file's.
+
 ## 0.34.0-rc.7 — 2026-12-18
 - **Versions in major.minor.patch**: the first version of an item is `1.0.0`; **New version** asks the kind of change, **Patch** (`1.2.1`), **Minor** (`1.3.0`, the default) or **Major** (`2.0.0`), and proposes the name, which can still be written by hand. Releases make minor versions where an item changed. Versions made before (`v2`) count as `2.0.0`. CLI: `org item version CODE --patch | --major`.
 

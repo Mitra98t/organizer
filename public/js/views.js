@@ -1194,25 +1194,53 @@ async function uploadDocs(it, files) {
 
 // A new revision of a document: same document, another file; the previous file stays in the item's history. A
 // firmware (or a document with a version) asks the new version too.
+async function reviseDoc(d, f) {
+  const q = new URLSearchParams({ name: f.name });
+  if (d.kind === 'firmware' || d.version) {
+    const v = await askText(tr('Version of the new file (it was {v})', { v: d.version || '—' }), { title: docName(d), placeholder: d.version || tr('version') });
+    if (v === null) return;
+    if (v.trim()) q.set('version', v.trim());
+  }
+  toast(tr('Uploading {name}…', { name: f.name }));
+  act(() => api('POST', `/docs/${d.id}/file?${q}`, f), tr('{name}: new revision', { name: docName(d) }));
+}
+
 function newRevision(d) {
   const input = h('input', {
     type: 'file', hidden: true,
-    onchange: async ev => {
+    onchange: ev => {
       const f = ev.target.files[0];
       input.remove();
-      if (!f) return;
-      const q = new URLSearchParams({ name: f.name });
-      if (d.kind === 'firmware' || d.version) {
-        const v = await askText(tr('Version of the new file (it was {v})', { v: d.version || '—' }), { title: docName(d), placeholder: d.version || tr('version') });
-        if (v === null) return;
-        if (v.trim()) q.set('version', v.trim());
-      }
-      toast(tr('Uploading {name}…', { name: f.name }));
-      act(() => api('POST', `/docs/${d.id}/file?${q}`, f), tr('{name}: new revision', { name: docName(d) }));
+      if (f) reviseDoc(d, f);
     },
   });
   document.body.append(input);
   input.click();
+}
+
+// A file dropped on a document (one with a file of its own) is its new revision: the row lights up while it is over it.
+// Several files dropped there are new documents, as on the rest of the section.
+function revisionDrop(row, d, it) {
+  const files = ev => [...(ev.dataTransfer?.types || [])].includes('Files');
+  const off = () => row.classList.remove('drop-on');
+  row.addEventListener('dragover', ev => {
+    if (!files(ev)) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    row.closest('.sec')?.classList.remove('drag');
+    row.classList.add('drop-on');
+  });
+  row.addEventListener('dragleave', ev => { if (!row.contains(ev.relatedTarget)) off(); });
+  row.addEventListener('drop', ev => {
+    if (!files(ev)) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    off();
+    const list = [...ev.dataTransfer.files];
+    if (list.length === 1) reviseDoc(d, list[0]);
+    else if (list.length) uploadDocs(it, list);
+  });
+  return row;
 }
 
 function docSection(it) {
@@ -1240,8 +1268,10 @@ function docSection(it) {
       // A link and not a button: it stays active also for those who can only read.
       files > 1 && h('a.btn.ghost.dl-all', { href: `api/items/${it.id}/docs.zip`, download: '', title: tr('The item\'s {n} files in a .zip (not the links)', { n: files }) },
         icon('download'), tr('Download all'))),
-    h('p.muted.drop-hint', tr('Drop the files here. A new file for a document already there: its ↑ button (the previous file stays in the history).')), // only while dragging files
-    docs.map(d => h('div.doc',
+    h('p.muted.drop-hint', tr('Drop the files here for new documents, or on a document to replace its file (the previous one stays in the history).')), // only while dragging files
+    docs.map(d => (!d.url && !d.folder_id && can('documenti', 'write') ? row => revisionDrop(row, d, it) : row => row)(h('div.doc', {
+      'data-drop': tr('Drop to replace the file: the previous one stays in the history'),
+    },
       docMeta(d),
       h('div.doc-main',
         h('span.doc-name',
@@ -1264,7 +1294,7 @@ function docSection(it) {
       h('button.icon-btn', {
         title: tr('Delete'),
         onclick: () => trashIt('doc', `/docs/${d.id}`, d.label || d.filename || tr('Link')),
-      }, icon('trash')))),
+      }, icon('trash'))))),
   ];
   const sec = section(`i-docs`, tr('Documents'), body, { count: docs.length, cls: roClass(can('documenti', 'write')) });
   sec.addEventListener('dragover', ev => { ev.preventDefault(); sec.classList.add('drag'); });
