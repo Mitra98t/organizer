@@ -6,7 +6,12 @@
 //   worker work as in the browser: the UI and the API have the same origin.
 // - The native commands are granted at runtime to that server's origin only (grant()): no other site can call them,
 //   and the window does not go to other sites (allowed()): their links open in the system browser.
+// - Desktop: this computer's connected folders (computer.rs), served while the app runs, in place of `org files run`.
+#[cfg(desktop)]
+pub mod computer;
 mod folders;
+#[cfg(desktop)]
+pub mod foldershare;
 mod servers;
 
 use serde::Serialize;
@@ -124,7 +129,13 @@ fn grant(app: &AppHandle, origin: &str) -> Result<(), String> {
         .permission("allow-notify")
         .permission("allow-pick-folder")
         .permission("allow-read-file")
-        .permission("allow-change-server");
+        .permission("allow-change-server")
+        .permission("allow-shares")
+        .permission("allow-shares-on")
+        .permission("allow-shares-off")
+        .permission("allow-shares-disconnect")
+        .permission("allow-shares-take-cli")
+        .permission("allow-shares-reveal");
     app.add_capability(cap).map_err(|e| e.to_string())?;
     granted.insert(origin.to_string());
     Ok(())
@@ -330,6 +341,8 @@ struct Info {
     version: &'static str,
     platform: &'static str,
     folders: bool, // whole folders can be chosen (desktop)
+    shares: bool,  // this computer can serve connected folders (desktop)
+    host: String,  // this computer's name, as the server shows it
 }
 
 #[tauri::command]
@@ -338,6 +351,11 @@ fn info() -> Info {
         version: env!("CARGO_PKG_VERSION"),
         platform: std::env::consts::OS,
         folders: cfg!(desktop),
+        shares: cfg!(desktop),
+        #[cfg(desktop)]
+        host: computer::host_name(),
+        #[cfg(mobile)]
+        host: String::new(),
     }
 }
 
@@ -425,6 +443,192 @@ fn change_server(app: AppHandle) {
     go_to_picker(&app);
 }
 
+// ---------- this computer's connected folders (desktop): the card in Settings → App (native.js) ----------
+// They act on the current server's account only: a server's page can only turn on, read and change its own. The
+// commands are async, so the keychain (which may ask the person) never holds up the window.
+
+#[cfg(desktop)]
+fn sharing(app: &AppHandle) -> std::sync::Arc<computer::Sharing> {
+    app.state::<std::sync::Arc<computer::Sharing>>().inner().clone()
+}
+
+#[cfg(desktop)]
+fn keychain(app: &AppHandle) -> computer::Keychain {
+    computer::Keychain {
+        service: app.config().identifier.clone(),
+    }
+}
+
+fn server_key(app: &AppHandle) -> Result<String, String> {
+    current_server(app)
+        .map(|u| u.to_string())
+        .ok_or_else(|| "No server".to_string())
+}
+
+#[cfg(mobile)]
+const NOT_HERE: &str = "Not available on this device";
+
+#[tauri::command]
+async fn shares(app: AppHandle) -> Result<serde_json::Value, String> {
+    let server = server_key(&app)?;
+    #[cfg(desktop)]
+    return serde_json::to_value(sharing(&app).status(&server)).map_err(|e| e.to_string());
+    #[cfg(mobile)]
+    {
+        let _ = server;
+        Err(NOT_HERE.into())
+    }
+}
+
+/// Turned on: the token the page has just made with its session goes into the keychain, and the folders are
+/// served from now on.
+#[tauri::command]
+async fn shares_on(
+    app: AppHandle,
+    token: String,
+    token_id: Option<i64>,
+    user: String,
+) -> Result<serde_json::Value, String> {
+    let server = server_key(&app)?;
+    #[cfg(desktop)]
+    {
+        if !token.starts_with("org_") {
+            return Err("Not a token".into());
+        }
+        let (k, s, t) = (keychain(&app), server.clone(), token.clone());
+        tauri::async_runtime::spawn_blocking(move || k.set(&s, &t))
+            .await
+            .map_err(|e| e.to_string())??;
+        let sh = sharing(&app);
+        sh.enable(&server, &user, token, token_id)?;
+        serde_json::to_value(sh.status(&server)).map_err(|e| e.to_string())
+    }
+    #[cfg(mobile)]
+    {
+        let _ = (server, token, token_id, user);
+        Err(NOT_HERE.into())
+    }
+}
+
+/// Turned off: the connections close and the token leaves the keychain. The token's id, for the page to revoke it
+/// with its session.
+#[tauri::command]
+async fn shares_off(app: AppHandle) -> Result<Option<i64>, String> {
+    let server = server_key(&app)?;
+    #[cfg(desktop)]
+    {
+        let id = sharing(&app).disable(&server)?;
+        let (k, s) = (keychain(&app), server);
+        tauri::async_runtime::spawn_blocking(move || k.delete(&s))
+            .await
+            .map_err(|e| e.to_string())??;
+        Ok(id)
+    }
+    #[cfg(mobile)]
+    {
+        let _ = server;
+        Err(NOT_HERE.into())
+    }
+}
+
+#[tauri::command]
+async fn shares_disconnect(app: AppHandle, id: i64) -> Result<serde_json::Value, String> {
+    let server = server_key(&app)?;
+    #[cfg(desktop)]
+    {
+        let sh = sharing(&app);
+        sh.disconnect(&server, id).await?;
+        serde_json::to_value(sh.status(&server)).map_err(|e| e.to_string())
+    }
+    #[cfg(mobile)]
+    {
+        let _ = (server, id);
+        Err(NOT_HERE.into())
+    }
+}
+
+/// The folders `org files run` has here for this server move to the app (same folders, same ids).
+#[tauri::command]
+async fn shares_take_cli(app: AppHandle) -> Result<usize, String> {
+    let server = server_key(&app)?;
+    #[cfg(desktop)]
+    return sharing(&app).take_cli(&server);
+    #[cfg(mobile)]
+    {
+        let _ = server;
+        Err(NOT_HERE.into())
+    }
+}
+
+/// Shows a connected folder in the file manager: its path stays here, the page only says which one.
+#[tauri::command]
+async fn shares_reveal(app: AppHandle, id: i64) -> Result<(), String> {
+    let server = server_key(&app)?;
+    #[cfg(desktop)]
+    {
+        let p = sharing(&app).path_of(&server, id).ok_or("Folder not found")?;
+        app.opener().reveal_item_in_dir(p).map_err(|e| e.to_string())
+    }
+    #[cfg(mobile)]
+    {
+        let _ = (server, id);
+        Err(NOT_HERE.into())
+    }
+}
+
+/// The folder dialog for "Connect a folder" (asked by the server, on this computer's screen). Not attached to the
+/// window, which may be hidden: the system's panel floats above the other apps, like the CLI's.
+#[cfg(desktop)]
+fn pick_for_server(app: &AppHandle, p: &computer::PickPrompt) -> Option<PathBuf> {
+    use tauri_plugin_dialog::DialogExt;
+    let text = if p.write {
+        t(
+            "Folder to connect to Organizer, workspace \"{ws}\". Only {user} sees it until it is shared; files can be added, never changed or deleted.",
+            "Cartella da collegare a Organizer, workspace \"{ws}\". La vede solo {user} finché non viene condivisa; si possono aggiungere file, mai modificarli o eliminarli.",
+        )
+    } else {
+        t(
+            "Folder to connect to Organizer, workspace \"{ws}\", read only. Only {user} sees it until it is shared.",
+            "Cartella da collegare a Organizer, workspace \"{ws}\", in sola lettura. La vede solo {user} finché non viene condivisa.",
+        )
+    };
+    let text = text.replace("{ws}", &p.workspace).replace("{user}", &p.user);
+    app.dialog()
+        .file()
+        .set_title(text)
+        .set_can_create_directories(true)
+        .blocking_pick_folder()
+        .and_then(|f| f.into_path().ok())
+}
+
+/// At the start: the servers this computer shares folders with, each with its token from the keychain.
+#[cfg(desktop)]
+fn start_sharing(app: &tauri::App) -> tauri::Result<()> {
+    let h = app.handle().clone();
+    let picker: computer::Picker = std::sync::Arc::new(move |p: &computer::PickPrompt| pick_for_server(&h, p));
+    let sh = computer::Sharing::new(
+        tauri::async_runtime::handle().inner().clone(),
+        app.path().app_config_dir()?.join("folders.json"),
+        computer::host_name(),
+        if italian() { "it" } else { "en" },
+        Some(picker),
+    );
+    app.manage(sh.clone());
+    let k = keychain(app.handle());
+    tauri::async_runtime::spawn_blocking(move || {
+        for server in sh.enabled_servers() {
+            match k.get(&server) {
+                Ok(token) => sh.start(&server, token),
+                Err(e) => sh.set_error(
+                    &server,
+                    format!("The token is not in the keychain ({e}): turn sharing off and on again"),
+                ),
+            }
+        }
+    });
+    Ok(())
+}
+
 // ---------- the app ----------
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -457,7 +661,13 @@ pub fn run() {
             notify,
             pick_folder,
             read_file,
-            change_server
+            change_server,
+            shares,
+            shares_on,
+            shares_off,
+            shares_disconnect,
+            shares_take_cli,
+            shares_reveal
         ])
         .setup(|app| {
             let file = app.path().app_config_dir()?.join("servers.json");
@@ -475,6 +685,8 @@ pub fn run() {
             main_window(&handle)?;
             #[cfg(desktop)]
             menu(&handle)?;
+            #[cfg(desktop)]
+            start_sharing(app)?;
 
             // A click on a system notification: the window comes forward on what it is about.
             let h = handle.clone();
