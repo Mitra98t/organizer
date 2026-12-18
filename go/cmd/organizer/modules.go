@@ -14,8 +14,10 @@ import (
 	_ "organizer/internal/feedback"      // feedback.js, feedback-export.js
 	_ "organizer/internal/folders"       // folders.js, folderstate.js
 	_ "organizer/internal/history"       // history.js (itemstate.js is db.ItemSnapshot)
+	_ "organizer/internal/mail"          // mail.js, maildata.js
 	_ "organizer/internal/notifications" // notifications.js
 	_ "organizer/internal/push"          // push.js
+	_ "organizer/internal/thunderbird"   // thunderbird.js
 	_ "organizer/internal/tokens"        // tokens.js
 	_ "organizer/internal/tour"          // tour.js
 	_ "organizer/internal/transfer"      // transfer.js

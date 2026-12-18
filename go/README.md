@@ -48,6 +48,8 @@ internal/entries           api.js: entries, projects, inventory, shares, refs, b
 internal/documents         api.js: documents, uploads, revisions, doc kinds, notes on documents
 internal/contacts          contacts.js
 internal/trash             trash.js
+internal/mail              mail.js, maildata.js: mails written in the app, conversations and topics (data, links, sync)
+internal/thunderbird       thunderbird.js: the conversations' routes and the Thunderbird extension's side
 internal/folders           folders.js, folderstate.js (PROTOCOL.md: what the computer that has a folder does)
 internal/history           history.js (+ public/js/semver.js): item history, notes on changes, versions, releases, project trees
 internal/transfer          transfer.js: export and import of one's data
@@ -70,8 +72,8 @@ the same time can call each other by a name known in advance.
 | folders.js, folderstate.js | `folders` | done; sets `documents.SendLinked`; `FoldersSync(w, ws, uid)`, `Online(ws, id)`, `MimeOfName`. The computer's side (org files run) is described in `internal/folders/PROTOCOL.md` |
 | transfer.js | `transfer` | done |
 | webpage.js, remote.js | `webpage` | done. `FetchPublic` (fetchPublic) pins the checked IPs for the connection; `ParseURL`/`Abs` are JavaScript's URL class (WHATWG); `TestSameAsNode` compares the cleaning with Node's |
-| mail.js, maildata.js | `mail` | maildata's `PVIS_ANY`/`TVIS_ANY` come from `vis` (no cycle with entries) |
-| thunderbird.js | `thunderbird` | streams: `events.OpenMailExtStream`, `events.NotifyMailExt`; migrateInbox/relinkAllActive are `api.Startup` |
+| mail.js, maildata.js | `mail` | done; sets the entries hooks (below); `MailParts`, `OwnerSends`, `SendFile`, `NewThread`, `TouchThread`, `HandOverThread`, `FindThread`, `AutoLink`, `RelinkThread`, `ThreadsSync`…; the text functions are checked against Node's own (`testdata/vectors.mjs`) |
+| thunderbird.js | `thunderbird` | done; streams: `events.OpenMailExtStream`, `events.NotifyMailExt`; `MigrateInbox`/`RelinkAllActive` are `api.Startup` (`thunderbird-inbox`, `thunderbird-relink` 1.5 s later) |
 | chat.js, chatdata.js | `chat` | done. `core.ReadKey` is chatdata's readKey (the sync ETag); `DirectChannel(w, a, b)` (inside `w.Tx`), `MyChannels`, `ChannelReaders`, `CanManageChannels`, `ChatSync` |
 | notifications.js | `notifications` | done (also /api/push/*); the helpers of notify.js are in `notify` |
 | push.js | `push` | done: sets `notify.SendPush`; `VapidPublic()`, `SendPush(Sub, data)`, `Encrypt`/`Decrypt` (RFC 8291), the same vapid.json as Node |
@@ -108,14 +110,17 @@ module that acts for someone else, like the tour, builds a `User` with the reque
 
 Hooks, because the module that has the code imports the one that needs it (Go has no import cycles):
 
-- `mail` must set, in its `init`, `entries.EnsureEntryThread = func(w, e *db.Row) int64` (maildata ensureEntryThread:
+- `mail` sets, in its `init`, `entries.EnsureEntryThread = func(w, e *db.Row) int64` (maildata ensureEntryThread:
   returns the thread id), `entries.AutoLink = func(w, threadID, uid, text)`, `entries.RelinkItem = func(w, itemID)`,
-  `entries.EnsureTopic = func(w, threadID)`. Until then a mail entry has no conversation and nothing is linked.
+  `entries.EnsureTopic = func(w, threadID)`. A server (or test) that does not import `mail` has mail entries without
+  conversation and nothing linked. The hooks have no request: a topic they create without subject is "(no subject)"
+  in its owner's language (users.lang, which the router keeps from X-Lang), where Node used the request's.
+  (`public/js/mailtext.js`, the quoting of received mails, is the app's only: the server never imported it.)
 - `folders` sets `documents.SendLinked = func(c *api.Ctx, d *db.Row, inline bool, name string)` (folders.js
   sendLinked): without that package a document in a connected folder answers 404.
-- `mail` must also set `tour.NewThread = func(w, ownerID int64, subject, at string) int64` (maildata newThread with
-  its `at`). Until then, and until `entries.EnsureEntryThread` is set, the tour's workspace has no mail
-  conversations (its delivery messages and the received mail are left out, `ids.thread` is null).
+- `mail` also sets `tour.NewThread = func(w, ownerID int64, subject, at string) int64` (maildata newThread with
+  its `at`). Without the mail package the tour's workspace has no mail conversations (its delivery messages and
+  the received mail are left out, `ids.thread` is null).
 
 `internal/entries/differential_test.go` sends the same requests to the Node server and to this one and compares the
 answers, the notifications and the tables: extend it when porting something that changes entries or documents. It
