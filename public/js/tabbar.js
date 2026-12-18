@@ -9,7 +9,7 @@ const GROUPS = [
   { key: 'progetti', items: [['progetti', tr('Projects'), 'folder']] },
   { key: 'agenda', items: [['agenda', tr('Agenda'), 'agenda'], ['diario', tr('Journal'), 'diary']] },
   { key: 'magazzino', items: [['magazzino', tr('Inventory'), 'box'], ['documenti', tr('Documents'), 'file'], ['cartelle', tr('Folders'), 'server']] },
-  { key: 'mail', items: [['mail', tr('Mail'), 'mail'], ['contatti', tr('Contacts'), 'contacts'], ['chat', tr('Chat'), 'chat']] },
+  { key: 'mail', items: [['mail', tr('Mail'), 'mail'], ['contatti', tr('Contacts'), 'contacts'], ['chat', tr('Chat'), 'chat'], ['agenti', tr('Agents'), 'bot']] },
   { key: 'impostazioni', items: [['impostazioni', tr('Settings'), 'settings'], ['cestino', tr('Trash'), 'trash'], ['novita', tr('What\'s new'), 'news'], ['feedback', tr('Feedback'), 'bug', true]] },
 ];
 const HOLD_MS = 280;

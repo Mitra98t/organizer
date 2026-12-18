@@ -12,6 +12,7 @@ import { acc, createWorkspace, addMember, workspaceById, roleIn, syncMirror } fr
 import { createEntry, updateEntry, addLog, syncEntryItems } from './api.js';
 import { today, addDays } from '../public/js/parse.js';
 import { now } from './util.js';
+import { flushHistory, createRelease } from './history.js';
 
 const DEMO_PASSWORD = 'demo1234';
 const wsArg = process.argv.includes('--workspace') ? process.argv[process.argv.indexOf('--workspace') + 1] : null;
@@ -117,7 +118,15 @@ tx(() => {
   db.prepare(`INSERT INTO documents (item_id, kind, label, url, created_by, created_at) VALUES (?, 'datasheet', ?, ?, ?, ?)`)
     .run(db.prepare('SELECT id FROM items WHERE code = ?').get('ESP32-S3-DEVKIT').id, 'Datasheet ESP32-S3',
       'https://www.espressif.com/sites/default/files/documentation/esp32-s3_datasheet_en.pdf', demo.id, now());
+  db.prepare('INSERT OR IGNORE INTO project_trees (project_id, item_id, created_at) SELECT id, ?, ? FROM projects WHERE tag = ?').run(rover, now(), 'rover');
 });
+
+// --- history: the state of now is the start; the rover released once, then the board changes (history.js) ---
+flushHistory(demo.id);
+const rover = db.prepare('SELECT * FROM items WHERE code = ?').get('PRD-ROVER-1');
+createRelease(rover, demo, { name: 'Rover R1', notes: 'First rover delivered: bench test passed.' });
+db.prepare('UPDATE items SET location = ?, qty = ?, updated_at = ? WHERE code = ?').run('Shelf B1', 3, now(), 'SCH-042');
+flushHistory(marco.id);
 
 const c = db.prepare('SELECT (SELECT COUNT(*) FROM entries) AS e, (SELECT COUNT(*) FROM items) AS i, (SELECT COUNT(*) FROM projects) AS p').get();
 console.log(`Demo data loaded into "${ws.name}": ${c.e} entries, ${c.p} projects, ${c.i} items.`);

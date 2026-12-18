@@ -9,6 +9,7 @@ import { db, tx, withWorkspace, UPLOAD_DIR } from './db.js';
 import { acc, atx, createWorkspace, tourOf } from './accounts.js';
 import { route, createEntry, updateEntry, addLog, insertId, addShares } from './api.js';
 import { dropUser } from './events.js';
+import { flushHistory } from './history.js';
 import { today } from '../public/js/parse.js';
 import { now } from './util.js';
 import { newThread } from './maildata.js';
@@ -211,6 +212,7 @@ export function seed(ws, owner) {
     say(off, anna, tr('I printed 2 test brackets, the hole is too tight'), 40);
     db.prepare('INSERT OR REPLACE INTO chat_reads (channel_id, user_id, read_id) VALUES (1, ?, 0)').run(me.id);
   }));
+  withWorkspace(ws, () => flushHistory(owner.id)); // the items start their history (history.js)
   // A couple of notifications, to see the bell (only in the app, no push).
   for (const [kind, title, body, url] of [
     ['mention', tr('{actor} assigned you a todo', { actor: 'Anna Bianchi' }), tr('calibrate humidity sensors'), '#/agenda'],

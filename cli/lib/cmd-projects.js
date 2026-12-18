@@ -1,6 +1,7 @@
 // Projects: tree with subprojects, status, notes and inventory items linked by hand.
-import { c, fail, table, heading, rich, editText } from './term.js';
-import { entryProjects, descendants, projectRef, itemRef } from './data.js';
+import { c, fail, table, heading, rich, editText, fmtTime } from './term.js';
+import { entryProjects, descendants, projectRef, itemRef, userName } from './data.js';
+import { changeText } from './changes.js';
 import { printTree } from './cmd-entries.js';
 import { tr } from './i18n.js';
 
@@ -77,6 +78,15 @@ export default {
       if (items.length) {
         heading(tr('Inventory'));
         table(items.map(i => [c.cyan(i.code), i.name]), { right: [] });
+      }
+      // Whole trees, with their latest release.
+      const trees = (D.projectTrees || []).filter(x => x.project_id === p.id).map(x => D.itemById.get(x.item_id)).filter(Boolean);
+      if (trees.length) {
+        heading(tr('Trees'));
+        table(trees.map(i => {
+          const rel = (D.releases || []).filter(r => r.item_id === i.id).at(-1);
+          return [c.cyan(i.code), i.name, rel ? `${c.bold(rel.name)} ${c.dim(fmtTime(rel.created_at))}` : c.dim(tr('never released'))];
+        }), { right: [] });
       }
       heading(tr('Entries'));
       if (entries.length) printTree(D, entries);
@@ -162,6 +172,39 @@ export default {
       const p = projectRef(D, ref ?? fail(tr('Which project?')));
       for (const code of codes) await ctx.api().del(`/projects/${p.id}/items/${itemRef(D, code).id}`);
       console.log(`${c.green('✓')} ${tr('unlinked')}`);
+    },
+  },
+
+  tree: {
+    usage: tr('proj tree PROJECT CODE… [--rm]'),
+    summary: tr('links whole trees to the project (CODE: the item at the top); --rm unlinks them'),
+    options: { rm: { type: 'boolean' } },
+    async run(ctx, [ref, ...codes], o) {
+      const D = await ctx.data();
+      const p = projectRef(D, ref ?? fail(tr('Which project?')));
+      if (!codes.length) fail(tr('Which items?'));
+      for (const code of codes) {
+        if (o.rm) await ctx.api().del(`/projects/${p.id}/trees/${itemRef(D, code).id}`);
+        else await ctx.api().post(`/projects/${p.id}/trees`, { code });
+      }
+      console.log(`${c.green('✓')} ${c.magenta(`@${p.tag}`)} ${o.rm ? '×' : '↔'} ${codes.map(x => c.cyan(x.replace(/^#/, ''))).join(' ')}`);
+    },
+  },
+
+  activity: {
+    usage: tr('proj activity PROJECT [-n N] [--deep]'),
+    summary: tr('the latest changes to the project\'s items and trees (--deep: also the subprojects\')'),
+    options: { n: { type: 'string', short: 'n' }, deep: { type: 'boolean' } },
+    async run(ctx, [ref], o) {
+      const D = await ctx.data();
+      const p = projectRef(D, ref ?? fail(tr('Which project?')));
+      const r = await ctx.api().get(`/projects/${p.id}/activity?limit=${+o.n || 30}${o.deep ? '&deep=1' : ''}`);
+      if (ctx.json) return ctx.out(r);
+      if (!r.history.length) return console.log(c.dim(tr('No changes')));
+      for (const h of r.history) {
+        console.log(`${c.dim(fmtTime(h.at))}  ${c.cyan(D.itemById.get(h.item_id)?.code ?? '?')}  ${h.user_id ? userName(D, h.user_id) : c.dim('—')}`);
+        for (const ch of h.changes) console.log(`    ${changeText(ch)}`);
+      }
     },
   },
 

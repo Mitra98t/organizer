@@ -1,6 +1,7 @@
 #!/bin/sh
 # The bots' agent (org agent run, cli/lib/cmd-agent.js) as a macOS service: it starts at login, restarts if it stops,
-# and answers in the chat through Claude Code with the tokens saved by org agent add.
+# and answers in the chat through Claude Code with the tokens saved by org agent add; it also runs the bots' scheduled
+# tasks (Agents → Tasks in the app) at their time, with this computer's clock.
 #   scripts/agent-schedule.sh on    starts it (and at every login)
 #     ORG_AGENT_MAX_PER_HOUR, ORG_AGENT_MODEL, ORG_AGENT_EFFORT: the limit, and the model and effort of the bots
 #     without one chosen in the app (make agent-on MAX= MODEL= EFFORT=)

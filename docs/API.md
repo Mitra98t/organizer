@@ -181,6 +181,23 @@ An item's fields: `code` (unique; letters, digits and `. _ - /`), `name`, `categ
 | `PUT /api/categories/color` `{name, hue}` | a category's colour (`hue: null` = automatic) |
 | `DELETE /api/items/:id` | to the trash |
 
+**History, versions, releases.** Every change to an item (fields, alternative codes, components, documents and their files) is kept as its whole state, with who and when; edits of the same field by the same person within 3 minutes are one change. A change is `{k}`: `start`, `deleted`, `restored`, `field` `{f, from, to}` (notes only `{f}` in lists), `alias+`/`alias-` `{code}`, `child+`/`child-` `{id, code}`, `doc+`/`doc-` `{id, name}`, `docfile` `{id, name, version, from}` (a new file in the same document), `docmeta` `{id, name, f, from, to}`. In `/api/sync`: `items[].head` (the item's last point of history), `itemVersions` `[{id, item_id, history_id, tag, note, created_by, created_at}]`, `releases` `[{id, item_id, name, notes, …}]` (`item_id` = the tree's root), `releaseItems` `[{release_id, item_id, version_id, tag, code}]`, `projectTrees` `[{project_id, item_id}]`.
+
+| | |
+|---|---|
+| `GET /api/items/:id/history` | `{history: [{id, user_id, at, changes}], versions}`, oldest first |
+| `GET /api/items/:id/history/:hid` | that point: `{snapshot, prev, changes, user_id, at}` (`snapshot`: fields, `aliases`, `children [{id, code}]`, `docs`) |
+| `GET /api/items/:id/history/:hid/docs/:doc/file` | a document's file as it was at that point |
+| `POST /api/items/:id/versions` `{tag?, note?, history_id?}` | a version of the state of now (or of a point); without `tag` the next one (`v3` → `v4`) |
+| `PATCH /api/item-versions/:id` `{tag, note}` · `DELETE` | rename, delete (`409` when a release uses it) |
+| `POST /api/releases` `{item_id, name, notes?, pick?}` | releases the tree of `item_id`: `pick` `{itemId: versionId \| "new"}`, the items not given as they are now (a version is made if they changed) |
+| `GET /api/releases/:id` | the release with `links` (the tree's edges) and `items [{item_id, version_id, tag, code, snapshot, changed, exists}]` |
+| `PATCH /api/releases/:id` `{name, notes}` · `DELETE` | |
+| `GET /api/releases/:id/files.zip` | a folder per item (`CODE tag/`) with its files as released, and `release.txt` |
+| `GET /api/releases/:id/items/:item/docs/:doc/file` | one file as released |
+| `POST /api/projects/:id/trees` `{code}` · `DELETE /api/projects/:id/trees/:item` | whole trees linked to a project |
+| `GET /api/projects/:id/activity?deep=1&limit=60` | `{items, history}`: the latest changes of the items the project follows (by hand and in its trees), newest first |
+
 ## Documents
 
 Kinds (`kind`): `firmware`, `datasheet`, `schema` (schematic), `footprint`, `manuale` (manual), `foto` (photo), `altro` (other), plus those added by the workspace (`docKinds` in `/api/sync`, the full list; `customDocKinds` the added ones). `POST /api/doc-kinds` `{name}` adds one (one word, lowercase); `DELETE /api/doc-kinds/:name` deletes it and its documents become `altro`. An unknown kind becomes `altro`.
@@ -307,6 +324,7 @@ Links are in the text and the app shows them as links with the current name: `#C
 | `PATCH /api/chat/:id` `{text}` | edits one's own message |
 | `DELETE /api/chat/:id` | deletes (one's own, or any if admin or channel manager) |
 | `POST /api/chat/read` `{id, channel}` | read up to `id` in the channel |
+| `POST /api/chat/direct` `{user_id}` | the private chat with that person (or with one's own bot; a bot with its owner), made the first time → `{id, name}`; channels have `direct: 1`, seen only by the two |
 | `POST /api/chat/channels` `{name, everyone, members}` | creates a channel (admin or `canali` permission) |
 | `PATCH /api/chat/channels/:id` | name, `everyone`, `members` |
 | `DELETE /api/chat/channels/:id` | deletes the channel |
@@ -380,6 +398,18 @@ The bot itself (with its token): `POST /api/bots/heartbeat` `{host, version, pro
 **Access to people's things.** `PUT /api/bots/:id/access/:person` `{areas: ["todo"|"note"|"mail"|"projects"|"contacts"|"docnotes"…], scope: "created"|"sees"}` replaces what the bot sees of that person (`areas: []` takes it away): what they create, or everything they see. Who manages the agents, for anyone; the owner of a bot (permission `bot`, "Create their own bots"), for their own things only; from the app. The person is notified (`security`). `/api/sync` has `botAccess` (`bot_id`, `person_id`, `area`, `scope`, `granted_by`, `granted_at`): all of it for who manages the agents, otherwise those about oneself and one's own bots; `canOwnBots`; `users[].bot_owner`. `/api/admin/bots` lists only one's own bots to who is not a manager.
 
 **Approvals and stop.** What the agent may not do by itself it asks: `POST /api/bots/approvals` `{what, key, for?, channel?, entry?}` (bot; who asked and where default to the answer in progress; that person is notified) → `{id}`. `/api/sync` has `botApprovals` (`id`, `bot`, `for`, `channel`, `entry`, `what`, `key`, `created`) for whoever asked the bot and whoever manages the agents, who answer with `POST /api/bots/approvals/:id` `{decision: "allow"|"always"|"deny"}` (`always`, only by who manages the agents, adds `key` to the bot's `always`). `POST /api/bots/:id/stop` (whoever asked, or manages the agents) stops the answer in progress (`botsWorking[].stopped`). The agent reads both with `GET /api/bots/control` → `{stop, decisions: {id: decision}}`, every few seconds while it answers, and `DELETE /api/bots/approvals/:id` when it stops waiting (4 minutes: then it is a no). The end of an answer (`working: false`) takes its requests away.
+
+**Who may call it.** `conf.callers`: `"all"`, or the ids of the people who may call the bot besides its owner (`[]` = its owner only, what a new bot starts with; bots made before 0.34 have `"all"`). `PATCH /api/admin/bots/:id` `{callers}`. The agent does not answer the others.
+
+**Scheduled tasks.** A prompt the bot runs by itself: `kind: "every"` with `every` (minutes, 5 to 44640) or `kind: "daily"` with `at` (`HH:MM`) and `days` (`"12345"`: 1 Monday … 7 Sunday); `channel_id` where it reports (`null` = its private chat with whoever made the task). The bot's agent decides when, with its computer's clock (`cli/lib/schedule.js`). In `GET /api/admin/bots` each bot has `tasks`.
+
+| | |
+|---|---|
+| `POST /api/admin/bots/:id/tasks` `{title, prompt, kind, every?, at?, days?, channel_id?, active?}` | new task |
+| `PATCH /api/admin/bot-tasks/:id` · `DELETE` | change, delete |
+| `POST /api/admin/bot-tasks/:id/run` | run it once now (also when switched off) |
+| `GET /api/bots/tasks` | (the bot) its tasks, with `channel` (name) and `direct` |
+| `POST /api/bots/tasks/:id/ran` `{status}` | (the bot) `running` when it starts, then `ok`, `error` or `skipped` |
 
 A bot cannot become admin nor get a password; permissions per area apply to it like to anyone.
 

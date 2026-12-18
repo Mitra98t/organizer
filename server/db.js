@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import fs from 'node:fs';
 import path from 'node:path';
+import { itemSnapshot } from './itemstate.js';
 
 export const DATA_DIR = path.resolve(process.env.DATA_DIR || 'data');
 export const UPLOAD_DIR = path.join(DATA_DIR, 'uploads'); // shared: the files have random names
@@ -632,6 +633,97 @@ const MIGRATIONS = [
     DELETE FROM shares WHERE kind = 'folder' AND obj_id = OLD.id;
   END;
   `,
+  // v34: the inventory's history (history.js). item_history: the item's whole state (itemstate.js) after each change,
+  // with who and when; the triggers note in item_dirty the items touched by any change, and at the end of each request
+  // their new state is written (only if it differs). item_versions: a point of the history given a name ("v3").
+  // releases: a tree (its root item) released with one version per item: release_items keeps a copy of each state,
+  // links the tree as it was. project_trees: whole trees linked to a project. bot_tasks: what a bot does by itself at
+  // set times (its agent, on its computer, decides when: cli/lib/schedule.js). chat_channels.direct: a private chat
+  // between two (two people, or a person and their bot), only theirs. The items there already start their history
+  // with their state of now.
+  steps(`
+  CREATE TABLE item_history (
+    id INTEGER PRIMARY KEY,
+    item_id INTEGER NOT NULL REFERENCES items ON DELETE CASCADE,
+    user_id INTEGER REFERENCES users ON DELETE SET NULL,
+    at TEXT NOT NULL,
+    snapshot TEXT NOT NULL
+  );
+  CREATE INDEX item_history_item ON item_history(item_id, id);
+  CREATE TABLE item_versions (
+    id INTEGER PRIMARY KEY,
+    item_id INTEGER NOT NULL REFERENCES items ON DELETE CASCADE,
+    history_id INTEGER NOT NULL REFERENCES item_history ON DELETE CASCADE,
+    tag TEXT NOT NULL COLLATE NOCASE,
+    note TEXT NOT NULL DEFAULT '',
+    created_by INTEGER REFERENCES users ON DELETE SET NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE (item_id, tag)
+  );
+  CREATE TABLE releases (
+    id INTEGER PRIMARY KEY,
+    item_id INTEGER NOT NULL REFERENCES items ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    notes TEXT NOT NULL DEFAULT '',
+    links TEXT NOT NULL DEFAULT '[]',
+    created_by INTEGER REFERENCES users ON DELETE SET NULL,
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX releases_item ON releases(item_id);
+  CREATE TABLE release_items (
+    release_id INTEGER NOT NULL REFERENCES releases ON DELETE CASCADE,
+    item_id INTEGER NOT NULL,
+    version_id INTEGER REFERENCES item_versions ON DELETE SET NULL,
+    tag TEXT NOT NULL,
+    code TEXT NOT NULL,
+    snapshot TEXT NOT NULL,
+    PRIMARY KEY (release_id, item_id)
+  );
+  CREATE INDEX release_items_version ON release_items(version_id);
+  CREATE TABLE project_trees (
+    project_id INTEGER NOT NULL REFERENCES projects ON DELETE CASCADE,
+    item_id INTEGER NOT NULL REFERENCES items ON DELETE CASCADE,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (project_id, item_id)
+  );
+  CREATE INDEX project_trees_item ON project_trees(item_id);
+  CREATE TABLE item_dirty (item_id INTEGER PRIMARY KEY);
+  CREATE TRIGGER items_dirty_i AFTER INSERT ON items BEGIN INSERT OR IGNORE INTO item_dirty VALUES (NEW.id); END;
+  CREATE TRIGGER items_dirty_u AFTER UPDATE ON items BEGIN INSERT OR IGNORE INTO item_dirty VALUES (NEW.id); END;
+  CREATE TRIGGER aliases_dirty_i AFTER INSERT ON item_aliases BEGIN INSERT OR IGNORE INTO item_dirty VALUES (NEW.item_id); END;
+  CREATE TRIGGER aliases_dirty_d AFTER DELETE ON item_aliases BEGIN INSERT OR IGNORE INTO item_dirty VALUES (OLD.item_id); END;
+  CREATE TRIGGER links_dirty_i AFTER INSERT ON item_links BEGIN INSERT OR IGNORE INTO item_dirty VALUES (NEW.parent_id); END;
+  CREATE TRIGGER links_dirty_d AFTER DELETE ON item_links BEGIN INSERT OR IGNORE INTO item_dirty VALUES (OLD.parent_id); END;
+  CREATE TRIGGER docs_dirty_i AFTER INSERT ON documents BEGIN INSERT OR IGNORE INTO item_dirty VALUES (NEW.item_id); END;
+  CREATE TRIGGER docs_dirty_u AFTER UPDATE ON documents BEGIN
+    INSERT OR IGNORE INTO item_dirty VALUES (NEW.item_id);
+    INSERT OR IGNORE INTO item_dirty VALUES (OLD.item_id);
+  END;
+  CREATE TABLE bot_tasks (
+    id INTEGER PRIMARY KEY,
+    bot_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    prompt TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('every', 'daily')),
+    every INTEGER,
+    at TEXT,
+    days TEXT NOT NULL DEFAULT '1234567',
+    channel_id INTEGER REFERENCES chat_channels ON DELETE SET NULL,
+    active INTEGER NOT NULL DEFAULT 1,
+    run_now TEXT,
+    last_run_at TEXT,
+    last_status TEXT,
+    created_by INTEGER REFERENCES users ON DELETE SET NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE INDEX bot_tasks_bot ON bot_tasks(bot_id);
+  ALTER TABLE chat_channels ADD COLUMN direct INTEGER NOT NULL DEFAULT 0;
+  `, conn => {
+    const at = new Date().toISOString();
+    const add = conn.prepare('INSERT INTO item_history (item_id, user_id, at, snapshot) VALUES (?, NULL, ?, ?)');
+    for (const { id } of conn.prepare('SELECT id FROM items').all()) add.run(id, at, JSON.stringify(itemSnapshot(conn, id)));
+  }),
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

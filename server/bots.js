@@ -15,6 +15,8 @@ import { fail, now, str } from './util.js';
 import { db } from './db.js';
 import { setWorking, addStep, canManageBots, canOwnBots, heartbeat, agentOf, askApproval, approvalOf, decideApproval, dropApproval, stopWorking, workingOf, controlOf } from './botstate.js';
 import { notify } from './notify.js';
+import { directChannel } from './chatdata.js';
+import { tx } from './db.js';
 
 const fromApp = user => user.api_token && fail(403, 'Bots are managed from the app');
 const manager = user => canManageBots(user) || fail(403, 'Only admins and whoever may manage the agents');
@@ -31,7 +33,9 @@ const mayEdit = (user, bot) => canManageBots(user) || mine(user, bot) || fail(40
 // it never answers bots), paused (it answers nothing), prompt (who it is and how it behaves: written by the admins, given to Claude
 // with each request; empty = none), engine (claude: Claude Code through ACP, with its adapter claude-agent-acp; acp:
 // another agent that speaks ACP, started with engineCommand).
-export const AGENT_DEFAULTS = { dirs: [], programs: ['kicad-cli', 'python3', 'node'], web: true, mcp: null, maxPerHour: 200, followMinutes: 10, botTurns: 3, paused: false, prompt: '', engine: 'claude', engineCommand: '', approvals: 'edits', always: [], sessionMinutes: 30 };
+export const AGENT_DEFAULTS = { dirs: [], programs: ['kicad-cli', 'python3', 'node'], web: true, mcp: null, maxPerHour: 200, followMinutes: 10, botTurns: 3, paused: false, prompt: '', engine: 'claude', engineCommand: '', approvals: 'edits', always: [], sessionMinutes: 30, callers: 'all' };
+// callers: who may call the bot (mention it, write to it, assign or share it something): 'all', or the ids of the people
+// allowed besides its owner ([] = its owner only, what a new bot starts with). Bots made before 0.34 answer everyone.
 // sessionMinutes: how long a conversation with the bot stays open after the last message (its session remembers what was
 // said and done); 0 = each answer from scratch.
 // What the agent asks before doing (approvals): ask = every change in Organizer and every program not in the list;
@@ -77,6 +81,12 @@ function checkConf(b, old) {
     c.engineCommand = cmd;
   }
   if ('sessionMinutes' in b) c.sessionMinutes = Math.max(0, Math.min(240, Math.round(+b.sessionMinutes) || 0));
+  if ('callers' in b) {
+    if (b.callers === 'all') c.callers = 'all';
+    else if (Array.isArray(b.callers) && b.callers.length <= 200) {
+      c.callers = [...new Set(b.callers.map(Number))].filter(id => db.prepare('SELECT 1 FROM users WHERE id = ? AND member = 1 AND bot = 0').get(id));
+    } else fail(400, 'Who may call it: "all" or a list of people');
+  }
   if ('approvals' in b) c.approvals = APPROVALS.includes(b.approvals) ? b.approvals : fail(400, `Approvals must be one of ${APPROVALS.join(', ')}`);
   if ('always' in b) {
     const always = [...new Set((Array.isArray(b.always) ? b.always : []).map(k => String(k).trim()).filter(Boolean))];
@@ -105,7 +115,7 @@ route('GET', '/api/admin/bots', ({ user }) => {
   const all = canManageBots(user); // otherwise only one's own
   return acc.prepare(`SELECT id, username, name, owner_id, agent_dir, agent_model, agent_effort, agent_conf, created_at FROM users
     WHERE kind = 'bot' AND workspace_id = ? ${all ? '' : 'AND owner_id = ?'} ORDER BY name COLLATE NOCASE`).all(...(all ? [wsId] : [wsId, user.id]))
-    .map(({ agent_conf: _, ...b }) => ({ ...b, conf: agentConf({ ...b, agent_conf: _ }), agent: agentOf(b.id), tokens: apiTokensOf(b.id, wsId) }));
+    .map(({ agent_conf: _, ...b }) => ({ ...b, conf: agentConf({ ...b, agent_conf: _ }), agent: agentOf(b.id), tokens: apiTokensOf(b.id, wsId), tasks: tasksOf(b.id) }));
 });
 
 // A new bot in this workspace. The answer has its token, shown only now.
@@ -119,8 +129,9 @@ route('POST', '/api/admin/bots', async ({ req, user, body }) => {
   if (acc.prepare("SELECT 1 FROM users WHERE username = ? AND kind != 'bot'").get(username)) fail(409, 'Username already taken');
   if (acc.prepare("SELECT 1 FROM users WHERE username = ? AND kind = 'bot' AND workspace_id = ?").get(username, ws.id)) fail(409, 'This bot is already in the workspace');
   // No password ('!' matches none) and no Organizer tour (onboarded); owner_id = who added it, for the record.
-  const id = Number(acc.prepare(`INSERT INTO users (username, name, pass, created_at, kind, owner_id, onboarded_at, lang, workspace_id)
-    VALUES (?, ?, '!', ?, 'bot', ?, ?, ?, ?)`).run(username, str(b.name, 60) || username, now(), user.id, now(), user.lang || 'en', ws.id).lastInsertRowid);
+  // A new bot answers only its owner until they choose otherwise (Agents → Permissions → Who may call it).
+  const id = Number(acc.prepare(`INSERT INTO users (username, name, pass, created_at, kind, owner_id, onboarded_at, lang, workspace_id, agent_conf)
+    VALUES (?, ?, '!', ?, 'bot', ?, ?, ?, ?, ?)`).run(username, str(b.name, 60) || username, now(), user.id, now(), user.lang || 'en', ws.id, JSON.stringify({ callers: [] })).lastInsertRowid);
   addMember(ws, id, 'member');
   const token = createApiToken(id, tokenName(ws), ws.id);
   logAccess(req, 'token_created', { userId: id, username });
@@ -169,7 +180,7 @@ route('PATCH', '/api/admin/bots/:id', async ({ params, user, body }) => {
     acc.prepare('UPDATE users SET agent_effort = ? WHERE id = ?').run(effort || null, bot.id);
   }
   // The other settings (Settings → Agents): only those given change. agent_dir follows the first folder (older agents).
-  if (['dirs', 'programs', 'web', 'mcp', 'maxPerHour', 'followMinutes', 'botTurns', 'paused', 'prompt', 'engine', 'engineCommand', 'approvals', 'always', 'sessionMinutes'].some(k => k in b)) {
+  if (['dirs', 'programs', 'web', 'mcp', 'maxPerHour', 'followMinutes', 'botTurns', 'paused', 'prompt', 'engine', 'engineCommand', 'approvals', 'always', 'sessionMinutes', 'callers'].some(k => k in b)) {
     const conf = checkConf(b, agentConf(bot));
     acc.prepare('UPDATE users SET agent_conf = ?, agent_dir = ? WHERE id = ?').run(JSON.stringify(conf), conf.dirs[0] || null, bot.id);
   }
@@ -182,6 +193,7 @@ route('DELETE', '/api/admin/bots/:id', ({ params, user }) => {
   mayEdit(user, bot);
   removeMember(ws, bot.id);
   db.prepare('DELETE FROM bot_access WHERE bot_id = ?').run(bot.id);
+  db.prepare('DELETE FROM bot_tasks WHERE bot_id = ?').run(bot.id);
   acc.prepare('DELETE FROM api_tokens WHERE user_id = ?').run(bot.id);
   dropUser(bot.id, ws.id);
 });
@@ -316,4 +328,110 @@ route('PUT', '/api/bots/:id/access/:person', async ({ user, params, body }) => {
       body: added.join(', '),
     });
   }
+});
+
+// ---------- scheduled tasks ----------
+// What a bot does by itself at set times, explained with a prompt: every N minutes (kind every), or at a time of the
+// day on some days of the week (kind daily, at HH:MM, days 1-7 from Monday). The bot's agent, on its computer, reads its
+// tasks, decides when one is due (with that computer's clock: cli/lib/schedule.js) and runs it like a request, answering
+// in the task's channel. Run now asks for it at once. Who manages the bot (manager or its owner) manages its tasks.
+const TASK_FIELDS = 'id, bot_id, title, prompt, kind, every, at, days, channel_id, active, run_now, last_run_at, last_status, created_by, created_at, updated_at';
+export const tasksOf = botId => db.prepare(`SELECT ${TASK_FIELDS} FROM bot_tasks WHERE bot_id = ? ORDER BY title COLLATE NOCASE, id`).all(botId);
+const taskById = id => db.prepare(`SELECT ${TASK_FIELDS} FROM bot_tasks WHERE id = ?`).get(+id) || fail(404, 'Task not found');
+
+function checkTask(b, old, botId) {
+  const t = { ...old };
+  if ('title' in b) t.title = str(b.title, 120) || fail(400, 'The task needs a name');
+  if ('prompt' in b) {
+    t.prompt = String(b.prompt ?? '').replace(/\r\n?/g, '\n').replace(/\0/g, '').trim();
+    if (!t.prompt) fail(400, 'Write what the bot has to do');
+    if (t.prompt.length > PROMPT_MAX) fail(400, `The instructions can be at most ${PROMPT_MAX} characters`);
+  }
+  if ('kind' in b) t.kind = ['every', 'daily'].includes(b.kind) ? b.kind : fail(400, 'The schedule is every (minutes) or daily (at a time)');
+  if ('every' in b) {
+    const n = Math.round(+b.every);
+    if (!(n >= 5 && n <= 60 * 24 * 31)) fail(400, 'Every: from 5 minutes to 31 days');
+    t.every = n;
+  }
+  if ('at' in b) {
+    const m = String(b.at || '').match(/^([01]?\d|2[0-3]):([0-5]\d)$/) || fail(400, 'The time is HH:MM');
+    t.at = `${m[1].padStart(2, '0')}:${m[2]}`;
+  }
+  if ('days' in b) {
+    const days = [...new Set(String(b.days || '').replace(/[^1-7]/g, ''))].sort().join('');
+    t.days = days || fail(400, 'Choose at least one day');
+  }
+  if ('channel_id' in b) {
+    if (b.channel_id == null || b.channel_id === '') t.channel_id = null;
+    else {
+      const ch = db.prepare(`SELECT c.id FROM chat_channels c WHERE c.id = ? AND c.deleted_at IS NULL AND (c.everyone = 1
+        OR EXISTS (SELECT 1 FROM chat_members m WHERE m.channel_id = c.id AND m.user_id = ? AND m.can_write = 1))`).get(+b.channel_id, botId);
+      t.channel_id = ch?.id ?? fail(400, 'The bot cannot write in that channel: add it to the channel first');
+    }
+  }
+  if ('active' in b) t.active = b.active ? 1 : 0;
+  if (t.kind === 'every' && !t.every) fail(400, 'Every how many minutes?');
+  if (t.kind === 'daily' && !t.at) fail(400, 'At what time?');
+  return t;
+}
+
+route('POST', '/api/admin/bots/:id/tasks', async ({ params, user, body }) => {
+  const bot = botOf(workspaceById(currentWorkspace()), params.id);
+  mayEdit(user, bot);
+  const t = checkTask(await body(), { kind: 'daily', every: null, at: null, days: '1234567', channel_id: null, active: 1 }, bot.id);
+  if (!t.title || !t.prompt) fail(400, 'The task needs a name and what to do');
+  const at = now();
+  const id = Number(db.prepare(`INSERT INTO bot_tasks (bot_id, title, prompt, kind, every, at, days, channel_id, active, created_by, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(bot.id, t.title, t.prompt, t.kind, t.every ?? null, t.at ?? null, t.days, t.channel_id ?? null, t.active, user.id, at, at).lastInsertRowid);
+  return { id };
+});
+
+const taskFor = (user, id) => {
+  const t = taskById(id);
+  mayEdit(user, botOf(workspaceById(currentWorkspace()), t.bot_id));
+  return t;
+};
+
+route('PATCH', '/api/admin/bot-tasks/:id', async ({ params, user, body }) => {
+  const old = taskFor(user, params.id);
+  const t = checkTask(await body(), old, old.bot_id);
+  db.prepare(`UPDATE bot_tasks SET title = ?, prompt = ?, kind = ?, every = ?, at = ?, days = ?, channel_id = ?, active = ?, updated_at = ? WHERE id = ?`)
+    .run(t.title, t.prompt, t.kind, t.every ?? null, t.at ?? null, t.days, t.channel_id ?? null, t.active, now(), t.id);
+});
+
+route('DELETE', '/api/admin/bot-tasks/:id', ({ params, user }) => {
+  db.prepare('DELETE FROM bot_tasks WHERE id = ?').run(taskFor(user, params.id).id);
+});
+
+// Run now: the agent sees it within a minute (also for a task switched off).
+route('POST', '/api/admin/bot-tasks/:id/run', ({ params, user }) => {
+  db.prepare('UPDATE bot_tasks SET run_now = ? WHERE id = ?').run(now(), taskFor(user, params.id).id);
+});
+
+// The agent: its bot's tasks (with the channel's name, for the prompt) …
+route('GET', '/api/bots/tasks', ({ user }) => {
+  if (!user.bot) fail(403, 'Only bots');
+  return db.prepare(`SELECT t.id, t.title, t.prompt, t.kind, t.every, t.at, t.days, t.channel_id, c.name AS channel, t.active, t.run_now,
+    t.last_run_at, t.last_status, t.created_by, t.created_at FROM bot_tasks t LEFT JOIN chat_channels c ON c.id = t.channel_id AND c.deleted_at IS NULL
+    WHERE t.bot_id = ?`).all(user.id).map(t => ({ ...t, ...taskChannel(user.id, t) }));
+}, { quiet: true });
+
+// A task without a channel reports in the private chat between the bot and whoever made the task (made if missing).
+function taskChannel(botId, t) {
+  if (t.channel) return { channel_id: t.channel_id, channel: t.channel };
+  const who = db.prepare('SELECT id FROM users WHERE id = ? AND member = 1 AND bot = 0').get(t.created_by);
+  if (!who) return { channel_id: null, channel: null };
+  const c = tx(() => directChannel(botId, who.id));
+  return { channel_id: c.id, channel: c.name, direct: true };
+}
+
+// … and how a run went: running (it starts now: the run requested is taken), ok, error, skipped.
+route('POST', '/api/bots/tasks/:id/ran', async ({ params, user, body }) => {
+  if (!user.bot) fail(403, 'Only bots');
+  const t = taskById(params.id);
+  if (t.bot_id !== user.id) fail(404, 'Task not found');
+  const b = await body();
+  const status = ['running', 'ok', 'error', 'skipped'].includes(b.status) ? b.status : fail(400, 'Invalid status');
+  if (status === 'running') db.prepare('UPDATE bot_tasks SET last_run_at = ?, last_status = ?, run_now = NULL WHERE id = ?').run(now(), status, t.id);
+  else db.prepare('UPDATE bot_tasks SET last_status = ? WHERE id = ?').run(status, t.id);
 });

@@ -25,6 +25,7 @@ import './notifications.js';
 import './tour.js';
 import './transfer.js';
 import { purgeExpired } from './trash.js';
+import { flushHistory } from './history.js';
 import { resolveAuth, resolveApiToken, workspaceById, acc } from './accounts.js';
 import { bump } from './events.js';
 import { HttpError, sendJson, parseCookies, readJson, isHttps, wantsGzip, clientIp } from './util.js';
@@ -112,7 +113,17 @@ async function handleApi(req, res, url, lang) {
     params: Object.fromEntries(r.keys.map((k, i) => [k, decodeURIComponent(match[i + 1])])),
     body: () => (bodyPromise ??= readJson(req)),
   };
-  const out = ws ? await withWorkspace(ws, () => r.handler(ctx)) : await r.handler(ctx);
+  // The inventory's history: what the request changed in the items is written at its end, with its author (history.js).
+  const run = async () => {
+    try {
+      return await r.handler(ctx);
+    } finally {
+      if (req.method !== 'GET') {
+        try { flushHistory(user?.id ?? null); } catch (e) { console.error('Writing the inventory history failed', e); }
+      }
+    }
+  };
+  const out = ws ? await withWorkspace(ws, run) : await r.handler(ctx);
   noteRequest(req, { user, token, route: r, path: url.pathname, bearer: !!bearer }); // usage: only what went through
   if (req.method !== 'GET' && !r.quiet) bump(user?.id, r.ws ? ws?.id : null);
   if (res.headersSent) return;

@@ -1,6 +1,7 @@
 // Inventory: items by code, categories, composition (what contains what), status.
 import { c, fail, table, heading, rich, fmtSize, fmtTime } from './term.js';
-import { itemRef, projectRef, entryProjects } from './data.js';
+import { itemRef, projectRef, entryProjects, userName } from './data.js';
+import { changeText } from './changes.js';
 import { printTree, printBacklinks } from './cmd-entries.js';
 import { tr } from './i18n.js';
 
@@ -28,6 +29,13 @@ function fields(o) {
 }
 
 const itemRow = i => [c.cyan(i.code), i.name, c.dim(i.firmware ? `fw ${i.firmware}` : ''), c.dim(i.location), i.qty == null ? '' : `×${i.qty}`, STATUS_LABEL[i.status] || ''];
+
+// The versions of an item, by history point (several may name the same one).
+const tagsAt = versions => {
+  const m = new Map();
+  for (const v of versions) m.set(v.history_id, [...(m.get(v.history_id) || []), v.tag]);
+  return m;
+};
 
 const done = (code, what) => console.log(`${c.green('✓')} ${c.cyan(code)}${what ? ` ${what}` : ''}`);
 
@@ -178,6 +186,53 @@ export default {
       const it = itemRef(D, ref ?? fail(tr('Which item?')));
       for (const k of kids) await ctx.api().del(`/items/${it.id}/children/${itemRef(D, k).id}`);
       done(it.code, tr('updated'));
+    },
+  },
+
+  history: {
+    usage: tr('item history CODE [-n N]'),
+    summary: tr('what changed in the item, when and by whom (newest first), with its versions'),
+    options: { n: { type: 'string', short: 'n' } },
+    async run(ctx, [ref], o) {
+      const D = await ctx.data();
+      const it = itemRef(D, ref ?? fail(tr('Which item?')));
+      const { history, versions } = await ctx.api().get(`/items/${it.id}/history`);
+      if (ctx.json) return ctx.out({ history, versions });
+      const tags = tagsAt(versions);
+      const list = history.slice().reverse().slice(0, +o.n || 30);
+      for (const h of list) {
+        const t = tags.get(h.id);
+        console.log(`${c.dim(fmtTime(h.at))}  ${h.user_id ? userName(D, h.user_id) : c.dim('—')}${t ? `  ${c.green(`◆ ${t.join(' · ')}`)}` : ''}`);
+        for (const ch of h.changes) console.log(`    ${changeText(ch)}`);
+      }
+      if (history.length > list.length) console.log(c.dim(tr('… {n} more (-n to see them)', { n: history.length - list.length })));
+    },
+  },
+
+  versions: {
+    usage: tr('item versions CODE'),
+    summary: tr('the versions of an item and the releases they are part of'),
+    async run(ctx, [ref]) {
+      const D = await ctx.data();
+      const it = itemRef(D, ref ?? fail(tr('Which item?')));
+      const list = (D.itemVersions || []).filter(v => v.item_id === it.id);
+      const rels = v => (D.releaseItems || []).filter(x => x.version_id === v.id).map(x => D.releases.find(r => r.id === x.release_id)?.name).filter(Boolean);
+      if (ctx.json) return ctx.out(list.map(v => ({ ...v, releases: rels(v) })));
+      if (!list.length) return console.log(c.dim(tr('{code} has no versions yet: org item version {code}', { code: it.code })));
+      table(list.slice().reverse().map(v => [c.green(v.tag), c.dim(fmtTime(v.created_at)), userName(D, v.created_by), v.note, c.dim(rels(v).join(', '))]), { right: [] });
+      if (it.head && list.at(-1).history_id < it.head) console.log(c.yellow(tr('changed since {tag}', { tag: list.at(-1).tag })));
+    },
+  },
+
+  version: {
+    usage: tr('item version CODE [TAG] [-m NOTE]'),
+    summary: tr('makes a version of the item as it is now (without TAG the next one: v3 → v4)'),
+    options: { message: { type: 'string', short: 'm' } },
+    async run(ctx, [ref, tag], o) {
+      const it = itemRef(await ctx.data(), ref ?? fail(tr('Which item?')));
+      const r = await ctx.api().post(`/items/${it.id}/versions`, { tag, note: o.message });
+      if (ctx.json) return ctx.out(r);
+      done(it.code, c.green(`◆ ${r.tag}`));
     },
   },
 

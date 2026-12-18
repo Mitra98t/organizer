@@ -37,7 +37,8 @@ Categories are colored columns: drag a part to move it.
 
 - **Alternative codes**: the supplier's code leads to the same part.
 - **Assemblies**: the rover contains the board, the battery, the bracket.
-- **Documents** with versions: firmware, datasheets, schematics, footprints.
+- **Documents** with their revisions: firmware, datasheets, schematics, footprints.
+- **History**: every change kept, with who and when. Name a **version**, **release** a whole machine with the version of each part, frozen.
 - Forgiving search: `sch42` finds `SCH-042`.
 
 ## 📄 Documents
@@ -96,6 +97,7 @@ The preview underneath shows what you typed before you hit Enter.
 <img src="docs/img/project.png" alt="A project page" width="100%">
 
 To-dos, journal, mail, parts used. Everything tagged `@rover`, on one page.
+Link the rover's whole tree: the page follows every part, what changed and what was released.
 Subprojects, status, colors.
 
 ## 💬 Chat

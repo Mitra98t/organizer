@@ -5,7 +5,7 @@ import {
   updatePending, removePending,
   descendants, ancestors, catStyle, itemAttrs, docFileUrl, projectsOf, DOC_KINDS, kindLabel, projHue, catHue, huePicker,
   switchWorkspace, newWorkspace, docName, renameDoc, richField, backlinks, plainRefs, CONTACT_COLOR, masonry, filterChip, aliasCodes, kindPicker, can, canEntry, roClass,
-  fold, foldBar, capFirst, askConfirm, askText, askFields, notice, showText, openBlockers, isWaiting, waitersOf, isReadOnly,
+  fold, foldBar, capFirst, askConfirm, askText, askFields, notice, showText, openBlockers, isWaiting, waitersOf, isReadOnly, lastVersion, changedSince,
 } from './core.js';
 import { docMeta, docPeek } from './docview.js';
 import { openFeedback } from './feedback.js';
@@ -22,6 +22,7 @@ import { itemFromFolder, docToFolder, canPickFile, canSendDoc } from './files.js
 import { openBrowser } from './web.js';
 import { startTour, deleteTour, tourState } from './tour.js';
 import { tr, trn, LANG, LANGS, setLang } from './i18n.js';
+import { itemHeadVersion, versionsSection, versionBadge, projectStrip, projectTreesSection, projectActivitySection } from './history.js';
 
 const KIND_LABEL = { todo: tr('Todo'), mail: tr('Mail'), note: tr('Note') };
 const KIND_PILL = { todo: 'todo', mail: 'mail', note: 'nota' };
@@ -37,7 +38,7 @@ const noteDay = e => e.due || localDay(e.created_at);
 const byNoteDesc = (a, b) => noteDay(b).localeCompare(noteDay(a)) || b.id - a.id;
 
 // ---------- shared blocks ----------
-function section(id, title, children, { collapsed = false, count, cls } = {}) {
+export function section(id, title, children, { collapsed = false, count, cls } = {}) {
   const toggled = ui.sections.has(id);
   const closed = collapsed !== toggled;
   const toggle = () => {
@@ -814,6 +815,7 @@ export function viewProject(id) {
     ...D.projects.filter(x => x.id !== p.id && !subIds.includes(x.id)).sort((a, b) => a.tag.localeCompare(b.tag)).map(x => [String(x.id), `@${x.tag}`])];
   const kids = (D.subprojects.get(p.id) || []).sort((a, b) => a.name.localeCompare(b.name));
   const stats = projectStats();
+  const deep = deepStats(p.id);
 
   return h('div.view', { class: roClass(can('progetti', 'write')) },
     ancestors(p.id).length > 0 && h('div.crumbs', ancestors(p.id).map(a => [projTag(a), h('span.muted', ' › ')])),
@@ -839,6 +841,7 @@ export function viewProject(id) {
           trashIt('project', `/projects/${p.id}`, `@${p.tag}`).then(ok => { if (ok) location.hash = '#/progetti'; });
         },
       }, icon('trash'), tr('Delete'))),
+    projectStrip(p, { open: ui.projDeep ? deep.open : (stats.get(p.id)?.open || 0), over: ui.projDeep ? deep.over : (stats.get(p.id)?.over || 0), ids: [...ids] }),
     richField({
       fk: `pnotes-${p.id}`, cls: 'proj-notes', value: p.notes, placeholder: tr('Project notes: repo, board IPs, toolchain, references… (Markdown: # heading, **bold**, - list)'),
       attrs: { 'data-ac': 'text', 'data-ac-only': '#' }, onSave: notes => patch({ notes }), md: true,
@@ -869,6 +872,8 @@ export function viewProject(id) {
       cited.length > 0 && h('div.comp', h('span.muted', ui.projDeep && subIds.length ? tr('Mentioned in entries and subprojects') : tr('Mentioned in entries')),
         h('div.item-chips', cited.map(itemChip))),
     ], { count: manual.length + cited.length }),
+    can('magazzino') && projectTreesSection(p, [...ids]),
+    can('magazzino') && projectActivitySection(p, [...ids]),
     backlinksBox('progetto', p.id, { title: tr('Mentioned in') }),
     done.length > 0 && section(`p${p.id}-done`, tr('Completed'), rows(done, true), { collapsed: true }));
 }
@@ -1157,7 +1162,8 @@ function itemTrees(items) {
       style: catStyle(it.category),
     },
     h('a.g-main', { href: `#/i/${it.id}`, title: [it.code, it.name, it.category].filter(Boolean).join(' · ') },
-      h('span.g-top', statusDot(it), h('span.code', itemAttrs(it), it.code), it.firmware && h('span.fw', it.firmware)),
+      h('span.g-top', statusDot(it), h('span.code', itemAttrs(it), it.code), it.firmware && h('span.fw', it.firmware),
+        lastVersion(it) && versionBadge(lastVersion(it), { class: changedSince(it) ? 'changed' : null })),
       it.name && h('span.g-name', it.name),
       loop && h('span.g-name', tr('↻ already further left'))),
     ch.length > 0 && h('button.g-toggle', {
@@ -1186,6 +1192,29 @@ async function uploadDocs(it, files) {
   render();
 }
 
+// A new revision of a document: same document, another file; the previous file stays in the item's history. A
+// firmware (or a document with a version) asks the new version too.
+function newRevision(d) {
+  const input = h('input', {
+    type: 'file', hidden: true,
+    onchange: async ev => {
+      const f = ev.target.files[0];
+      input.remove();
+      if (!f) return;
+      const q = new URLSearchParams({ name: f.name });
+      if (d.kind === 'firmware' || d.version) {
+        const v = await askText(tr('Version of the new file (it was {v})', { v: d.version || '—' }), { title: docName(d), placeholder: d.version || tr('version') });
+        if (v === null) return;
+        if (v.trim()) q.set('version', v.trim());
+      }
+      toast(tr('Uploading {name}…', { name: f.name }));
+      act(() => api('POST', `/docs/${d.id}/file?${q}`, f), tr('{name}: new revision', { name: docName(d) }));
+    },
+  });
+  document.body.append(input);
+  input.click();
+}
+
 function docSection(it) {
   const D = S.data;
   const docs = D.docsOf.get(it.id) || [];
@@ -1204,7 +1233,6 @@ function docSection(it) {
   const body = [
     h('div.upload',
       kindPicker(ui.docKind, k => { ui.docKind = k; render(); }, { title: tr('Kind of the documents to upload') }),
-      h('input', { placeholder: tr('version'), size: 9, value: ui.docVer, 'data-fk': `docver-${it.id}`, oninput: ev => { ui.docVer = ev.target.value; } }),
       h('button.btn', { onclick: () => fileInput.click() }, icon('upload'), tr('File')),
       h('button.btn.ghost', { onclick: addLink }, icon('link'), tr('Link')),
       canPickFile() && h('button.btn.ghost', { title: tr('A file of a connected folder (file server): copied here or linked'), onclick: () => itemFromFolder(it, { kind: ui.docKind, version: ui.docVer.trim() }) }, icon('server'), tr('From a folder')),
@@ -1212,7 +1240,7 @@ function docSection(it) {
       // A link and not a button: it stays active also for those who can only read.
       files > 1 && h('a.btn.ghost.dl-all', { href: `api/items/${it.id}/docs.zip`, download: '', title: tr('The item\'s {n} files in a .zip (not the links)', { n: files }) },
         icon('download'), tr('Download all'))),
-    h('p.muted.drop-hint', tr('Drop the files here. A firmware with a version updates the "Firmware" field.')), // only while dragging files
+    h('p.muted.drop-hint', tr('Drop the files here. A new file for a document already there: its ↑ button (the previous file stays in the history).')), // only while dragging files
     docs.map(d => h('div.doc',
       docMeta(d),
       h('div.doc-main',
@@ -1220,6 +1248,7 @@ function docSection(it) {
           peekable(h('a', { href: `#/d/${d.id}` }, docName(d)), () => docPeek(d), 'peek-doc'),
           h('button.icon-btn.sm', { title: tr('Rename'), onclick: () => renameDoc(d) }, icon('edit')),
           h('button.icon-btn.sm', { title: tr('Move or copy to another item'), onclick: () => moveDoc(d) }, icon('copy')),
+          !d.url && !d.folder_id && h('button.icon-btn.sm', { title: tr('New revision: another file for this document (the previous one stays in the history)'), onclick: () => newRevision(d) }, icon('upload')),
           !d.url && !d.folder_id && canSendDoc() && h('button.icon-btn.sm', { title: tr('Copy to a connected folder'), onclick: () => docToFolder(d) }, icon('server'))),
         h('div.meta',
           d.folder_id && h('span', { title: d.folder_path || null }, icon('server'), ' ', D.folders?.find(f => f.id === d.folder_id)?.name || tr('connected folder')),
@@ -1282,6 +1311,7 @@ export function viewItem(id) {
       }),
       h('input.h-title.mono', { value: it.code, 'data-fk': `icode-${it.id}`, onchange: ev => patch({ code: ev.target.value }) }),
       h('button.icon-btn', { title: tr('Copy code'), onclick: () => copy(it.code) }, icon('copy')),
+      itemHeadVersion(it),
       h('div.seg.status-seg', { title: tr('Item status') },
         [['', tr('active')], ...Object.entries(ITEM_STATUS)].map(([k, label]) =>
           h('button', { class: (it.status || '') === k && 'on', onclick: () => patch({ status: k }) }, k && h('span.sdot', { class: `s-${k}` }), label)))),
@@ -1313,6 +1343,7 @@ export function viewItem(id) {
       attrs: { 'data-ac': 'text', 'data-ac-only': '#' }, onSave: notes => patch({ notes }), md: true,
     }),
     docSection(it),
+    versionsSection(it),
     section('i-comp', tr('Composition'), [
       h('div.comp',
         h('span.muted', tr('Contains')),
@@ -1393,7 +1424,7 @@ function loadInvites() {
 }
 
 // Bots of the workspace (admins): whose they are, their token for here.
-function loadBots() {
+export function loadBots() {
   ui.bots ??= [];
   ui.botsAt = Date.now();
   api('GET', '/admin/bots').then(r => { ui.bots = r; render(); }).catch(() => {});
@@ -1401,9 +1432,9 @@ function loadBots() {
 
 // How a program uses the bot's token: with the CLI, without touching the CLI already signed in on that computer.
 const botCommand = token => `ORGANIZER_URL=${location.origin} ORGANIZER_TOKEN=${token} org whoami`;
-const showBotToken = (name, token) => showText(tr('Token of {bot} for "{ws}", shown only now. A program uses it like this (the CLI with these variables acts as the bot):', { bot: name, ws: S.data.workspace.name }), botCommand(token));
+export const showBotToken = (name, token) => showText(tr('Token of {bot} for "{ws}", shown only now. A program uses it like this (the CLI with these variables acts as the bot):', { bot: name, ws: S.data.workspace.name }), botCommand(token));
 
-async function addBot() {
+export async function addBot() {
   const v = await askFields([
     { name: 'username', label: tr('Username (e.g. claude)'), value: '' },
     { name: 'name', label: tr('Name shown (e.g. Claude)'), value: '' },
@@ -1807,40 +1838,13 @@ const BOT_APPROVALS = [
 ];
 const AGENT_ONLINE_MS = 150e3; // two heartbeats missed: not connected
 
-const agentOnline = b => b?.agent && Date.now() - Date.parse(b.agent.at) < AGENT_ONLINE_MS;
-function botsSummary(D) {
+export const agentOnline = b => b?.agent && Date.now() - Date.parse(b.agent.at) < AGENT_ONLINE_MS;
+export function botsSummary(D) {
   // Who manages the agents: all the workspace's bots; the others: their own.
   const bots = D.members.filter(u => u.bot && (D.canManageBots || u.bot_owner === D.me.id));
   if (!bots.length) return tr('Bots that answer by themselves');
   const on = (ui.bots || []).filter(b => bots.some(u => u.id === b.id) && agentOnline(b) && !b.conf?.paused).length;
   return `${trn(bots.length, '1 bot', '{n} bots')}${ui.bots ? ` · ${trn(on, '1 active', '{n} active')}` : ''}`;
-}
-
-function agentsSection(D) {
-  if (ui.bots == null || Date.now() - (ui.botsAt || 0) > 30e3) loadBots(); // the agents' state, fresh enough
-  const bots = ui.bots || [];
-  const who = b => b.name || b.username;
-  const patch = (b, fields, done) => act(async () => { await api('PATCH', `/admin/bots/${b.id}`, fields); loadBots(); }, done && tr(done, { name: who(b) }));
-  const online = bots.filter(agentOnline);
-  const hosts = [...new Set(online.map(b => b.agent.host).filter(Boolean))];
-  return [
-    card('set-agents', tr('Agents'), [
-      h('p.muted', tr('A bot is an account for a program: mentioned in the chat, assigned an entry, it answers with its name through Claude Code, run by the agent on a computer of yours. Here you choose for each bot what it may do there; it applies from its next answer.')),
-      !D.canManageBots && h('p.muted', tr('These are your bots: you run their agent on your computer, with your Claude account, and you may give them access to your things. The admins see them and can change or remove them.')),
-      h('p', online.length
-        ? tr('Agent connected on {hosts}.', { hosts: hosts.join(', ') || '?' })
-        : D.canManageBots
-          ? h('span.muted', tr('No agent connected. On the computer that runs Organizer: make agent (the first time, with the bot\'s token) or make agent-on.'))
-          // A bot of one's own: its agent runs on one's own computer, with the CLI (Settings → CLI and tokens).
-          : h('span.muted', tr('No agent connected. On your computer, with Claude Code and the Organizer CLI (Settings → CLI and tokens): npm install -g @agentclientprotocol/claude-agent-acp once, then org agent add {url} (it asks for the bot\'s token) and org agent run, which stays on while the bot answers.', { url: location.origin }))),
-      h('div.toolbar',
-        h('button.btn', { onclick: addBot }, icon('plus'), tr('Add a bot')),
-        bots.length > 1 && h('button.btn.ghost', {
-          onclick: () => { const pause = bots.some(b => !b.conf.paused); act(async () => { for (const b of bots) await api('PATCH', `/admin/bots/${b.id}`, { paused: pause }); loadBots(); }, pause ? tr('All the bots paused') : tr('All the bots active')); },
-        }, bots.some(b => !b.conf.paused) ? tr('Pause all') : tr('Activate all'))),
-    ]),
-    bots.map(b => botCard(D, b, patch)),
-  ];
 }
 
 // ---------- what a bot sees of people (bot_access) ----------
@@ -1903,7 +1907,8 @@ function botsSeeingMe(D) {
   ]);
 }
 
-function botCard(D, b, patch) {
+// The rows of a bot's settings, by name (the Agents page puts them in its tabs, agents.js).
+export function botRows(D, b, patch) {
   const c = b.conf;
   const who = b.name || b.username;
   const a = b.agent;
@@ -1942,45 +1947,45 @@ function botCard(D, b, patch) {
   const used = b.tokens.map(t => t.last_used_at).filter(Boolean).sort().at(-1);
   const row = (label, ...content) => h('div.agent-row', h('span.agent-l', label), h('div.agent-v', content));
   const owner = b.owner_id && b.owner_id !== D.me.id ? tr('of {name}', { name: userName(b.owner_id) }) : null;
-  return card(`set-bot-${b.id}`, [h('span', who), h('span.muted', ` @${b.username}`), owner && h('span.muted', ` · ${owner}`)], [
+  return {
     // The name shown (in the chat, on what it does); the username after + stays the same.
-    row(tr('Name'), h('input.agent-name', {
+    name: row(tr('Name'), h('input.agent-name', {
       value: b.name || '', placeholder: b.username, maxlength: 60, 'data-fk': `bot-${b.id}-name`, 'aria-label': tr('Name shown of @{user}', { user: b.username }),
       onkeydown: ev => { if (ev.key === 'Enter') { ev.preventDefault(); ev.target.blur(); } },
       onchange: ev => { const name = ev.target.value.trim(); if (name !== (b.name || '')) patch(b, { name }, 'Name saved'); },
     }), h('span.muted', tr('mentioned as +{user}', { user: b.username }))),
-    row(tr('State'),
+    state: row(tr('State'),
       h('button.chip', { class: c.paused ? null : 'on', onclick: () => patch(b, { paused: !c.paused }, c.paused ? '{name} active' : '{name} paused') },
         icon(c.paused ? 'pause' : 'check'), c.paused ? tr('Paused: it answers nothing') : tr('Active: it answers')),
       h('span.muted', on ? tr('agent connected on {host} · v{v} · {when}', { host: a.host || '?', v: a.version || '?', when: fmtTime(a.at) })
         : a ? tr('agent not connected (last contact {when})', { when: fmtTime(a.at) }) : tr('agent not connected'))),
     // Who it is and how it behaves: given to Claude with every request, before the agent's rules (cmd-agent.js persona).
-    row(tr('Instructions'), richField({
+    prompt: row(tr('Instructions'), richField({
       fk: `bot-${b.id}-prompt`, cls: 'agent-prompt', value: c.prompt, rows: 3, md: true, attrs: { maxlength: 4000 },
       placeholder: tr('Who it is and how it behaves, e.g. "You are the lab\'s hardware assistant: you know our boards and the KiCad libraries, you answer like a colleague, you use informal tone." Click to write.'),
       onSave: prompt => patch(b, { prompt }, 'Instructions of {name} saved'),
     })),
-    row(tr('Folders'),
+    dirs: row(tr('Folders'),
       // None chosen: its own, which the agent says in its heartbeat; otherwise where it will be (the agent names its
       // folder after the bot and the workspace: org agent add).
       dirs.length ? dirs.map(dirRow) : h('div.agent-dir',
         h('span.muted', tr('Default, on the computer of its agent:')),
         h('code.agent-default', { title: tr('Its own folder, on the computer of the agent') }, a?.work || `~/.config/organizer/agents/.${b.username}-ws${D.workspace.id}/work`)),
       addTo('dirs', dirs, tr('+ folder (absolute path), Enter'), v => /^(\/|~\/)/.test(v))),
-    row(tr('Programs'),
+    programs: row(tr('Programs'),
       h('div.agent-chips',
         h('span.chip.on', { title: tr('Always: the Organizer CLI, within the bot\'s permissions') }, 'org'),
         c.programs.map(p => h('span.chip', { class: missing.includes(p) ? 'warn' : null, title: missing.includes(p) ? tr('Not found on {host}', { host: a.host }) : null },
           p, missing.includes(p) && h('span.muted', ` · ${tr('not found')}`),
           h('button.chip-x', { 'aria-label': tr('Remove {p}', { p }), onclick: () => listEdit('programs', c.programs.filter(x => x !== p)) }, '×'))),
         addTo('programs', c.programs, tr('+ program, Enter'), v => /^[a-z0-9][a-z0-9._+-]{0,40}$/i.test(v) && v !== 'org'))),
-    row(tr('Web'), h('label.check-row', h('input', { type: 'checkbox', checked: c.web, onchange: ev => patch(b, { web: ev.target.checked }) }),
+    web: row(tr('Web'), h('label.check-row', h('input', { type: 'checkbox', checked: c.web, onchange: ev => patch(b, { web: ev.target.checked }) }),
       h('span', tr('It can look things up on the web (WebSearch, WebFetch)')))),
-    row(tr('MCP servers'), mcpAll.length
+    mcp: row(tr('MCP servers'), mcpAll.length
       ? mcpAll.map(n => h('label.check-row', h('input', { type: 'checkbox', checked: mcpOn(n), onchange: ev => patch(b, { mcp: ev.target.checked ? [...new Set([...(c.mcp ?? mcpAll), n])] : (c.mcp ?? mcpAll).filter(x => x !== n) }) }), h('span.mono', n)))
       : h('span.muted', on ? tr('None set up on {host} (agents/mcp.json)', { host: a.host }) : tr('Shown when the agent is connected'))),
     // The engine: Claude Code through ACP (the default), or another ACP agent.
-    row(tr('Engine'),
+    engine: row(tr('Engine'),
       h('select.sm', { 'aria-label': tr('Engine of {name}', { name: who }), onchange: ev => patch(b, { engine: ev.target.value }) },
         BOT_ENGINES.map(([v, l]) => h('option', { value: v, selected: (c.engine || 'claude') === v }, tr(l)))),
       c.engine === 'acp' && h('input.mono.agent-cmd', {
@@ -1994,15 +1999,33 @@ function botCard(D, b, patch) {
       h('span.muted', c.engine === 'acp' ? tr('Its own tools follow its own settings; Organizer through org mcp')
         : tr('One program per bot that stays on; Organizer through org mcp'))),
     // What the bot asks before doing (in the chat, to whoever asked it), and what was allowed for good.
-    row(tr('Approvals'),
+    approvals: row(tr('Approvals'),
       h('select.sm', { 'aria-label': tr('Approvals of {name}', { name: who }), onchange: ev => patch(b, { approvals: ev.target.value }) },
         BOT_APPROVALS.map(([v, l]) => h('option', { value: v, selected: (c.approvals || 'edits') === v }, tr(l)))),
       (c.always || []).length > 0 && h('div.agent-chips', h('span.muted', tr('Always allowed:')),
         c.always.map(k => h('span.chip', h('span.mono', k),
           h('button.chip-x', { 'aria-label': tr('Ask again for {k}', { k }), title: tr('Ask again for {k}', { k }), onclick: () => patch(b, { always: c.always.filter(x => x !== k) }) }, '×'))))),
-    row(tr('Access'), botAccessRow(D, b)),
-    (c.engine || 'claude') !== 'acp' && row(tr('Claude'), choice('agent_model', 'Default model', BOT_MODELS, 'Model of {name}'), choice('agent_effort', 'Default effort', BOT_EFFORTS, 'Effort of {name}')),
-    row(tr('Limits'),
+    access: row(tr('Access'), botAccessRow(D, b)),
+    // Who may call it (mention it, write to it, assign it something): its owner only, some people, everyone.
+    callers: (() => {
+      const owner = b.owner_id;
+      const mode = c.callers === 'all' ? 'all' : (c.callers || []).length ? 'some' : 'owner';
+      const people = D.members.filter(u => !u.bot && u.id !== owner);
+      const set = callers => patch(b, { callers }, 'Saved');
+      return row(tr('Who may call it'),
+        h('select.sm', { 'aria-label': tr('Who may call {name}', { name: who }), onchange: ev => set(ev.target.value === 'all' ? 'all' : ev.target.value === 'owner' ? [] : people.slice(0, 1).map(u => u.id)) },
+          h('option', { value: 'owner', selected: mode === 'owner' }, tr('Only {name}', { name: userName(owner) })),
+          people.length > 0 && h('option', { value: 'some', selected: mode === 'some' }, tr('{name} and the people chosen', { name: userName(owner) })),
+          h('option', { value: 'all', selected: mode === 'all' }, tr('Everyone in the workspace'))),
+        mode === 'some' && h('div.agent-chips', people.map(u => h('label.check-row', h('input', {
+          type: 'checkbox', checked: c.callers.includes(u.id),
+          onchange: ev => set(ev.target.checked ? [...c.callers, u.id] : c.callers.filter(x => x !== u.id)),
+        }), h('span', u.name || u.username)))),
+        h('span.muted', mode === 'all' ? tr('Anyone may mention it, write to it or assign it something.')
+          : tr('The others may mention it, but it does not answer them. By default it writes in its private chat with {name}.', { name: userName(owner) })));
+    })(),
+    claude: (c.engine || 'claude') !== 'acp' && row(tr('Claude'), choice('agent_model', 'Default model', BOT_MODELS, 'Model of {name}'), choice('agent_effort', 'Default effort', BOT_EFFORTS, 'Effort of {name}')),
+    limits: row(tr('Limits'),
       h('label.agent-num', h('input', { type: 'number', min: 1, max: 2000, value: c.maxPerHour, onchange: ev => patch(b, { maxPerHour: +ev.target.value }) }), h('span', tr('answers an hour at most'))),
       h('label.agent-num', h('input', { type: 'number', min: 0, max: 120, value: c.followMinutes, onchange: ev => patch(b, { followMinutes: +ev.target.value }) }),
         h('span', tr('minutes it follows a conversation without the tag (0: always the tag)'))),
@@ -2010,7 +2033,7 @@ function botCard(D, b, patch) {
         h('span', tr('minutes it remembers a conversation after the last message (0: each answer from scratch; /new in a message starts again)'))),
       h('label.agent-num', h('input', { type: 'number', min: 0, max: 50, value: c.botTurns, onchange: ev => patch(b, { botTurns: +ev.target.value }) }),
         h('span', tr('messages in a row it sends to other bots in a channel, until a person writes (0: it never answers bots)')))),
-    row(tr('Token'),
+    token: row(tr('Token'),
       h('span.muted', !b.tokens.length ? tr('no token') : used ? tr('used {when}', { when: fmtTime(used) }) : tr('never used')),
       h('button.btn.sm.ghost', {
         onclick: async () => {
@@ -2021,7 +2044,7 @@ function botCard(D, b, patch) {
       h('button.btn.sm.danger', {
         onclick: async () => { if (await askConfirm(tr('Remove the bot {user} from "{ws}"? Its token stops working and its account goes; what it wrote stays.', { user: b.username, ws: D.workspace.name }), { ok: tr('Remove'), danger: true })) act(async () => { await api('DELETE', `/admin/bots/${b.id}`); loadBots(); }); },
       }, tr('Remove'))),
-  ]);
+  };
 }
 
 // Non-admins see their own permissions, if they have restrictions.
@@ -2139,7 +2162,9 @@ function settingsPane(sec, D) {
     ])];
     case 'workspace': return [workspaceSection(D), peopleCard(D)];
     case 'permessi': return me.is_admin ? [permsSection(D)] : null;
-    case 'agenti': return D.canManageBots || D.canOwnBots ? agentsSection(D) : null;
+    case 'agenti': // the agents have a page of their own now
+      if (D.canManageBots || D.canOwnBots) setTimeout(() => { location.replace('#/agenti'); });
+      return null;
     case 'token': return [cliSection(), tokensSection()];
     case 'barra': return [card('set-syntax', tr('Quick bar syntax'), [
       h('table.syntax', h('tbody',
@@ -2325,7 +2350,8 @@ export function viewSettings(sec) {
   const shown = cur || cats[0];
   return h('div.view.settings2', { class: cur ? 'has-sec' : null },
     h('nav.set-nav', { 'aria-label': tr('Settings categories') },
-      cats.map(([id, label, ic, desc]) => h('a.set-cat', { href: `#/impostazioni/${id}`, class: id === shown[0] ? 'on' : null, 'aria-current': id === shown[0] ? 'page' : null },
+      // Agents: their own page (agents.js).
+      cats.map(([id, label, ic, desc]) => h('a.set-cat', { href: id === 'agenti' ? '#/agenti' : `#/impostazioni/${id}`, class: id === shown[0] ? 'on' : null, 'aria-current': id === shown[0] ? 'page' : null },
         icon(ic), h('span.set-cat-t', h('b', label), h('span.muted', desc)), icon('back', 'set-cat-go')))),
     h('div.set-pane',
       h('div.set-pane-h',

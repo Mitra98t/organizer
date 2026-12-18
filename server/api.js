@@ -478,7 +478,15 @@ route('GET', '/api/sync', ({ req, res, user }) => {
     // Dependencies of the entries sent (the app ignores those towards entries it does not have).
     entryDeps: db.prepare(`SELECT d.entry_id, d.after_id FROM entry_deps d JOIN entries e ON e.id = d.entry_id WHERE ${where}`).all(p),
     entryItems: all('magazzino', `SELECT ei.entry_id, ei.item_id FROM entry_items ei JOIN entries e ON e.id = ei.entry_id WHERE ${where}`, p),
-    items: all('magazzino', 'SELECT * FROM items WHERE deleted_at IS NULL ORDER BY code COLLATE NOCASE'),
+    // head: the item's last point of history (history.js), to tell whether it changed since its last version.
+    items: all('magazzino', `SELECT i.*, (SELECT MAX(h.id) FROM item_history h WHERE h.item_id = i.id) AS head FROM items i
+      WHERE i.deleted_at IS NULL ORDER BY i.code COLLATE NOCASE`),
+    // Versions and releases of the inventory (history.js), without the states (read on demand).
+    itemVersions: all('magazzino', 'SELECT id, item_id, history_id, tag, note, created_by, created_at FROM item_versions ORDER BY id'),
+    releases: all('magazzino', 'SELECT id, item_id, name, notes, created_by, created_at FROM releases ORDER BY id'),
+    releaseItems: all('magazzino', 'SELECT release_id, item_id, version_id, tag, code FROM release_items'),
+    projectTrees: can('magazzino') ? all('progetti', `SELECT pt.project_id, pt.item_id FROM project_trees pt
+      JOIN projects p ON p.id = pt.project_id WHERE ${PVIS}`, { uid }) : [],
     itemAliases: all('magazzino', `SELECT a.item_id, a.code FROM item_aliases a JOIN items i ON i.id = a.item_id
       WHERE i.deleted_at IS NULL ORDER BY a.code COLLATE NOCASE`),
     itemLinks: all('magazzino', 'SELECT parent_id, child_id FROM item_links'),
@@ -1255,6 +1263,12 @@ route('GET', '/api/docs/:id/file', async ({ res, params, query, user }) => {
   // A link to a file of a connected folder: read there (loaded here because folders.js imports this file).
   if (d?.folder_id) return (await import('./folders.js')).sendLinked(res, user, d, { inline: !!query.inline, name: downloadName(d) });
   if (!d?.stored) fail(404, 'Document not found');
+  sendStored(res, d, { inline: !!query.inline });
+}, { area: 'documenti' });
+
+// A stored file (of a document now, or as it was in the history or in a release: history.js) sent with its name.
+export function sendStored(res, d, { inline = false } = {}) {
+  if (!d?.stored) fail(404, 'Document not found');
   const file = path.join(UPLOAD_DIR, d.stored);
   if (!fs.existsSync(file)) fail(404, 'File missing on the server');
   const safe = INLINE_OK.test(d.mime || '');
@@ -1262,13 +1276,13 @@ route('GET', '/api/docs/:id/file', async ({ res, params, query, user }) => {
   res.writeHead(200, {
     'Content-Type': safe ? d.mime : 'application/octet-stream',
     'Content-Length': fs.statSync(file).size,
-    'Content-Disposition': query.inline && safe ? `inline; filename="${name.replace(/[^\x20-\x7e]|"/g, '_')}"; filename*=UTF-8''${encodeURIComponent(name)}` : attachment(name),
+    'Content-Disposition': inline && safe ? `inline; filename="${name.replace(/[^\x20-\x7e]|"/g, '_')}"; filename*=UTF-8''${encodeURIComponent(name)}` : attachment(name),
     'X-Content-Type-Options': 'nosniff',
     'Cache-Control': 'private, max-age=3600',
     ...(d.mime === 'application/pdf' ? {} : { 'Content-Security-Policy': "sandbox; default-src 'none'; img-src 'self'" }),
   });
   fs.createReadStream(file).pipe(res);
-}, { area: 'documenti' });
+}
 
 // All the files of an item in a .zip (links stay out: there is no file to download).
 route('GET', '/api/items/:id/docs.zip', ({ res, params }) => {
@@ -1325,6 +1339,21 @@ route('PATCH', '/api/docs/:id', async ({ params, body }) => {
       if (f.item_id && f.item_id !== d.item_id) refreshFirmware(f.item_id);
     }
   });
+}, { area: 'documenti' });
+
+// A new revision of a document: the same document (name, kind, notes) with another file, the raw body as at upload
+// (?name= the file's name, ?version= optional). The file it had stays in the item's history, downloadable from there.
+route('POST', '/api/docs/:id/file', async ({ req, params, query }) => {
+  const d = liveDoc(params.id);
+  if (d.url || d.folder_id) fail(400, 'A link has no file to replace');
+  const { stored, size, sha256, mime } = await saveUpload(req);
+  const version = query.version !== undefined ? str(query.version, 60) : d.version;
+  tx(() => {
+    db.prepare('UPDATE documents SET stored = ?, size = ?, sha256 = ?, mime = ?, filename = ?, version = ? WHERE id = ?')
+      .run(stored, size, sha256, mime, str(query.name, 255) || d.filename, version, d.id);
+    if (d.kind === 'firmware') refreshFirmware(d.item_id);
+  });
+  return { id: d.id };
 }, { area: 'documenti' });
 
 // A copy in another item (or the same one): a file of its own (or the saved page of a link), without the notes.

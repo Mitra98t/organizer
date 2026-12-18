@@ -128,7 +128,7 @@ requests: ## API requests with a token or without login (make requests [N=200] [
 # The bots' agent: answers per hour, and the Claude model and effort of the bots without one chosen in the app.
 AGENT_ENV = $(if $(MAX),ORG_AGENT_MAX_PER_HOUR=$(MAX)) $(if $(MODEL),ORG_AGENT_MODEL=$(MODEL)) $(if $(EFFORT),ORG_AGENT_EFFORT=$(EFFORT))
 
-agent: ## Bots answer by themselves (Claude Code): asks the bot's token (created in the app), starts the service [MAX=200 an hour, MODEL=, EFFORT=]
+agent: ## Bots answer by themselves (Claude Code) and run their scheduled tasks: asks the bot's token (created in the app), starts the service [MAX=200 an hour, MODEL=, EFFORT=]
 	@$(NODE) cli/bin/org.js agent add $(URL)
 	@$(AGENT_ENV) ./scripts/agent-schedule.sh on
 

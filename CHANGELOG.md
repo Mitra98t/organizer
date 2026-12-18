@@ -3,6 +3,26 @@
 What's new in each version, most recent first. Versions are the git tags (`v0.7`, `v0.6.2`…); the number in `package.json` is the same.
 Updating needs nothing by hand: the database migrates by itself at startup (the schema version is given when it changes).
 
+## 0.34.0-rc.4 — 2026-12-18
+**Inventory history**
+- **Every change kept**: description, quantity, location, firmware, link, codes, status, notes, components and documents of an item, each change with **who** and **when**, by itself (nothing to save or commit). Several edits of the same field in a few minutes are one change.
+- **History**, on the item's page: a timeline by day; a click shows the item as it was at that point, with what changed and its files to download as they were.
+- **New revision** of a document (↑ next to its name): the same document with another file; the previous one stays in the history. The version field went from the upload bar.
+- **Versions**: **New version** names the item's state of now (`v1`, `v2`…, or a name of yours, with a note); **Version from here** names an earlier point. Shown in the item's header and on the trees, with a dot when it changed after.
+- **Releases of a tree**: **Release the tree**, on an item with components, freezes it choosing the version of each item (by default the state of now). The release page shows what changed since, and **Download (.zip)** gives each item's files as released with `release.txt`. Files in a history or in a release are never deleted by emptying the trash.
+- **Projects as a dashboard**: a few numbers at the top; **Trees and releases** links whole trees to a project (all their items followed); **Activity on the items** shows the latest changes.
+- CLI: `org item history | version | versions`, `org release ls | show | new | get | rm`, `org doc rev`, `org proj tree | activity`.
+
+**Agents and chat**
+- **Agents**, a page of its own (sidebar, under Chat): the bots on the left, the chosen one in tabs: Tasks, Behaviour, Tools, Permissions, Token.
+- **Scheduled tasks**: a prompt the bot runs by itself at a time on some days, or every so many minutes, hours or days; **Run now**, next run and last run shown. The bot's agent decides when, with its computer's clock (restart it after updating: `make agent-on`).
+- **Who may call a bot**: its owner only (the default for new bots), some people, or everyone. Bots made before answer everyone.
+- **Private chats**: in Chat, under the channels, a chat with each person and with your own bots, only for the two of you. Your bots write to you there (scheduled tasks included), and elsewhere only where they are called.
+
+**Interface**
+- Consistent controls everywhere: buttons as tall as the fields beside them, one style for checkboxes, menus, segmented switches and focus, the same spacing in cards, rows and dialogs.
+- Workspace database: schema version 34.
+
 ## 0.34.0-rc.3 — 2026-12-16
 - **Connected folders** is always in the menu for whoever can see the documents, also before connecting the first one.
 

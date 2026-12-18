@@ -6,6 +6,7 @@ import { route, VIS_ANY, PVIS_ANY, CVIS_ANY, NVIS_ANY, TRASH_ALONE } from './api
 import { fail } from './util.js';
 import { ensureEntryThread, ensureTopic } from './maildata.js';
 import { allows, assertCan, entryArea, readableKinds } from './perms.js';
+import { fileKept } from './history.js';
 
 export const TRASH_DAYS = +process.env.TRASH_DAYS || 30;
 
@@ -137,6 +138,9 @@ function purge(cond, only) {
       const docCond = want('documents') ? `(${cond})` : '0';
       const itemCond = want('items') ? `item_id IN (SELECT id FROM items WHERE ${cond})` : '0';
       collect(`SELECT stored FROM documents WHERE stored IS NOT NULL AND (${docCond} OR ${itemCond})`);
+      // The files an item had before (new revisions, documents deleted): in its history, which goes with it.
+      if (want('items')) collect(`SELECT DISTINCT json_extract(d.value, '$.stored') AS stored FROM item_history h, json_each(h.snapshot, '$.docs') d
+        WHERE h.item_id IN (SELECT id FROM items WHERE ${cond}) AND json_extract(d.value, '$.stored') IS NOT NULL`);
       if (want('documents')) db.prepare(`DELETE FROM documents WHERE ${cond}`).run();
       if (want('items')) db.prepare(`DELETE FROM items WHERE ${cond}`).run();
     }
@@ -145,8 +149,10 @@ function purge(cond, only) {
     if (want('doc_notes')) db.prepare(`DELETE FROM doc_notes WHERE ${cond}`).run();
   });
   // Attachments pointing to a document (doc_id) have no files of their own and go with it (ON DELETE CASCADE).
-  for (const f of files) fs.rmSync(path.join(UPLOAD_DIR, f), { force: true });
-  return files.length;
+  // A file still in some item's history or in a release stays (history.js).
+  const gone = [...new Set(files)].filter(f => !fileKept(f));
+  for (const f of gone) fs.rmSync(path.join(UPLOAD_DIR, f), { force: true });
+  return gone.length;
 }
 
 export function purgeExpired() {

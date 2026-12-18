@@ -117,6 +117,22 @@ export default {
     },
   },
 
+  rev: {
+    usage: tr('doc rev ID FILE [-V VERSION]'),
+    summary: tr('a new revision of a document: the same document with a new file (the previous one stays in the item\'s history)'),
+    options: { version: { type: 'string', short: 'V' } },
+    async run(ctx, [ref, file], o) {
+      const d = await docRef(ctx, ref);
+      if (!file || !fs.existsSync(localPath(file)) || !fs.statSync(file).isFile()) fail(tr('{file}: no such file', { file: file ?? '?' }));
+      const q = new URLSearchParams({ name: path.basename(file) });
+      if (o.version !== undefined) q.set('version', o.version);
+      const blob = await fs.openAsBlob(file, { type: mimeOf(file) });
+      await ctx.api().request('POST', `/docs/${d.id}/file?${q}`, { body: blob, type: blob.type });
+      if (ctx.json) return ctx.out({ id: d.id });
+      console.log(`${c.green('✓')} ${c.dim(d.id)} ${docName(d)} ← ${path.basename(file)}${o.version ? ` v${o.version}` : ''}`);
+    },
+  },
+
   link: {
     usage: tr('doc link CODE URL [-k KIND] [-V VERSION] [--label NAME]'),
     summary: tr('links an external link (repo, wiki, online PDF) to an item'),

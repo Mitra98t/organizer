@@ -26,6 +26,8 @@ import { parseQuick, extractCodes, today, parseItemLine, parseProjectLine } from
 import {
   viewAgenda, viewProjects, viewProject, viewDiary, viewItems, viewItem, viewSearch, viewSettings, viewEntryPage,
 } from './views.js';
+import { viewHistory, viewRelease } from './history.js';
+import { viewAgents } from './agents.js';
 import { tr, trn } from './i18n.js';
 
 const root = document.getElementById('root');
@@ -40,6 +42,9 @@ const VIEWS = {
   diario: { fn: viewDiary, title: tr('Journal'), nav: 'diario' },
   magazzino: { fn: viewItems, title: tr('Inventory'), nav: 'magazzino' },
   i: { fn: viewItem, title: tr('Item'), nav: 'magazzino' },
+  storia: { fn: viewHistory, title: tr('History'), nav: 'magazzino' },
+  rilascio: { fn: viewRelease, title: tr('Release'), nav: 'magazzino' },
+  agenti: { fn: viewAgents, title: tr('Agents'), nav: 'agenti' },
   contatti: { fn: viewContacts, title: tr('Contacts'), nav: 'contatti' },
   cestino: { fn: viewTrash, title: tr('Trash'), nav: 'cestino' },
   d: { fn: viewDoc, title: tr('Document'), nav: 'documenti' },
@@ -61,14 +66,15 @@ const SIDE = [
   [['agenda', tr('Agenda'), 'agenda'], ['diario', tr('Journal'), 'diary', 'sub']],
   [['magazzino', tr('Inventory'), 'box'], ['documenti', tr('Documents'), 'file', 'sub'], ['cartelle', tr('Connected folders'), 'server', 'sub']],
   [['mail', tr('Mail'), 'mail'], ['contatti', tr('Contacts'), 'contacts', 'sub']],
-  [['chat', tr('Chat'), 'chat']],
+  [['chat', tr('Chat'), 'chat'], ['agenti', tr('Agents'), 'bot', 'sub']],
 ];
 
 // Permissions: the area one needs to read to see each page (and its item in the menu).
 const PAGE_AREA = {
   agenda: () => can('voci') || can('mail'), diario: () => can('voci'), mail: () => can('mail'), t: () => can('mail'), allegato: () => can('mail'),
   progetti: () => can('progetti'), p: () => can('progetti'),
-  magazzino: () => can('magazzino'), i: () => can('magazzino'),
+  magazzino: () => can('magazzino'), i: () => can('magazzino'), storia: () => can('magazzino'), rilascio: () => can('magazzino'),
+  agenti: () => !!(S.data?.canManageBots || S.data?.canOwnBots),
   documenti: () => can('documenti'), d: () => can('documenti'), review: () => can('documenti'), cartelle: () => can('documenti'),
   contatti: () => can('contatti'), chat: () => can('chat'),
 };
@@ -748,8 +754,10 @@ function goUp(field) {
   if (r.name === 'allegato') return attachmentBack();
   if (r.name === 'cartelle') return filesBack(r.id, r.query);
   const doc = r.name === 'd' && S.data?.docById.get(+r.id);
-  const up = { p: '#/progetti', i: '#/magazzino', cerca: '#/agenda', review: '#/documenti', t: '#/mail' }[r.name]
+  const up = { p: '#/progetti', i: '#/magazzino', cerca: '#/agenda', review: '#/documenti', t: '#/mail', rilascio: '#/magazzino' }[r.name]
     || (r.name === 'contatti' && r.id ? '#/contatti' : null)
+    || (r.name === 'storia' ? `#/i/${r.id}` : null)
+    || (r.name === 'agenti' && r.id ? '#/agenti' : null)
     || (doc ? `#/i/${doc.item_id}` : null);
   if (up) location.hash = up;
 }

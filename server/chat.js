@@ -4,7 +4,7 @@
 // arrive with /api/sync; earlier ones are read here. Without ?channel= the first channel applies (for the old CLI).
 import { db, tx, currentWorkspace } from './db.js';
 import { route, insertId } from './api.js';
-import { myChannels, canManageChannels, channelReaders } from './chatdata.js';
+import { myChannels, canManageChannels, channelReaders, directChannel } from './chatdata.js';
 import { acc, permsIn } from './accounts.js';
 import { allows } from './perms.js';
 import { notify, mentionedIn } from './notify.js';
@@ -78,6 +78,8 @@ function notifyMessage(user, c, text) {
   const plain = String(text).replace(/\[\[(\w+):\d+\]\]/g, '…');
   const who = user.name || user.username;
   const base = { ws: currentWorkspace(), body: plain, url: chatUrl(c), actor: user.id, tag: `chat-${currentWorkspace()}-${c.id}` };
+  // A private chat: the other one is told like a mention (a message there is always for them).
+  if (c.direct) return notify(readers.filter(r => !r.muted || cited.has(r.id)).map(r => r.id), { ...base, kind: 'mention', title: ['{who} wrote to you', { who }] });
   if (cited.size) notify([...cited], { ...base, kind: 'mention', title: ['{who} mentioned you in #{channel}', { who, channel: c.name }] });
   notify(readers.filter(r => !r.muted && !cited.has(r.id)).map(r => r.id), { ...base, kind: 'chat', title: `#${c.name} · ${who}` });
 }
@@ -103,6 +105,18 @@ route('POST', '/api/chat/read', async ({ user, body }) => {
   acc.prepare('UPDATE notifications SET read_at = ? WHERE user_id = ? AND workspace_id = ? AND url = ? AND read_at IS NULL')
     .run(now(), user.id, currentWorkspace(), chatUrl(c));
 }, { area: 'chat', level: 'read', quiet: true });
+
+// ---------- private chats ----------
+// Opens (making it the first time) the private chat with another member: a person, or one's own bot. A bot opens the
+// one with its owner.
+route('POST', '/api/chat/direct', async ({ user, body }) => {
+  const other = db.prepare('SELECT id, bot, bot_owner FROM users WHERE id = ? AND member = 1').get(+(await body()).user_id) || fail(404, 'Person not found');
+  if (other.id === user.id) fail(400, 'A private chat is with someone else');
+  const me = db.prepare('SELECT bot, bot_owner FROM users WHERE id = ?').get(user.id);
+  if (other.bot && other.bot_owner !== user.id) fail(403, 'A private chat with a bot is only for whoever owns it');
+  if (me?.bot && other.id !== me.bot_owner) fail(403, 'A bot has a private chat only with whoever owns it');
+  return tx(() => directChannel(user.id, other.id));
+}, { area: 'chat' });
 
 // ---------- managing channels ----------
 function channelFields(b) {
@@ -145,7 +159,7 @@ route('POST', '/api/chat/channels', async ({ user, body }) => {
 
 route('PATCH', '/api/chat/channels/:id', async ({ params, user, body }) => {
   assertManager(user);
-  const c = db.prepare('SELECT * FROM chat_channels WHERE id = ? AND deleted_at IS NULL').get(+params.id) || fail(404, 'Channel not found');
+  const c = db.prepare('SELECT * FROM chat_channels WHERE id = ? AND deleted_at IS NULL AND direct = 0').get(+params.id) || fail(404, 'Channel not found');
   const b = await body();
   const f = channelFields(b);
   if (f.name && nameTaken(f.name, c.id)) fail(409, '#{name} already exists', { name: f.name });
@@ -157,6 +171,6 @@ route('PATCH', '/api/chat/channels/:id', async ({ params, user, body }) => {
 
 route('DELETE', '/api/chat/channels/:id', ({ params, user }) => {
   assertManager(user);
-  const c = db.prepare('SELECT * FROM chat_channels WHERE id = ? AND deleted_at IS NULL').get(+params.id) || fail(404, 'Channel not found');
+  const c = db.prepare('SELECT * FROM chat_channels WHERE id = ? AND deleted_at IS NULL AND direct = 0').get(+params.id) || fail(404, 'Channel not found');
   db.prepare('UPDATE chat_channels SET deleted_at = ? WHERE id = ?').run(now(), c.id);
 }, { area: 'chat' });

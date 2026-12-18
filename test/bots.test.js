@@ -379,14 +379,14 @@ test('Settings → Agents: folders, programs, web, MCP, limits, paused, instruct
   const id = made.body.bot.id;
   const conf = async () => (await req('GET', '/admin/bots')).body.find(b => b.id === id).conf;
   // The defaults: a folder of its own, kicad-cli python3 node, the web, all the MCP servers, 200 an hour, 10 minutes, active.
-  assert.deepEqual(await conf(), { dirs: [], programs: ['kicad-cli', 'python3', 'node'], web: true, mcp: null, maxPerHour: 200, followMinutes: 10, botTurns: 3, paused: false, prompt: '', engine: 'claude', engineCommand: '', approvals: 'edits', always: [], sessionMinutes: 30 });
+  assert.deepEqual(await conf(), { dirs: [], programs: ['kicad-cli', 'python3', 'node'], web: true, mcp: null, maxPerHour: 200, followMinutes: 10, botTurns: 3, paused: false, prompt: '', engine: 'claude', engineCommand: '', approvals: 'edits', always: [], sessionMinutes: 30, callers: [] });
   assert.equal((await req('PATCH', `/admin/bots/${id}`, { dirs: ['relative/path'] })).status, 400);
   assert.equal((await req('PATCH', `/admin/bots/${id}`, { programs: ['rm -rf /'] })).status, 400);
   assert.equal((await req('PATCH', `/admin/bots/${id}`, { mcp: ['bad name!'] })).status, 400);
   assert.equal((await req('PATCH', `/admin/bots/${id}`, {
     dirs: ['~/bots/lab', '/srv/kicad', '~/bots/lab'], programs: ['kicad-cli', 'git', 'kicad-cli'], web: false, mcp: ['solidcraft'], maxPerHour: 5000, followMinutes: 0, botTurns: 99, paused: true,
   })).status, 204);
-  assert.deepEqual(await conf(), { dirs: ['~/bots/lab', '/srv/kicad'], programs: ['kicad-cli', 'git'], web: false, mcp: ['solidcraft'], maxPerHour: 2000, followMinutes: 0, botTurns: 50, paused: true, prompt: '', engine: 'claude', engineCommand: '', approvals: 'edits', always: [], sessionMinutes: 30 });
+  assert.deepEqual(await conf(), { dirs: ['~/bots/lab', '/srv/kicad'], programs: ['kicad-cli', 'git'], web: false, mcp: ['solidcraft'], maxPerHour: 2000, followMinutes: 0, botTurns: 50, paused: true, prompt: '', engine: 'claude', engineCommand: '', approvals: 'edits', always: [], sessionMinutes: 30, callers: [] });
   // The agent reads them (and the first folder as agent_dir, for agents of before).
   const me = (await req('GET', '/me', null, { token: t })).body.user;
   assert.equal(me.agent_dir, '~/bots/lab');

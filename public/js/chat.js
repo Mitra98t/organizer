@@ -15,6 +15,11 @@ let fromBottom = null;     // after loading earlier ones: stays on the message b
 ui.chatChannel ??= load('org.chatChannel', null);
 
 const myChannels = D => D.chatChannels.filter(c => c.member);
+// A private chat (direct): the other one of the two; its name is the other's name.
+const otherOf = (c, D) => c.members.find(m => m.user_id !== D.me.id)?.user_id;
+export const chanName = (c, D) => (c.direct ? userName(otherOf(c, D)) : c.name);
+// "#general" for a channel, "Marco" for a private chat.
+const chanRef = (c, D) => (c.direct ? chanName(c, D) : `#${c.name}`);
 // The open channel: the chosen one, if one is still in it, otherwise the first.
 export function currentChannel(D) {
   const mine = myChannels(D);
@@ -231,8 +236,32 @@ function channelEditor(D, c) {
       }, icon('trash'), tr('Delete'))));
 }
 
+// The private chats: one per person of the workspace and per bot of one's own, made the first time it is opened.
+function privateList(D, cur) {
+  const dms = D.chatChannels.filter(c => c.direct && c.member);
+  const dmWith = u => dms.find(c => otherOf(c, D) === u.id);
+  const people = D.members.filter(u => u.id !== D.me.id && (!u.bot || u.bot_owner === D.me.id))
+    .sort((a, b) => (b.bot && b.bot_owner === D.me.id) - (a.bot && a.bot_owner === D.me.id) || (a.name || a.username).localeCompare(b.name || b.username));
+  if (!people.length) return null;
+  const open = u => {
+    const c = dmWith(u);
+    if (c) return openChannel(c.id);
+    act(async () => { const r = await api('POST', '/chat/direct', { user_id: u.id }); openChannel(r.id); });
+  };
+  return [h('div.chans-h.priv', h('span', tr('Private'))), people.map(u => {
+    const c = dmWith(u);
+    return h('button.chan.dm', {
+      class: [c && c.id === cur?.id && 'on', c?.unread > 0 && 'unread'].filter(Boolean).join(' ') || null,
+      'aria-current': c && c.id === cur?.id ? 'true' : null,
+      onclick: () => open(u), title: u.bot ? tr('Your bot {name}: it writes to you here', { name: u.name || u.username }) : tr('Private chat with {name}', { name: u.name || u.username }),
+    }, h('span.dm-av', { style: `--h:${hue(u.username)}` }, u.bot ? icon('bot') : (u.name || u.username)[0].toUpperCase()),
+    h('span.chan-n', u.name || u.username), !!u.bot && botTag(u.id),
+    c?.muted ? h('span.chan-i', { title: tr('Muted: notifications only when you are mentioned') }, icon('bell-off')) : null, c?.unread > 0 && h('span.badge', c.unread));
+  })];
+}
+
 function channelList(D, cur) {
-  const mine = myChannels(D);
+  const mine = myChannels(D).filter(c => !c.direct);
   const others = D.canManageChannels ? D.chatChannels.filter(c => !c.member) : [];
   const item = c => h('button.chan', {
     class: [c.id === cur?.id && 'on', c.unread > 0 && 'unread'].filter(Boolean).join(' ') || null,
@@ -246,7 +275,8 @@ function channelList(D, cur) {
     mine.map(item),
     others.length > 0 && [h('div.chans-h.sub', tr('Not in')), others.map(c => h('button.chan.out', {
       onclick: () => { ui.chanEdit = c.id; ui.chanDraft = null; render(); }, title: tr('Manage'),
-    }, icon('hash'), h('span.chan-n', c.name)))]);
+    }, icon('hash'), h('span.chan-n', c.name)))],
+    privateList(D, cur));
 }
 
 export function viewChat(_id, query = {}) {
@@ -291,7 +321,7 @@ export function viewChat(_id, query = {}) {
   }
 
   const list = h('div.chat-list', {
-    role: 'log', 'aria-label': tr('Messages of #{name}', { name: cur.name }),
+    role: 'log', 'aria-label': tr('Messages of {name}', { name: chanRef(cur, D) }),
     onscroll: ev => {
       const el = ev.target;
       scrollTop = el.scrollTop;
@@ -301,7 +331,7 @@ export function viewChat(_id, query = {}) {
   },
   synced.length >= 100 && !olderDone.has(cur.id) && h('button.btn.sm.ghost.chat-older', { onclick: () => loadOlder(cur, msgs[0].id) }, tr('Earlier messages')),
   msgs.length ? rows : h('div.empty',
-    h('p', tr('No messages in #{name}.', { name: cur.name })),
+    h('p', cur.direct ? tr('No messages with {name} yet.', { name: chanName(cur, D) }) : tr('No messages in #{name}.', { name: cur.name })),
     h('p', tr('In a message '), h('code.k', '@project'), ' ', h('code.k', '#CODE'), ' ', h('code.k', '+person'),
       tr(' and '), h('code.k', '[['), tr(' to link a document, an entry or a contact: they become links.'))));
   // Scrolled up: a button to get back to the latest messages (shown by the .away class, see onscroll).
@@ -312,9 +342,9 @@ export function viewChat(_id, query = {}) {
     }, icon('up')));
 
   const input = h('textarea.chat-in', {
-    rows: 1, value: ui.chatDraft, 'aria-label': tr('Message in #{name}', { name: cur.name }),
+    rows: 1, value: ui.chatDraft, 'aria-label': tr('Message in {name}', { name: chanRef(cur, D) }),
     // On a phone the short one: the long placeholder would wrap and make the box two lines tall.
-    placeholder: matchMedia('(max-width: 899px)').matches ? tr('Message in #{name}…', { name: cur.name }) : tr('Message in #{name}… (@ # + and [[ to link)', { name: cur.name }),
+    placeholder: matchMedia('(max-width: 899px)').matches ? tr('Message in {name}…', { name: chanRef(cur, D) }) : tr('Message in {name}… (@ # + and [[ to link)', { name: chanRef(cur, D) }),
     'data-fk': 'chat-in', 'data-ac': 'chat', 'data-ac-only': '@#+', enterkeyhint: 'send',
     oninput: ev => { ui.chatDraft = ev.target.value; autosize(ev); box.classList.toggle('has', !!ev.target.value.trim()); },
     onkeydown: ev => {
@@ -342,7 +372,8 @@ export function viewChat(_id, query = {}) {
       channelList(D, cur),
       // Rows (one under the other) or bubbles: a choice of this device, Settings → Appearance.
       h('div.chat-main', { class: ui.chatStyle === 'bubbles' ? 'bubbles' : null },
-        h('div.chat-h', icon('hash'), h('b.chat-h-n', cur.name), h('span.muted.chat-h-who', whoText(cur, D)),
+        h('div.chat-h', icon(cur.direct ? (S.data.userById.get(otherOf(cur, D))?.bot ? 'bot' : 'user') : 'hash'), h('b.chat-h-n', chanName(cur, D)),
+          h('span.muted.chat-h-who', cur.direct ? tr('private: only the two of you') : whoText(cur, D)),
           // Muted: no notification for every message, only when you are mentioned (+person).
           h('button.icon-btn', {
             class: cur.muted ? 'on' : null, 'aria-pressed': String(!!cur.muted),
@@ -350,7 +381,7 @@ export function viewChat(_id, query = {}) {
             'aria-label': cur.muted ? tr('Muted') : tr('Mute'),
             onclick: () => act(() => api('POST', `/chat/channels/${cur.id}/mute`, { muted: !cur.muted }), cur.muted ? tr('#{name}: notifications for every message', { name: cur.name }) : tr('#{name} muted: notifications only when you are mentioned', { name: cur.name })),
           }, icon(cur.muted ? 'bell-off' : 'bell')),
-          D.canManageChannels && h('button.icon-btn', { title: tr('Manage'), 'aria-label': tr('Manage'), onclick: () => { ui.chanEdit = cur.id; ui.chanDraft = null; render(); } }, icon('settings'))),
+          D.canManageChannels && !cur.direct && h('button.icon-btn', { title: tr('Manage'), 'aria-label': tr('Manage'), onclick: () => { ui.chanEdit = cur.id; ui.chanDraft = null; render(); } }, icon('settings'))),
         editing,
         body,
         // The bots at work here, and what they ask (botAsks, botLive).
@@ -358,7 +389,7 @@ export function viewChat(_id, query = {}) {
         // Whoever can only read the channel has no bar to write.
         canWrite
           ? h('div.chat-bar', box)
-          : h('p.muted.chat-ro', icon('lock'), ' ', tr('In #{name} you can only read.', { name: cur.name })))));
+          : h('p.muted.chat-ro', icon('lock'), ' ', tr('In {name} you can only read.', { name: chanRef(cur, D) })))));
 }
 
 // ---------- bots: approvals and answers in progress ----------

@@ -198,6 +198,11 @@ const ICONS = {
   wait: '<path d="M7 3h10M7 21h10M8 3c0 5 8 6 8 9s-8 4-8 9M16 3c0 5-8 6-8 9s8 4 8 9"/>',
   chat: '<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v9a1.5 1.5 0 0 1-1.5 1.5H10l-5 4v-4h.5A1.5 1.5 0 0 1 4 14.5z"/><path d="M8 9h8M8 12h5"/>',
   help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17.5v.01"/>',
+  history: '<path d="M3.5 12a8.5 8.5 0 1 0 2.5-6M3.5 4v4h4"/><path d="M12 7.5V12l3 2"/>',
+  tag: '<path d="M3.5 12.6V4.5a1 1 0 0 1 1-1h8.1a1 1 0 0 1 .7.3l7.2 7.2a1 1 0 0 1 0 1.4l-8.1 8.1a1 1 0 0 1-1.4 0l-7.2-7.2a1 1 0 0 1-.3-.7Z"/><circle cx="8" cy="8" r="1.4"/>',
+  release: '<path d="M12 3 4 7v10l8 4 8-4V7z"/><path d="m4 7 8 4 8-4M12 11v10"/><path d="m8 5 8 4"/>',
+  play: '<path d="M7 4.5v15a.6.6 0 0 0 .9.5l12-7.5a.6.6 0 0 0 0-1L7.9 4a.6.6 0 0 0-.9.5Z"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
 };
 export const icon = (name, cls = '') =>
   h('span.ic', { class: cls || null, 'aria-hidden': 'true', html: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[name] || ''}</svg>` });
@@ -341,6 +346,18 @@ function indexData(d) {
     d.threadsOf.get(k).add(l.thread_id);
   }
   d.itemsOfProject = group(d.projectItems, 'project_id');
+  // The inventory's versions and releases (server/history.js), and whole trees linked to projects.
+  d.itemVersions ||= [];
+  d.releases ||= [];
+  d.releaseItems ||= [];
+  d.projectTrees ||= [];
+  d.versionsOf = group(d.itemVersions, 'item_id');
+  d.versionById = new Map(d.itemVersions.map(v => [v.id, v]));
+  d.releaseById = new Map(d.releases.map(r => [r.id, r]));
+  d.releasesOf = group(d.releases, 'item_id'); // by root item
+  d.releaseItemsOf = group(d.releaseItems, 'release_id');
+  d.treesOfProject = group(d.projectTrees, 'project_id');
+  d.projectsOfTree = group(d.projectTrees, 'item_id');
   d.extraProjectsOf = group(d.entryProjects, 'entry_id');
   d.projectsOfItem = group(d.projectItems, 'item_id');
   d.subprojects = group(d.projects.filter(p => p.parent_id && d.projectById.has(p.parent_id)), 'parent_id');
@@ -748,6 +765,18 @@ export const docFileUrl = (d, { inline = false } = {}) => d.src
   || `api/docs/${d.id}/file?v=${(d.sha256 || '').slice(0, 12)}${inline ? '&inline=1' : ''}`;
 
 // The colour picked by hand if there is one, otherwise the automatic one.
+// An item's last version, and whether it changed after it (its history goes further: items.head).
+export const lastVersion = it => (S.data?.versionsOf.get(it.id) || []).at(-1) || null;
+export const changedSince = it => { const v = lastVersion(it); return !v || (it.head ?? 0) > v.history_id; };
+// The items of a tree: the root and its components at any depth (as the server's treeItems).
+export function treeOf(rootId) {
+  const D = S.data;
+  const seen = new Set();
+  const walk = id => { if (seen.has(id) || !D.itemById.has(id)) return; seen.add(id); for (const l of D.childItems.get(id) || []) walk(l.child_id); };
+  walk(rootId);
+  return [...seen];
+}
+
 export const projHue = p => p?.hue ?? hue(p?.tag ?? '');
 // For a typed @tag: the project's colour if it exists, otherwise the one it will get.
 export const tagStyle = tag => {
