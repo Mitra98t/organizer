@@ -12,8 +12,10 @@ import (
 	_ "organizer/internal/documents"     // api.js: documents, uploads, notes on documents, doc kinds
 	_ "organizer/internal/entries"       // api.js: entries, projects, inventory, shares, refs, backlinks, archive
 	_ "organizer/internal/feedback"      // feedback.js, feedback-export.js
+	_ "organizer/internal/mail"          // mail.js, maildata.js
 	_ "organizer/internal/notifications" // notifications.js
 	_ "organizer/internal/push"          // push.js
+	_ "organizer/internal/thunderbird"   // thunderbird.js
 	_ "organizer/internal/tokens"        // tokens.js
 	_ "organizer/internal/trash"         // trash.js
 	_ "organizer/internal/usage"         // usage.js
