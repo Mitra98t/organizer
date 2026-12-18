@@ -74,7 +74,7 @@ In `/api/sync` each object has `shared_all`, and `shares` lists `{kind, obj_id, 
 
 | | |
 |---|---|
-| `GET /api/info` | `{app, version, api}`, without authentication |
+| `GET /api/info` | `{app, version, api, minApp}`, without authentication. `minApp` (Go server): the oldest version of the native app it works with; an older app asks to be updated |
 | `GET /api/export` | `.zip` with `organizer-export.json` and `files/`: the workspace's inventory and documents and what the requester created (areas they can read) |
 | `POST /api/import` | body: the `.zip` of an export → summary (`articoli` new items, `articoliUniti` items already present, `documenti`, `voci` entries, `progetti`, `progettiUniti`, `contatti`, `contattiUniti`, `note`, `conversazioni`, `saltati` skipped areas); adds without overwriting, only in the areas where they can write |
 | `GET /api/me` | account, active workspace (`id`, `name`, `role`) and list of workspaces |
