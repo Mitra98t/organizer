@@ -62,6 +62,16 @@ func (s *stream) ended() bool {
 
 func (s *stream) end() { s.once.Do(func() { close(s.done) }) }
 
+// closing is closed at shutdown (CloseAll): every stream ends, as the requests in progress finish; the streams never
+// would, and the server would wait its whole grace time for them.
+var (
+	closing     = make(chan struct{})
+	closingOnce sync.Once
+)
+
+// CloseAll ends the streams towards the computers (at shutdown). They reconnect to the next server by themselves.
+func CloseAll() { closingOnce.Do(func() { close(closing) }) }
+
 // heartbeat: the computer takes a silence of 75 s for a dead connection (after a sleep, say); proxies too.
 var heartbeat = 25 * time.Second
 
@@ -93,6 +103,8 @@ func (s *stream) serve(w http.ResponseWriter, r *http.Request, first string) {
 	for {
 		select {
 		case <-r.Context().Done():
+			return
+		case <-closing:
 			return
 		case m := <-s.out:
 			if !write(m) {
