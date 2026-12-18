@@ -7,11 +7,15 @@ import (
 	_ "organizer/internal/appicons"      // appicons.js
 	_ "organizer/internal/backup"        // backup.js (snapshot.js is the snapshot command)
 	_ "organizer/internal/chat"          // chat.js, chatdata.js
+	_ "organizer/internal/contacts"      // contacts.js
 	_ "organizer/internal/core"          // api.js: setup, login, invites, me, events, sync, workspace admin
+	_ "organizer/internal/documents"     // api.js: documents, uploads, notes on documents, doc kinds
+	_ "organizer/internal/entries"       // api.js: entries, projects, inventory, shares, refs, backlinks, archive
 	_ "organizer/internal/feedback"      // feedback.js, feedback-export.js
 	_ "organizer/internal/notifications" // notifications.js
 	_ "organizer/internal/push"          // push.js
 	_ "organizer/internal/tokens"        // tokens.js
+	_ "organizer/internal/trash"         // trash.js
 	_ "organizer/internal/usage"         // usage.js
 	_ "organizer/internal/webpage"       // webpage.js, remote.js
 	_ "organizer/internal/workspaces"    // workspaces.js
