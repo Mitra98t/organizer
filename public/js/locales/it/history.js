@@ -38,7 +38,10 @@ export default {
   'Nothing changed since {tag}': 'Niente è cambiato da {tag}',
   'New version': 'Nuova versione',
   'Freeze this tree: the version of each of its items': 'Congela questo albero: la versione di ognuno dei suoi articoli',
-  'Release the tree': 'Rilascia l\'albero',
+  'Back to the trees': 'Torna agli alberi',
+  'The last release of {code}': 'L\'ultimo rilascio di {code}',
+  '1 release': '1 rilascio',
+  '{n} releases': '{n} rilasci',
   'changed since {tag}': 'modificato da {tag}',
   'as {tag}': 'come {tag}',
   'No versions yet. When the item is as it should be (description, components, documents), New version gives that state a name.': 'Ancora nessuna versione. Quando l\'articolo è come deve essere (descrizione, componenti, documenti), Nuova versione dà un nome a quello stato.',
@@ -71,6 +74,7 @@ export default {
 
   // releases
   Release: 'Rilascio',
+  'Release||to release': 'Rilascia',
   'Release "{name}" made': 'Rilascio "{name}" creato',
   'Release of {code}': 'Rilascio di {code}',
   'A release freezes the tree as it is delivered (a machine, a batch): for each item the version used. Later changes do not touch it; its files stay downloadable as they were.': 'Un rilascio congela l\'albero come viene consegnato (una macchina, un lotto): per ogni articolo la versione usata. Le modifiche successive non lo toccano; i suoi file restano scaricabili com\'erano.',

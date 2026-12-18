@@ -1179,7 +1179,18 @@ function itemTrees(items) {
       onclick: () => { ui.treeFocus = null; render(); } })),
     !roots.length ? empty(h('p', tr('No item contains others.')), h('p', tr('Components are added on the item\'s page, Composition section.')))
       : !shown.length ? empty(h('p', tr('No tree contains items matching the filter.')))
-        : shown.map(r => h('section.g-tree', h('ul.g-root', node(r, new Set(), String(r.id), true)))));
+        : shown.map(r => h('section.g-tree', treeHead(r), h('ul.g-root', node(r, new Set(), String(r.id), true)))));
+}
+
+// Top left of a tree: its release (the versions of all its items frozen, see history.js) and the last one made.
+function treeHead(root) {
+  const rels = S.data.releasesOf.get(root.id) || [];
+  const last = rels.at(-1);
+  return h('div.g-tree-h',
+    can('magazzino', 'write') && h('a.btn.sm', { href: `#/rilascio/nuovo?root=${root.id}`, title: tr('Freeze this tree: the version of each of its items') }, icon('release'), tr('Release||to release')),
+    last ? h('a.g-rel', { href: `#/rilascio/${last.id}`, title: tr('The last release of {code}', { code: root.code }) },
+      icon('release'), h('b', last.name), h('span.muted', ` · ${fmtDay(localDay(last.created_at))}`), rels.length > 1 && h('span.muted', ` · ${trn(rels.length, '1 release', '{n} releases')}`))
+      : h('span.muted', tr('never released')));
 }
 
 async function uploadDocs(it, files) {

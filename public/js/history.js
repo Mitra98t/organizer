@@ -151,7 +151,7 @@ export function viewHistory(id, query = {}) {
   return empty();
 }
 
-// The column: what can be done (new version, release of the tree), the versions, the releases, and the changes newest
+// The column: a new version, the versions, the releases, and the changes newest
 // first; a click on a change opens it there (the item as it was, its note).
 export function histPanel(it, query = {}) {
   const D = S.data;
@@ -160,7 +160,6 @@ export function histPanel(it, query = {}) {
   const changed = changedSince(it);
   const vers = (D.versionsOf.get(it.id) || []).slice().reverse();
   const usedIn = v => D.releaseItems.filter(x => x.version_id === v.id).map(x => D.releaseById.get(x.release_id)).filter(Boolean);
-  const isRoot = (D.childItems.get(it.id) || []).length > 0;
   const own = (D.releasesOf.get(it.id) || []).slice().reverse();
   const inOthers = D.releaseItems.filter(x => x.item_id === it.id).map(x => D.releaseById.get(x.release_id)).filter(r => r && r.item_id !== it.id);
   const at = +(query.at || 0);
@@ -172,7 +171,6 @@ export function histPanel(it, query = {}) {
   const actions = h('div.hp-actions',
     h('button.btn.primary', { onclick: () => makeVersion(it), disabled: !w || (!changed && vers.length > 0), title: !changed && vers.length ? tr('Nothing changed since {tag}', { tag: vers[0].tag }) : null },
       icon('tag'), tr('New version')),
-    isRoot && h('a.btn.ghost', { href: `#/rilascio/nuovo?root=${it.id}`, title: tr('Freeze this tree: the version of each of its items') }, icon('release'), tr('Release the tree')),
     h('span.grow'),
     vers.length > 0 && h('span.muted', changed ? tr('changed since {tag}', { tag: vers[0].tag }) : tr('as {tag}', { tag: vers[0].tag })));
   const versions = h('div.hp-block',
@@ -326,7 +324,7 @@ function releasePlanner(rootId) {
   };
   return h('div.view.rel-page', { class: roClass(can('magazzino', 'write')) },
     h('div.head',
-      h('a.icon-btn', { href: `#/i/${root.id}`, title: tr('Back to {code}', { code: root.code }) }, icon('back')),
+      h('a.icon-btn', { href: '#/magazzino', title: tr('Back to the trees') }, icon('back')),
       h('div.h-title.hist-title', icon('release'), ' ', tr('Release of {code}', { code: root.code }))),
     h('p.muted', tr('A release freezes the tree as it is delivered (a machine, a batch): for each item the version used. Later changes do not touch it; its files stay downloadable as they were.')),
     h('div.grid',
@@ -352,8 +350,8 @@ function releasePlanner(rootId) {
           vers.filter(v => !(v === last && !changedSince(it))).map(v => h('option', { value: v.id, selected: dr.pick[it.id] === v.id }, `${v.tag} · ${fmtDay(localDay(v.created_at))}${v.note ? ` · ${v.note}` : ''}`))));
       })),
     h('div.toolbar',
-      h('button.btn.primary', { onclick: submit }, icon('release'), tr('Release')),
-      h('a.btn.ghost', { href: `#/i/${root.id}` }, tr('Cancel'))));
+      h('button.btn.primary', { onclick: submit }, icon('release'), tr('Release||to release')),
+      h('a.btn.ghost', { href: '#/magazzino' }, tr('Cancel'))));
 }
 
 function loadRelease(id) {
@@ -479,7 +477,7 @@ export function projectTreesSection(p, ids) {
         rel ? h('a', { href: `#/rilascio/${rel.id}` }, icon('release'), ` ${rel.name} · ${fmtDay(localDay(rel.created_at))}`) : h('span.muted', tr('never released'))),
       h('div.tree-card-a',
         h('a.btn.sm.ghost', { href: '#/magazzino', onclick: () => { ui.itemView = 'tree'; ui.treeFocus = it.id; } }, icon('tree'), tr('Tree')),
-        can('magazzino', 'write') && h('a.btn.sm', { href: `#/rilascio/nuovo?root=${it.id}` }, icon('release'), tr('Release'))));
+        can('magazzino', 'write') && h('a.btn.sm', { href: `#/rilascio/nuovo?root=${it.id}` }, icon('release'), tr('Release||to release'))));
   };
   const trees = [...own, ...subs];
   const rels = D.releases.filter(r => trees.some(t => t.id === r.item_id)).slice().reverse();

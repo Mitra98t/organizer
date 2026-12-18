@@ -3,6 +3,9 @@
 What's new in each version, most recent first. Versions are the git tags (`v0.7`, `v0.6.2`…); the number in `package.json` is the same.
 Updating needs nothing by hand: the database migrates by itself at startup (the schema version is given when it changes).
 
+## 0.35.0-rc.2 — 2026-12-18
+- **Releasing a tree from the trees**: in the inventory's tree view each tree has **Release** at its top left, with its last release; it left the History & versions column.
+
 ## 0.35.0-rc.1 — 2026-12-18
 - **History & versions in a column on the right**: the button at the top of the item's page opens it beside the page (Esc closes it): new version, release of the tree, versions, releases and the changes; a change opens there with the item as it was. The section Versions and releases left the page; the old history page leads here.
 - **A note on each change** of the history: why, what was tried, test results. Anyone writes it on the change opened; it shows in the timeline and in the project's activity. CLI: `org item history CODE --note TEXT [--at ID]`. Schema version 35.

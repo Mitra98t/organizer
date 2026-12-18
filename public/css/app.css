@@ -1120,6 +1120,11 @@ body.idnd .cat-new { display: block; }
   overflow-x: auto; padding: var(--sp-4) var(--sp-5); border-radius: var(--radius); border: 1px solid var(--line);
   background: radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--muted) 22%, transparent) 1px, transparent 0) 0 0 / 18px 18px, var(--panel);
 }
+/* Its release, top left: it stays there when the tree scrolls sideways. */
+.g-tree-h { position: sticky; left: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; width: max-content; max-width: 100%; margin-bottom: var(--sp-3); font-size: 13px; }
+.g-rel { display: inline-flex; align-items: center; gap: 4px; color: var(--text); text-decoration: none; }
+.g-rel:hover b { text-decoration: underline; }
+.g-rel .ic { width: 14px; height: 14px; color: var(--accent); }
 .g-tree ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; justify-content: center; }
 .g-tree li { display: flex; align-items: center; position: relative; padding: 4px 0; }
 /* From the parent a line goes to the children's column… */
