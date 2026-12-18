@@ -1,5 +1,6 @@
 // Push notifications: the message encrypted for the device (RFC 8291) and the VAPID signature, sent to a fake local
 // push service that checks them as the real one would.
+// Unit test importing server/push.js: it tests Node internals, it is not part of the HTTP contract (see test/README.md).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

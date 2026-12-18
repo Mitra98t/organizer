@@ -3,22 +3,14 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
-import net from 'node:net';
 import path from 'node:path';
-import { spawn, execFile } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { root, serverBin, startServer } from './helpers/server.js';
 
-const root = path.resolve(import.meta.dirname, '..');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'organizer-cli-test-'));
-let server;
+let srv;
 let url;
-
-const freePort = () => new Promise(resolve => {
-  const s = net.createServer().listen(0, '127.0.0.1', () => {
-    const { port } = s.address();
-    s.close(() => resolve(port));
-  });
-});
 
 // org with the configuration in a temporary folder; input = stdin.
 async function org(args, { input, env = {} } = {}) {
@@ -44,22 +36,16 @@ const call = (method, p, { body, token, cookie, signal, headers = {} } = {}) => 
 
 const config = () => JSON.parse(fs.readFileSync(path.join(dir, 'config/organizer/cli.json'), 'utf8'));
 
+// The server's data in this test's folder: the feedback export below reads it.
 before(async () => {
-  const port = await freePort();
-  url = `http://127.0.0.1:${port}`;
-  server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/index.js'], {
-    cwd: root, env: { ...process.env, DATA_DIR: path.join(dir, 'data'), PORT: String(port), HOST: '127.0.0.1' }, stdio: 'ignore',
-  });
-  for (let i = 0; i < 50; i++) {
-    if (await fetch(`${url}/healthz`).then(r => r.ok, () => false)) break;
-    await new Promise(r => setTimeout(r, 100));
-  }
+  srv = await startServer({ dataDir: path.join(dir, 'data'), setup: false });
+  url = srv.url;
   const r = await call('POST', '/setup', { body: { username: 'fede', password: 'test-password' } });
   assert.equal(r.status, 200);
 });
 
-after(() => {
-  server?.kill();
+after(async () => {
+  await srv?.stop();
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -738,11 +724,14 @@ test('feedback: text and screenshots, seen by whoever runs the instance, export'
   const img = await fetch(`${url}/api/feedback/files/${f.files[0].id}`, { headers: { Authorization: `Bearer ${token}` } });
   assert.deepEqual(Buffer.from(await img.arrayBuffer()), png);
 
-  const out = path.join(dir, 'fb');
-  await promisify(execFile)(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(root, 'server/feedback-export.js'), out],
-    { env: { ...process.env, DATA_DIR: path.join(dir, 'data') } });
-  const [sub] = fs.readdirSync(out);
-  assert.match(fs.readFileSync(path.join(out, sub, 'feedback.md'), 'utf8'), /the Send button does not respond[\s\S]*1-screen\.png/);
+  // The export (make feedback) is a Node tool reading the data folder, not the HTTP API: only with the Node server.
+  if (!serverBin) {
+    const out = path.join(dir, 'fb');
+    await promisify(execFile)(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(root, 'server/feedback-export.js'), out],
+      { env: { ...process.env, DATA_DIR: path.join(dir, 'data') } });
+    const [sub] = fs.readdirSync(out);
+    assert.match(fs.readFileSync(path.join(out, sub, 'feedback.md'), 'utf8'), /the Send button does not respond[\s\S]*1-screen\.png/);
+  }
   await call('PATCH', `/feedback/${id}`, { token, body: { status: 'done' } });
   assert.deepEqual(await call('GET', '/feedback', { token }).then(json), []);
 });

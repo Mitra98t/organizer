@@ -4,22 +4,12 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
-import net from 'node:net';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { root, startServer } from './helpers/server.js';
 
-const root = path.resolve(import.meta.dirname, '..');
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'organizer-bots-test-'));
-let server;
+let srv;
 let url;
 let cookie;
-
-const freePort = () => new Promise(resolve => {
-  const s = net.createServer().listen(0, '127.0.0.1', () => {
-    const { port } = s.address();
-    s.close(() => resolve(port));
-  });
-});
 
 // As the person (cookie) or with a token (bearer), optionally asking for a workspace.
 async function req(method, p, body, { token, ws } = {}) {
@@ -33,27 +23,11 @@ async function req(method, p, body, { token, ws } = {}) {
 }
 
 before(async () => {
-  const port = await freePort();
-  url = `http://127.0.0.1:${port}`;
-  server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/index.js'], {
-    cwd: root, stdio: 'ignore', env: { ...process.env, DATA_DIR: path.join(dir, 'data'), PORT: String(port), HOST: '127.0.0.1' },
-  });
-  for (let i = 0; i < 50; i++) {
-    if (await fetch(`${url}/healthz`).then(r => r.ok, () => false)) break;
-    await new Promise(r => setTimeout(r, 100));
-  }
-  const r = await fetch(`${url}/api/setup`, {
-    method: 'POST', headers: { 'X-Requested-With': 'organizer', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username: 'fede', password: 'test-password' }),
-  });
-  assert.equal(r.status, 200);
-  cookie = r.headers.get('set-cookie').split(';')[0];
+  srv = await startServer();
+  ({ url, cookie } = srv);
 });
 
-after(() => {
-  server?.kill();
-  fs.rmSync(dir, { recursive: true, force: true });
-});
+after(() => srv?.stop());
 
 test('bots: one per workspace, with its own token; nothing outside it', async () => {
   const A = (await req('GET', '/me')).body.workspace.id;
