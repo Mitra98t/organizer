@@ -12,6 +12,16 @@ import (
 	"organizer/internal/mcp"
 )
 
+// Errors in the caller's language (X-Lang, as for the API).
+func TestLanguage(t *testing.T) {
+	w := newWorld(t)
+	_, bot := w.agent(t, w.fede, "fedebot", map[string]any{"tools": []any{"whoami"}})
+	bot.Headers["X-Lang"] = "it"
+	if e := modern(t, bot).refused("task_list", nil); e != "Non puoi usare lo strumento task_list: è fuori dai tuoi permessi (whoami dice cosa puoi fare)" {
+		t.Errorf("in Italian: %q", e)
+	}
+}
+
 // tools/list follows the policy: areas, levels, the tools list; a tool outside it cannot be called either.
 func TestToolsFollowThePolicy(t *testing.T) {
 	w := newWorld(t)

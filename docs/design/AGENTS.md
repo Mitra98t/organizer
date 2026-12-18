@@ -127,9 +127,10 @@ so the policy filters `tools/list` and every call in one place:
   from their mail client and the conversation becomes theirs, as in 0.35.0-rc.3), `notification_list`.
 - **Resources**: documents as text and items as JSON (`organizer://item/SCH-042`), for clients that use resources.
 
-`/.well-known/mcp.json` and Settings → Agents give ready-to-paste config snippets per client:
+Settings → Agents gives ready-to-paste config snippets per client (`GET /api/agents/:id/connect`):
 `claude mcp add --transport http organizer https://…/mcp --header "Authorization: Bearer …"`, Codex
-`config.toml`, Qwen/Gemini `settings.json`.
+`config.toml`, Qwen/Gemini `settings.json`. (No `/.well-known/mcp.json`: the specification defines no discovery
+document.) What was built, and how: `docs/API.md`, *MCP*.
 
 ## Runner (desktop app)
 
@@ -176,6 +177,29 @@ one release of overlap.
    `scope: owner` (all they see), `owner-own` (only what the owner created, not what others shared), `own` (only what
    the agent created or was shared with it).
 2. A person's task board is private, admins included, like their entries.
+3. The MCP server is written by hand (package `mcp`), not with the official Go SDK: the SDK's HTTP handler owns the
+   exchange and runs the tools in its own goroutines, apart from the router's request, while here a tool must run in
+   that request (its user narrowed by the guard, its workspace and write lock, the items' history written at its end).
+   The subset is small; two official clients (TypeScript SDK 1.32 and client 2.6) and Claude Code 2.1 were run against
+   it.
+4. Both protocol eras on one endpoint: 2026-07-28 (stateless, per-request `_meta` and mirrored headers) and 2025-03-26
+   to 2025-11-25 (`initialize`, `Mcp-Session-Id` in memory). Claude Code 2.1 speaks the first; Codex 0.162 and the
+   TypeScript SDK 1.x the second. The server sends nothing on its own: `GET /mcp` is `405`, no `listChanged`, no
+   subscriptions; an agent learns what is new with `inbox(wait=60)`, a long-poll that costs nothing against its
+   requests per hour.
+5. Approvals are asked per tool call (the tool's action, or `share` / `item.qty` from its arguments), with the tool
+   and its arguments as what the owner reads; the routes a tool runs then do not ask again (`agents.PreApproved`).
+   The same call repeated after an *allow* goes through once.
+6. A tool that changes something runs the app's own route in the same request (no HTTP to itself): links, validation,
+   notifications and history stay in one place. Reading is SQL with the visibility conditions of `vis`, as
+   `/api/sync`.
+7. Keeping in touch is not work: `GET /api/sync`, `GET /api/events`, `GET /api/me` and the inbox's long-polls are in
+   the log but not counted against `maxPerHour`.
+8. A person who names someone else's agent (`+name`) in a channel without a link is not refused: the message is for
+   everyone there. The agent is not told (`chat.Reaches`) and the answer lists it in `unreached`. An agent still needs
+   a link to mention anyone, and private chats, assignments and shares still need one.
+9. Notification addresses `#/impostazioni/agenti` (approvals, links) and `#/agenti/task/ID` (tasks) stay: the app
+   builds those pages.
 
 ## Open questions
 

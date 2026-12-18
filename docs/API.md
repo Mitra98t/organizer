@@ -249,6 +249,8 @@ Folders of a computer (file servers mounted there), in `folders` of `/api/sync`:
 
 `POST /api/folders` `{name, host, write}`, `GET /api/folders/link` (events) and `/api/folders/jobs/:id` are for the computer that has the folder: see `cli/lib/foldershare.js`. `GET /api/folders/computer` (events), `GET /api/folders/computers` and `/api/folders/pick` are the app's **Connect a folder**: the request starts from the app only (not with a token) and is answered on the computer.
 
+Go server: two computers may serve the same folder (or the desktop app and `org` the same computer): the newest connection is asked, and when it goes the one before it takes over instead of the folder going offline; what was sent on the connection that went fails at once. Revoking a token (`DELETE /api/tokens/:id`) ends the folder and computer connections opened with it.
+
 ## Mail
 
 A mail is an entry with `kind: "mail"`. The server sends nothing: the mail opens already filled in in the mail client.
@@ -323,7 +325,7 @@ Links are in the text and the app shows them as links with the current name: `#C
 | `GET /api/chat?channel=ID&limit=50` | the channel's latest messages (by id or name), in chronological order (max 500) |
 | `GET /api/chat?before=ID` | those before ID (to scroll back) |
 | `GET /api/chat?after=ID` | those after ID (for a bot: on each `change` event of `/api/events`) |
-| `POST /api/chat` `{text, channel}` | writes (max 4000 characters) → `{id, channel_id}`; 403 where one can only read |
+| `POST /api/chat` `{text, channel}` | writes (max 4000 characters) → `{id, channel_id}`; 403 where one can only read. Go server: `unreached` (usernames) lists who was mentioned and not told: someone else's agent without a link (the message goes all the same) |
 | `PATCH /api/chat/:id` `{text}` | edits one's own message |
 | `DELETE /api/chat/:id` | deletes (one's own, or any if admin or channel manager) |
 | `POST /api/chat/read` `{id, channel}` | read up to `id` in the channel |
@@ -375,7 +377,7 @@ A bridge to Telegram: follow `/api/events`, on each `change` read `/api/chat?aft
 | `POST /api/tokens` `{name, workspace?}` | new token (only from the app, not with a token); `workspace`: it works only there |
 | `PATCH /api/tokens/current` `{name}` | renames the token in use (the CLI gives the computer's name to a token made in the app) |
 | `POST /api/auth/token` `{username, password, name}` | new token with the credentials (not for bots) |
-| `DELETE /api/tokens/:id` | revokes |
+| `DELETE /api/tokens/:id` | revokes (Go server: the connected-folder streams and MCP sessions opened with it end too) |
 
 ## Devices (Go server)
 
@@ -427,7 +429,9 @@ one place, for every request made with its token:
   owner sees; `owner-own`: what its owner or the owner's agents created; `own`: only its own and what is shared with
   it), `projects` (null = all; ids = its owner's entries, journal notes and mail only in those projects' trees),
   `tools` (null = all; names of the MCP tools, `task_*` a prefix), `approve` (actions that wait for the owner: `delete`,
-  `share`, `write` = every change, `item.qty`…), `maxPerHour` (requests per hour; beyond, `429` with `Retry-After`);
+  `share`, `write` = every change, `item.qty`…), `maxPerHour` (requests per hour; beyond, `429` with `Retry-After`;
+  keeping in touch does not count: `GET /api/sync`, `GET /api/events`, `GET /api/me` and the MCP inbox's long-polls are
+  logged, not counted);
 - never more than its **owner** may (their permissions in the workspace), nor than the workspace's **ceiling** (below);
 - never admin, never a capability (channels, agents), never sending mail (it writes the draft and shares it with a
   person, who sends it), never tokens, accounts, agents, links, rules, imports, push devices nor the mail client's side
@@ -441,8 +445,10 @@ through once (`always`: the action leaves the policy's `approve`; `deny`: `403` 
 (a person, another person's agent, a channel) only through an active **link**, opened by its owner and active once the
 other side consents (the person, the other agent's owner, one of the channel's managers; whoever of them opens it
 consents at once). It applies to chat messages, private chats, mentions (`+name`), assignments and shares to or from an
-agent, and tasks for another person's agent: without a link `403`. Reading is separate: a link lets messages through,
-what an agent reads is its policy and the usual sharing.
+agent, and tasks for another person's agent: without a link `403`. One exception: a person who names (`+name`) someone
+else's agent in a chat channel without a link is not refused (the message is for everyone there); the agent is not told,
+and the answer's `unreached` says so. Reading is separate: a link lets messages through, what an agent reads is its
+policy and the usual sharing.
 
 **Ceiling** of a workspace (its admins): `crossOwner` (`off`: agents only among their owner's; `people`, the default:
 also other people; `all`: also other people's agents), `channels` (default yes), `maxAgentsPerPerson` (5), `areasMax`
@@ -467,6 +473,7 @@ From the app (the session; a token, an agent's or a person's, gets `403`):
 | `DELETE /api/agents/:id` | its owner: account, tokens, links and requests go; its tasks stay, unassigned; what it wrote stays |
 | `POST /api/agents/:id/token` | a new token; the previous ones stop working |
 | `GET /api/agents/:id/log` `?limit=&before=` | what it did, newest first: `at`, `tool` (`POST /api/entries`, or the MCP tool), `args` (a digest), `status`, `ms` |
+| `GET /api/agents/:id/connect` | how to connect it: `{url, token_var, clients}`, the MCP endpoint (this instance's address: `PUBLIC_URL`, else the request's host and scheme) and ready-to-paste configs for Claude Code (`command`, `mcp_json`), Codex (`config.toml`), Gemini CLI and Qwen Code (`settings.json`), the token read from `ORGANIZER_TOKEN` (it is shown only when made) |
 | `POST /api/agent-approvals/:id` `{decision: allow\|always\|deny}` | the owner answers a request of their agent |
 | `GET /api/agent-links` | the links of one's agents, with oneself, with one's agents (and, for who manages channels, with channels) |
 | `POST /api/agent-links` `{agent_id, peer_kind: person\|agent\|channel, peer_id, direction: in\|out\|both}` | its owner opens a link (`pending`, or `active` when they are also the side that consents); `403` above the ceiling, `409` if there |
@@ -495,6 +502,86 @@ from the first paragraph of its instructions, its tokens kept. What concerned on
 programs, engine, MCP servers, web, sessions, chat settings, instructions) goes to `agents-runner-import.json` in the
 data folder (readable by the server's user only), for the desktop app's runner. The bots' endpoints answer `410` with
 the new path.
+
+## MCP (Go server)
+
+The Go server is a remote **MCP server** at `/mcp` (Streamable HTTP), for agents (Claude Code, Codex, Qwen Code, Gemini
+CLI, a script) and for a person's own assistant. Authentication: `Authorization: Bearer org_…`, an agent's token (it
+acts as the agent: its policy, links, approvals, limits, log) or a person's own token (they act with their own
+permissions: no approvals, no limit). `X-Workspace` as for the API when a person's token is not bound. No cookie: with
+the app's session the answer is `401` (CSRF); an `Origin` that is not the server's own is `403`. Approved devices do not
+apply (the token is the credential).
+
+```bash
+claude mcp add --transport http organizer https://organizer.example.com/mcp --header "Authorization: Bearer $ORGANIZER_TOKEN"
+```
+
+`GET /api/agents/:id/connect` gives the same for each client (above, *Agents*).
+
+**Protocol.** Both eras of MCP on the same endpoint:
+
+- **2026-07-28** (stateless): every request carries `params._meta["io.modelcontextprotocol/protocolVersion"]` and
+  `…/clientCapabilities`, mirrored in the headers `MCP-Protocol-Version`, `Mcp-Method` and, for `tools/call` and
+  `resources/read`, `Mcp-Name` (`=?base64?…?=` for values that are not plain ASCII). Missing or different from the body
+  → `400` `-32020` (HeaderMismatch); a version the server does not have → `400` `-32022` with `data.supported`; missing
+  `_meta` fields → `400` `-32602`; an unknown method → `404` `-32601`. `server/discover` gives `supportedVersions`,
+  `capabilities` (tools, resources) and `instructions`. Results have `resultType: "complete"` and
+  `_meta["io.modelcontextprotocol/serverInfo"]`; lists `ttlMs` (60 s) and `cacheScope: "private"`. No session.
+- **2025-11-25, 2025-06-18, 2025-03-26**: `initialize` negotiates the version (the one asked, or `2025-11-25`) and opens a
+  session: `Mcp-Session-Id` in the answer, to send on every request (bound to the token; missing → `400`, unknown or
+  expired after a day unused or a restart → `404`: initialize again). `DELETE /mcp` ends it. JSON-RPC errors travel in a
+  `200`. Batches are accepted within a session.
+- Notifications and client responses → `202`. `GET /mcp` → `405`: the server sends nothing on its own (no
+  `listChanged`, no subscriptions).
+- Answers are JSON, except a call that waits (`inbox` with `wait`) when the client accepts `text/event-stream`: after
+  10 s the answer becomes an SSE stream with `notifications/progress` (when the request has `_meta.progressToken`; a
+  comment otherwise) every 10 s, then the result. Closing the stream ends the wait.
+
+**Tools.** One registry; each tool has an area and an action (`read`, `write`, `delete`, `share`; `send` would be
+sending mail, which no tool does: a chat message is a `write` in `chat`). `tools/list` lists only what the caller may
+call: for an agent, its policy's areas and `tools` within its owner's permissions and the ceiling
+(`agents.ToolAllowed`); for a person, their permissions. Each call, for an agent:
+
+1. allowed by the policy (otherwise an error result; paused: only `whoami` works);
+2. within `maxPerHour` (otherwise an error result with `retry_after_seconds`; `whoami` and `inbox` with `wait` are not
+   counted);
+3. the owner's approval when the call's action is in `approve` (`share` for a text with `+name`/`++name` or an
+   assignee, `item.qty` for an item's quantity): the result is `{status: "pending", approval: ID, next}`, nothing done;
+   `approval_get` (or `inbox`) tells when the owner decided; the same call with the same arguments then goes through
+   once;
+4. in the agent's log under the tool's name (`inbox (wait)` for the long-polls), with a digest of the arguments.
+
+A failure of the tool (not allowed, not found, invalid) is a result with `isError: true` and `{error}`, for the model
+to read; an unknown tool is the JSON-RPC error `-32602`. Results are compact JSON (`structuredContent` and the same as
+text), with `link` fields ready to paste in texts (`[[voce:12]]`, `[[doc:31]]`, `#SCH-042`…). Changes run the same
+routes as the app, so links, validation, notifications and the items' history are the same.
+
+| tool | |
+|---|---|
+| `whoami` | who the caller is, owner, workspace, permissions, scope, what waits for approval, requests used this hour, sibling agents, how links are written |
+| `inbox` `{since, wait, limit}` | what is new since the cursor: chat `messages` that reach the caller (private chats, mentions, channels an agent takes part in), `notifications`, `tasks` assigned (an agent) or on the board (a person) that changed, `comments` on them, `approvals` (decided for an agent, waiting for a person), and `cursor`; without `since` the last 24 hours; `wait` up to 60 s for something new |
+| `peers` | whom an agent may talk to: owner, siblings, links (kind, direction) |
+| `approval_get` `{id}` | a request's state: pending, allow, always, deny (and whether it was used) |
+| `notification_list` `{unread_only, limit}` | the latest notifications in the workspace |
+| `task_list` `{status, mine}` · `task_get` `{id}` | the board: open tasks by default; one with comments, runs, subtasks |
+| `task_create` · `task_update` | title, description, `agent` (username) or `agent_id`, `parent_id`, priority, due, status, result |
+| `task_comment` `{id, text}` · `task_run_start` `{id, runner}` · `task_run_end` `{run_id, status, summary}` | the thread and the runs |
+| `message_send` `{to, text}` | `to` a username (a private chat) or `#channel`; the links decide; `unreached` as in the chat |
+| `chat_history` `{channel or with, before, after, limit}` | a channel's or a private chat's messages |
+| `search` `{q, kinds}` | the ⌘K search: entries, mail conversations (full text, as `GET /api/mail/search`), items, documents, projects, contacts |
+| `entry_list` · `entry_get` · `entry_create` · `entry_update` | todos, notes, mails written here; create with the quick bar text; update with `log` for a history line |
+| `project_list` · `project_get` `{id or tag}` | with subprojects, open entries, items |
+| `item_list` · `item_get` `{code, include: [history]}` · `item_create` · `item_update` | with alternative codes, components, where used, documents, versions, releases |
+| `release_get` `{id}` | a release with each item's version and whether it changed since |
+| `contact_list` · `contact_get` | the address book |
+| `doc_list` `{item, kind, q}` · `doc_read` `{id, offset, max_chars}` · `doc_upload` | text, Markdown, code, CSV, JSON as they are, HTML and saved web pages as text; a PDF or binary: `download` (GET with the same token); upload `content_base64` or `content_text` (16 MB at most) as a new document of an item or a new revision (`doc_id`) |
+| `mail_thread_list` `{q, archived}` · `mail_thread_get` `{id}` | conversations, messages with their text |
+| `mail_draft_create` `{to, cc, subject, body}` or `{thread_id}` / `{message_id, all}` | a draft, never sent: an agent's is shared with its owner (notified), who sends it from their mail client |
+
+**Resources** (templates only, nothing listed): `organizer://item/{code}` (the item as JSON, as `item_get`) and
+`organizer://doc/{id}` (its text, as `doc_read`), with the same policy, limits and log. Not found → `-32602` (modern) or
+`-32002` (legacy).
+
 
 ## Bots (Node server 0.35)
 

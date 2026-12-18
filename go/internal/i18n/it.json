@@ -476,5 +476,18 @@
  "What waits for approval is a list of actions (delete, share, write…)": "Ciò che aspetta il permesso è un elenco di azioni (delete, share, write…)",
  "You have reached the agents a person may have in this workspace ({n})": "Hai raggiunto gli agenti che una persona può avere in questo spazio di lavoro ({n})",
  "The folder is not connected now: {host} must be on, with the Organizer desktop app or org running": "La cartella ora non è collegata: {host} deve essere acceso, con l'app desktop di Organizer o org in esecuzione",
- "The folder could not be connected: see the log of the Organizer desktop app or of org on {host}": "Non è stato possibile collegare la cartella: guarda il log dell'app desktop di Organizer o di org su {host}"
+ "The folder could not be connected: see the log of the Organizer desktop app or of org on {host}": "Non è stato possibile collegare la cartella: guarda il log dell'app desktop di Organizer o di org su {host}",
+ "A new mail needs to and subject (or reply with thread_id or message_id)": "Una mail nuova ha bisogno di to e subject (oppure rispondi con thread_id o message_id)",
+ "content_base64 is not base64": "content_base64 non è in base64",
+ "Give the file: content_base64, or content_text for a text file": "Dai il file: content_base64, oppure content_text per un file di testo",
+ "No one called {name} in this workspace": "Nessuno si chiama {name} in questo spazio di lavoro",
+ "Nothing to change": "Niente da cambiare",
+ "Nothing was done yet: your owner must approve it in the app. Call approval_get with this id (or wait for it in inbox), then call this tool again with the same arguments: an allow works once.": "Non è stato fatto ancora niente: chi ti possiede deve approvarlo nell'app. Chiama approval_get con questo id (o aspettalo in inbox), poi chiama di nuovo questo strumento con gli stessi argomenti: un permesso vale una volta.",
+ "Request not found (or more than a day old)": "Richiesta non trovata (o più vecchia di un giorno)",
+ "Say where it goes: item (a code) for a new document, doc_id for a new revision": "Di' dove va: item (un codice) per un documento nuovo, doc_id per una nuova revisione",
+ "The argument {name} is required": "L'argomento {name} è obbligatorio",
+ "This is not a cursor of inbox: pass the cursor it gave, or nothing": "Questo non è un cursore di inbox: passa il cursore che ti ha dato, o niente",
+ "Unknown tool: {name}": "Strumento sconosciuto: {name}",
+ "Write what to search for": "Scrivi cosa cercare",
+ "You may not use the tool {name}: it is outside your permissions (whoami tells what you may do)": "Non puoi usare lo strumento {name}: è fuori dai tuoi permessi (whoami dice cosa puoi fare)"
 }
