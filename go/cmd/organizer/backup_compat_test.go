@@ -70,10 +70,12 @@ func TestBackupsBetweenNodeAndGo(t *testing.T) {
 	}
 	now := util.Now()
 	ws.Exec("INSERT INTO entries (kind, title, created_at, updated_at) VALUES ('note', 'written by go', ?, ?)", now, now)
-	// The restore's inserts into items marked them in item_dirty (triggers); Node's flushHistory empties it at the end
-	// of every request, so a backup never has rows there (and restoring one that has fails on the triggers, in Node
-	// as in Go). TODO(history): drop this line once the history package's AfterWrite does it.
-	ws.Exec("DELETE FROM item_dirty")
+	// The restore's inserts into items marked them in item_dirty (triggers); the history's AfterWrite empties it at
+	// the end of the request, as Node's flushHistory does, so the backup has no rows there (restoring one that has
+	// fails on the triggers, in Node as in Go).
+	if ws.Get("SELECT 1 FROM item_dirty") != nil {
+		t.Fatal("item_dirty is not empty after the restore")
+	}
 	res := fede.Do("GET", "/api/admin/backup", nil)
 	fromGo, _ := io.ReadAll(res.Body)
 	res.Body.Close()

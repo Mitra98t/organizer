@@ -12,6 +12,7 @@ import (
 	_ "organizer/internal/documents"     // api.js: documents, uploads, notes on documents, doc kinds
 	_ "organizer/internal/entries"       // api.js: entries, projects, inventory, shares, refs, backlinks, archive
 	_ "organizer/internal/feedback"      // feedback.js, feedback-export.js
+	_ "organizer/internal/history"       // history.js (itemstate.js is db.ItemSnapshot)
 	_ "organizer/internal/notifications" // notifications.js
 	_ "organizer/internal/push"          // push.js
 	_ "organizer/internal/tokens"        // tokens.js
