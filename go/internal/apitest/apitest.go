@@ -36,8 +36,13 @@ type Server struct {
 // Start opens a new data folder (removed at the end of the test) and serves it.
 func Start(t testing.TB) *Server {
 	t.Helper()
-	dir := t.TempDir()
-	t.Setenv("DATA_DIR", filepath.Join(dir, "data"))
+	return Open(t, filepath.Join(t.TempDir(), "data"))
+}
+
+// Open serves an existing data folder (or a new one at dir), until the end of the test.
+func Open(t testing.TB, dir string) *Server {
+	t.Helper()
+	t.Setenv("DATA_DIR", dir)
 	config.Load()
 	accounts.Open()
 	srv := httptest.NewServer(server.Handler())

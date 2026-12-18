@@ -12,7 +12,8 @@ APP_PORT    ?= 8080
 
 .DEFAULT_GOAL := help
 .PHONY: help up down restart logs ps https wait check-data reset protect unprotect access requests agent agent-on agent-off agent-log demo seed backup backup-auto backup-schedule backup-unschedule backup-log restore \
-        users invite workspaces reset-password make-admin mail-helper mail-helper-uninstall feedback cli cli-uninstall tunnel tunnel-off tunnel-status shell info test dev dev-reset dev-demo confirm
+        users invite workspaces reset-password make-admin mail-helper mail-helper-uninstall feedback cli cli-uninstall tunnel tunnel-off tunnel-status shell info test dev dev-reset dev-demo confirm \
+        go-build go-test
 
 help: ## Shows this list
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[36m%-22s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -202,6 +203,15 @@ dev-reset: confirm ## DELETES the local data in ./data
 
 dev-demo: dev-reset ## Local data from scratch with the demo data (then: make dev)
 	DATA_DIR=data $(NODE) server/demo.js
+
+# ---------- the Go server (go/, being ported from server/) ----------
+go-build: ## Builds the Go server for this computer and for the Raspberry Pi: go/bin/organizer, go/bin/organizer-linux-arm64
+	cd go && go build -trimpath -o bin/organizer ./cmd/organizer
+	cd go && CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -o bin/organizer-linux-arm64 ./cmd/organizer
+	@ls -lh go/bin
+
+go-test: ## Runs the Go server's tests (go vet included; those that compare with the Node server need node)
+	cd go && go vet ./... && go test ./...
 
 confirm:
 	@if [ "$(CONFIRM)" != "1" ]; then \
