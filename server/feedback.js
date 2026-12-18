@@ -38,7 +38,7 @@ route('POST', '/api/feedback/:id/files', async ({ req, params, query, user }) =>
   if (f.user_id !== user.id || Date.now() - Date.parse(f.created_at) > 3600e3) fail(403, 'You cannot add files to this feedback');
   const mime = str(req.headers['content-type'], 100);
   if (!IMAGE.test(mime)) fail(400, 'Images only (PNG, JPEG, GIF, WebP)');
-  if (acc.prepare('SELECT COUNT(*) AS n FROM feedback_files WHERE feedback_id = ?').get(f.id).n >= MAX_FILES) fail(400, `Al massimo ${MAX_FILES} immagini`);
+  if (acc.prepare('SELECT COUNT(*) AS n FROM feedback_files WHERE feedback_id = ?').get(f.id).n >= MAX_FILES) fail(400, 'At most {n} images', { n: MAX_FILES });
   const stored = crypto.randomBytes(16).toString('hex');
   const dest = path.join(FEEDBACK_DIR, stored);
   let size = 0;

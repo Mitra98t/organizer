@@ -1259,7 +1259,9 @@ const attachment = name => `attachment; filename="${name.replace(/[^\x20-\x7e]|"
 export const INLINE_OK = /^(application\/pdf|image\/(png|jpeg|gif|webp)|text\/plain)$/;
 
 route('GET', '/api/docs/:id/file', async ({ res, params, query, user }) => {
-  const d = db.prepare('SELECT * FROM documents WHERE id = ?').get(+params.id);
+  // Not from the trash: a document there is out of reach like everywhere else (the history and the releases keep
+  // their files on their own routes).
+  const d = db.prepare('SELECT * FROM documents WHERE id = ? AND deleted_at IS NULL').get(+params.id);
   // A link to a file of a connected folder: read there (loaded here because folders.js imports this file).
   if (d?.folder_id) return (await import('./folders.js')).sendLinked(res, user, d, { inline: !!query.inline, name: downloadName(d) });
   if (!d?.stored) fail(404, 'Document not found');
