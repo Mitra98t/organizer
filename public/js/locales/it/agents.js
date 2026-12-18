@@ -158,7 +158,7 @@ export default {
   'Any MCP client with Streamable HTTP and a header; a script can also call the REST API with the same token (docs/API.md).': 'Qualsiasi client MCP con Streamable HTTP e un header; uno script può anche chiamare l\'API REST con lo stesso token (docs/API.md).',
   'Merge it into {file} (its mcpServers), or the same file in the project\'s folder.': 'Uniscilo a {file} (le sue mcpServers), oppure allo stesso file nella cartella del progetto.',
   'When nobody is typing': 'Quando nessuno scrive',
-  'Scheduled tasks and Run now are started by the runner of the Organizer desktop app on your computer, with this agent\'s program; or by the agent itself when it asks for its tasks (inbox, task_list).': 'I task programmati e Esegui ora li avvia l\'esecutore dell\'app Organizer per computer sul tuo computer, con il programma di questo agente; oppure l\'agente stesso quando chiede i suoi task (inbox, task_list).',
+  'Scheduled tasks and Run now are started by the Organizer desktop app on your computer, while it runs, with this agent\'s program. With the computer off nothing starts, and a time missed is skipped, not made up later. A connected agent also finds its tasks by itself (inbox, task_list).': 'I task programmati e Esegui ora li avvia l\'app Organizer per computer sul tuo computer, finché è aperta, con il programma di questo agente. Con il computer spento non parte nulla, e un orario mancato viene saltato, non recuperato dopo. Un agente collegato trova anche da solo i suoi task (inbox, task_list).',
   Other: 'Altro',
   'done||outcome': 'fatto',
   'refused||request': 'rifiutato',

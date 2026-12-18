@@ -574,7 +574,7 @@ function connectPane(D, a) {
             : tr('Merge it into {file} (its mcpServers), or the same file in the project\'s folder.', { file: client === 'qwen' ? '~/.qwen/settings.json' : '~/.gemini/settings.json' }))),
     h('section.ag-sec',
       h('h3', tr('When nobody is typing')),
-      h('p.muted', tr('Scheduled tasks and Run now are started by the runner of the Organizer desktop app on your computer, with this agent\'s program; or by the agent itself when it asks for its tasks (inbox, task_list).'))),
+      h('p.muted', tr('Scheduled tasks and Run now are started by the Organizer desktop app on your computer, while it runs, with this agent\'s program. With the computer off nothing starts, and a time missed is skipped, not made up later. A connected agent also finds its tasks by itself (inbox, task_list).'))),
   ];
 }
 
