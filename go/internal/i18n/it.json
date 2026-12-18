@@ -411,5 +411,8 @@
  "{actor} added a device: it needs your OK": "{actor} ha aggiunto un dispositivo: serve il tuo OK",
  "Only whoever runs the instance sees every device": "Solo chi gestisce l'istanza vede tutti i dispositivi",
  "Only whoever runs the instance can change this": "Solo chi gestisce l'istanza può cambiarlo",
- "Approved devices are turned off on this server (DEVICES=off)": "I dispositivi approvati sono disattivati su questo server (DEVICES=off)"
+ "Approved devices are turned off on this server (DEVICES=off)": "I dispositivi approvati sono disattivati su questo server (DEVICES=off)",
+ "Approved devices: {state}": "Dispositivi approvati: {state}",
+ "{name} has no approved device: approve a code for them (organizer devices approve CODE {name})": "{name} non ha dispositivi approvati: approva un codice per lui o lei (organizer devices approve CODICE {name})",
+ "\"{device}\" approved for {name}": "\"{device}\" approvato per {name}"
 }

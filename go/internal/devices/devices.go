@@ -345,10 +345,14 @@ func claimHere(c *api.Ctx, uid, by int64) int64 {
 	return id
 }
 
-// approve makes a device uid's and approved (by: who approved it).
+// approve makes a device uid's and approved (by: who approved it; 0 = the server's terminal).
 func approve(id, uid, by int64) {
+	var approver any
+	if by != 0 {
+		approver = by
+	}
 	accounts.Acc.Exec(`UPDATE devices SET user_id = ?, status = 'approved', approved_by = ?, approved_at = ?,
-    code_hash = NULL, code_nonce = NULL, code_expires = NULL WHERE id = ?`, uid, by, util.Now(), id)
+    code_hash = NULL, code_nonce = NULL, code_expires = NULL WHERE id = ?`, uid, approver, util.Now(), id)
 	attachTokens(uid)
 }
 

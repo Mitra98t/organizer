@@ -549,6 +549,34 @@ func TestRenameAndCountry(t *testing.T) {
 	}
 }
 
+func TestTerminalCommand(t *testing.T) {
+	s := apitest.StartDevices(t)
+	s.Setup("fede", pw)
+	lost, state := s.NewDevice("new laptop")
+	var out, errs strings.Builder
+	if code := devices.Command([]string{"approve", "AAAA-AAAA", "fede"}, &out, &errs); code != 1 {
+		t.Errorf("wrong code: exit %d", code)
+	}
+	if code := devices.Command([]string{"approve", state["code"].(string), "nobody"}, &out, &errs); code != 1 {
+		t.Errorf("unknown person: exit %d", code)
+	}
+	if code := devices.Command([]string{"approve", state["code"].(string), "fede"}, &out, &errs); code != 0 {
+		t.Fatalf("approve: exit %d %s", code, errs.String())
+	}
+	if _, st := lost.Login("fede", pw); st != 200 {
+		t.Errorf("login on the device approved from the terminal: %d", st)
+	}
+	out.Reset()
+	devices.Command(nil, &out, &errs)
+	if !strings.Contains(out.String(), "Approved devices: on") || !strings.Contains(out.String(), "new laptop") {
+		t.Errorf("list: %s", out.String())
+	}
+	devices.Command([]string{"off"}, &out, &errs)
+	if devices.Enabled() {
+		t.Error("still on")
+	}
+}
+
 func TestNames(t *testing.T) {
 	for ua, want := range map[string]string{
 		"Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:133.0) Gecko/20100101 Firefox/133.0":                                      "Firefox on macOS",
