@@ -1,0 +1,314 @@
+[
+ {
+  "id": "organizer",
+  "glyph": "classic",
+  "bg": "#0e1014",
+  "bg2": null,
+  "box": "#3a4150",
+  "mark": "#2fd2a2"
+ },
+ {
+  "id": "organizer-light",
+  "glyph": "classic",
+  "bg": "#f5f6f8",
+  "bg2": null,
+  "box": "#c9ced8",
+  "mark": "#0d9b74"
+ },
+ {
+  "id": "min-dark",
+  "glyph": "check",
+  "bg": "#000000",
+  "bg2": null,
+  "box": null,
+  "mark": "#ffffff"
+ },
+ {
+  "id": "min-light",
+  "glyph": "check",
+  "bg": "#ffffff",
+  "bg2": null,
+  "box": null,
+  "mark": "#111111"
+ },
+ {
+  "id": "min-green",
+  "glyph": "check",
+  "bg": "#2fd2a2",
+  "bg2": null,
+  "box": null,
+  "mark": "#052419"
+ },
+ {
+  "id": "min-dot",
+  "glyph": "dot",
+  "bg": "#0e1014",
+  "bg2": null,
+  "box": null,
+  "mark": "#2fd2a2"
+ },
+ {
+  "id": "min-ring",
+  "glyph": "ring",
+  "bg": "#f2f0eb",
+  "bg2": null,
+  "box": null,
+  "mark": "#1a1a1a"
+ },
+ {
+  "id": "min-tile",
+  "glyph": "tile",
+  "bg": "#15181e",
+  "bg2": null,
+  "box": null,
+  "mark": "#e5e8ee"
+ },
+ {
+  "id": "t-tokyonight",
+  "glyph": "classic",
+  "bg": "#16161e",
+  "bg2": null,
+  "box": "#49506b",
+  "mark": "#7aa2f7"
+ },
+ {
+  "id": "t-catppuccin",
+  "glyph": "classic",
+  "bg": "#181825",
+  "bg2": null,
+  "box": "#585b72",
+  "mark": "#cba6f7"
+ },
+ {
+  "id": "t-gruvbox",
+  "glyph": "classic",
+  "bg": "#1d2021",
+  "bg2": null,
+  "box": "#685f56",
+  "mark": "#b8bb26"
+ },
+ {
+  "id": "t-nord",
+  "glyph": "classic",
+  "bg": "#2e3440",
+  "bg2": null,
+  "box": "#677285",
+  "mark": "#88c0d0"
+ },
+ {
+  "id": "t-dracula",
+  "glyph": "classic",
+  "bg": "#21222c",
+  "bg2": null,
+  "box": "#626783",
+  "mark": "#bd93f9"
+ },
+ {
+  "id": "t-onedark",
+  "glyph": "classic",
+  "bg": "#21252b",
+  "bg2": null,
+  "box": "#555a66",
+  "mark": "#98c379"
+ },
+ {
+  "id": "t-rosepine",
+  "glyph": "classic",
+  "bg": "#191724",
+  "bg2": null,
+  "box": "#5c5971",
+  "mark": "#ebbcba"
+ },
+ {
+  "id": "t-kanagawa",
+  "glyph": "classic",
+  "bg": "#16161d",
+  "bg2": null,
+  "box": "#575369",
+  "mark": "#7e9cd8"
+ },
+ {
+  "id": "t-everforest",
+  "glyph": "classic",
+  "bg": "#232a2e",
+  "bg2": null,
+  "box": "#5f6a6a",
+  "mark": "#a7c080"
+ },
+ {
+  "id": "t-monokai",
+  "glyph": "classic",
+  "bg": "#19181a",
+  "bg2": null,
+  "box": "#5d5b5e",
+  "mark": "#ffd866"
+ },
+ {
+  "id": "t-ayumirage",
+  "glyph": "classic",
+  "bg": "#1f2430",
+  "bg2": null,
+  "box": "#525966",
+  "mark": "#ffcc66"
+ },
+ {
+  "id": "t-nightowl",
+  "glyph": "classic",
+  "bg": "#010e1a",
+  "bg2": null,
+  "box": "#3f5b74",
+  "mark": "#82aaff"
+ },
+ {
+  "id": "t-palenight",
+  "glyph": "classic",
+  "bg": "#1b1e2b",
+  "bg2": null,
+  "box": "#535874",
+  "mark": "#89ddff"
+ },
+ {
+  "id": "t-githubdark",
+  "glyph": "classic",
+  "bg": "#0d1117",
+  "bg2": null,
+  "box": "#50575f",
+  "mark": "#3fb950"
+ },
+ {
+  "id": "t-solarizeddark",
+  "glyph": "classic",
+  "bg": "#002b36",
+  "bg2": null,
+  "box": "#386570",
+  "mark": "#2aa198"
+ },
+ {
+  "id": "t-rosepinedawn",
+  "glyph": "classic",
+  "bg": "#f2e9e1",
+  "bg2": null,
+  "box": "#bbb7c1",
+  "mark": "#d7827e"
+ },
+ {
+  "id": "t-ayulight",
+  "glyph": "classic",
+  "bg": "#f3f4f5",
+  "bg2": null,
+  "box": "#c3c7cc",
+  "mark": "#fa8d3e"
+ },
+ {
+  "id": "t-latte",
+  "glyph": "classic",
+  "bg": "#e6e9ef",
+  "bg2": null,
+  "box": "#b0b4c1",
+  "mark": "#8839ef"
+ },
+ {
+  "id": "t-gruvboxlight",
+  "glyph": "classic",
+  "bg": "#f2e5bc",
+  "bg2": null,
+  "box": "#b6a68c",
+  "mark": "#79740e"
+ },
+ {
+  "id": "t-solarizedlight",
+  "glyph": "classic",
+  "bg": "#eee8d5",
+  "bg2": null,
+  "box": "#bfc1b3",
+  "mark": "#268bd2"
+ },
+ {
+  "id": "t-githublight",
+  "glyph": "classic",
+  "bg": "#f6f8fa",
+  "bg2": null,
+  "box": "#abb2ba",
+  "mark": "#1a7f37"
+ },
+ {
+  "id": "t-synthwave",
+  "glyph": "classic",
+  "bg": "#4a2370",
+  "bg2": "#1a1626",
+  "box": "#615684",
+  "mark": "#ff7edb"
+ },
+ {
+  "id": "t-vaporwave",
+  "glyph": "classic",
+  "bg": "#ff71ce",
+  "bg2": "#2f1a5c",
+  "box": "#675098",
+  "mark": "#01cdfe"
+ },
+ {
+  "id": "t-matrix",
+  "glyph": "classic",
+  "bg": "#000300",
+  "bg2": null,
+  "box": "#25632c",
+  "mark": "#00ff41"
+ },
+ {
+  "id": "t-amber",
+  "glyph": "classic",
+  "bg": "#120b02",
+  "bg2": null,
+  "box": "#634515",
+  "mark": "#ffb000"
+ },
+ {
+  "id": "t-cobalt2",
+  "glyph": "classic",
+  "bg": "#15232d",
+  "bg2": null,
+  "box": "#4e728c",
+  "mark": "#ffc600"
+ },
+ {
+  "id": "t-shadesofpurple",
+  "glyph": "classic",
+  "bg": "#1e1e3f",
+  "bg2": null,
+  "box": "#6560ab",
+  "mark": "#fad000"
+ },
+ {
+  "id": "t-halloween",
+  "glyph": "classic",
+  "bg": "#3a1d12",
+  "bg2": "#120c12",
+  "box": "#614e5e",
+  "mark": "#ff7518"
+ },
+ {
+  "id": "t-bubblegum",
+  "glyph": "classic",
+  "bg": "#ffc2e2",
+  "bg2": "#fff6fb",
+  "box": "#dba6c1",
+  "mark": "#ff4fa3"
+ },
+ {
+  "id": "t-sorbetto",
+  "glyph": "classic",
+  "bg": "#ffe0f0",
+  "bg2": "#dff7ee",
+  "box": "#bdbad8",
+  "mark": "#00b39b"
+ },
+ {
+  "id": "t-limonata",
+  "glyph": "classic",
+  "bg": "#fff27a",
+  "bg2": "#fbffe0",
+  "box": "#bac587",
+  "mark": "#7ab800"
+ }
+]
