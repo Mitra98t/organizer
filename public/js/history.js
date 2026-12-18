@@ -7,6 +7,7 @@ import {
   mdText, richField, lastVersion, changedSince, treeOf, kindLabel, dkAttrs, localDay, fmtLongDay, filterChip, can, roClass,
 } from './core.js';
 import { section } from './views.js';
+import { bumpTag, topSemver, BUMPS } from './semver.js';
 import { tr, trn, LOCALE } from './i18n.js';
 
 const empty = (...msg) => h('div.empty', ...msg);
@@ -43,30 +44,36 @@ export function changeLine(ch) {
 }
 
 // ---------- versions ----------
-// The name the next version gets (as the server's nextTag): the last one with its final number up by one, otherwise v1.
-export function nextTag(itemId) {
-  const tags = (S.data.versionsOf.get(itemId) || []).map(v => v.tag.toLowerCase());
-  const last = (S.data.versionsOf.get(itemId) || []).at(-1)?.tag;
-  const m = last?.match(/^(.*?)(\d+)$/);
-  for (let n = 1; ; n++) {
-    const tag = m ? `${m[1]}${+m[2] + n}` : `v${n}`;
-    if (!tags.includes(tag.toLowerCase())) return tag;
-  }
-}
+// The name the next version gets (as the server's nextTag): major.minor.patch, the highest one of the item with the
+// part chosen up by one; the first one is 1.0.0.
+export const nextTag = (itemId, bump = 'minor') => bumpTag((S.data.versionsOf.get(itemId) || []).map(v => v.tag), bump);
 
-// New version: of its state of now, or of a point of its history (historyId).
+// New version: of its state of now, or of a point of its history (historyId). Patch, minor or major proposes the name.
 export async function makeVersion(it, historyId = null) {
+  const tags = (S.data.versionsOf.get(it.id) || []).map(v => v.tag);
   const f = await askFields([
     { name: 'tag', label: tr('Version'), value: nextTag(it.id) },
+    topSemver(tags) && {
+      name: 'bump', type: 'choice', label: tr('Kind of change'), value: 'minor',
+      options: BUMPS.map(b => ({ value: b, label: `${BUMP_LABEL[b]()} ${bumpTag(tags, b)}` })),
+      onPick: (b, [tag]) => { tag.value = bumpTag(tags, b); },
+    },
     { name: 'note', label: tr('Note'), placeholder: tr('optional: what is in this version') },
-  ], {
+  ].filter(Boolean), {
     title: tr('New version of {code}', { code: it.code }),
     message: historyId ? tr('The version names that point of the history.') : tr('The version names the item as it is now: fields, components and documents with their files. It shows in the history and can be chosen in a release.'),
     ok: tr('Make the version'),
   });
   if (!f) return;
-  act(() => api('POST', `/items/${it.id}/versions`, { tag: f.tag.trim(), note: f.note.trim(), history_id: historyId }), tr('Version {tag} made', { tag: f.tag.trim() || nextTag(it.id) }));
+  const tag = f.tag.trim() || nextTag(it.id, f.bump);
+  act(() => api('POST', `/items/${it.id}/versions`, { tag, note: f.note.trim(), history_id: historyId }), tr('Version {tag} made', { tag }));
 }
+
+const BUMP_LABEL = {
+  patch: () => tr('Patch||version'),
+  minor: () => tr('Minor||version'),
+  major: () => tr('Major||version'),
+};
 
 async function editVersion(v) {
   const f = await askFields([

@@ -12,6 +12,7 @@ import { db, tx, UPLOAD_DIR } from './db.js';
 import { route, insertId, downloadName, sendStored, PVIS_ANY } from './api.js';
 import { itemSnapshot, stateKey, ITEM_FIELDS } from './itemstate.js';
 import { zip } from './zip.js';
+import { bumpTag, BUMPS } from '../public/js/semver.js';
 import { fail, now, str } from './util.js';
 
 const MERGE_MS = 3 * 60e3; // the same field edited again by the same person within this time: one change
@@ -144,29 +145,23 @@ route('GET', '/api/items/:id/history/:hid/docs/:doc/file', ({ res, params, query
 export const versionsOf = itemId => db.prepare(`SELECT id, item_id, history_id, tag, note, created_by, created_at FROM item_versions
   WHERE item_id = ? ORDER BY id`).all(itemId);
 
-// The name the next version gets when none is given: the last one with its final number up by one (v3 → v4,
-// 1.2 → 1.3), otherwise v1.
-export function nextTag(itemId) {
-  const last = db.prepare('SELECT tag FROM item_versions WHERE item_id = ? ORDER BY id DESC LIMIT 1').get(itemId)?.tag;
-  const m = last?.match(/^(.*?)(\d+)$/);
-  let tag = m ? `${m[1]}${+m[2] + 1}` : 'v1';
-  for (let n = 2; db.prepare('SELECT 1 FROM item_versions WHERE item_id = ? AND tag = ?').get(itemId, tag); n++) tag = m ? `${m[1]}${+m[2] + n}` : `v${n}`;
-  return tag;
-}
+// The name the next version gets when none is given: major.minor.patch, the highest one of the item with the part
+// chosen (bump: patch, minor, major) up by one; the first one is 1.0.0.
+export const nextTag = (itemId, bump = 'minor') => bumpTag(db.prepare('SELECT tag FROM item_versions WHERE item_id = ?').all(itemId).map(v => v.tag), bump);
 
 const TAG_OK = /^[\p{L}\d][\p{L}\d._+-]{0,39}$/u;
 function checkTag(itemId, tag, self = null) {
-  if (!TAG_OK.test(tag)) fail(400, 'Version: up to 40 letters, digits and . _ + - (e.g. v3, 1.2, rev-B)');
+  if (!TAG_OK.test(tag)) fail(400, 'Version: up to 40 letters, digits and . _ + - (e.g. 1.2.0, rev-B)');
   if (db.prepare('SELECT 1 FROM item_versions WHERE item_id = ? AND tag = ? AND id IS NOT ?').get(itemId, tag, self)) fail(409, 'Version {tag} already exists', { tag });
   return tag;
 }
 
 // A version of the item at a point of its history (history_id), by default its state of now.
-export function makeVersion(it, user, { tag, note = '', historyId = null } = {}) {
+export function makeVersion(it, user, { tag, bump, note = '', historyId = null } = {}) {
   flushHistory(user.id); // what was just changed is in the history
   const hid = historyId ? historyRow(it.id, historyId).id : lastRow(it.id)?.id;
   if (!hid) fail(409, 'The item has no history yet');
-  const t = checkTag(it.id, str(tag, 40) || nextTag(it.id));
+  const t = checkTag(it.id, str(tag, 40) || nextTag(it.id, BUMPS.includes(bump) ? bump : 'minor'));
   const id = insertId(db.prepare('INSERT INTO item_versions (item_id, history_id, tag, note, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?)')
     .run(it.id, hid, t, str(note, 500), user.id, now()));
   return { id, tag: t, history_id: hid };
@@ -174,7 +169,7 @@ export function makeVersion(it, user, { tag, note = '', historyId = null } = {})
 
 route('POST', '/api/items/:id/versions', async ({ params, user, body }) => {
   const b = await body();
-  return makeVersion(liveItem(params.id), user, { tag: b.tag, note: b.note, historyId: b.history_id });
+  return makeVersion(liveItem(params.id), user, { tag: b.tag, bump: b.bump, note: b.note, historyId: b.history_id });
 }, { area: 'magazzino' });
 
 const versionById = id => db.prepare('SELECT * FROM item_versions WHERE id = ?').get(+id) || fail(404, 'Version not found');

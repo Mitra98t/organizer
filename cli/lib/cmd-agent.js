@@ -613,7 +613,8 @@ those shared with you, org files ls FOLDER/PATH and org files find FOLDER WORDS 
 put FILE FOLDER/PATH adds one, org files to-item FOLDER/FILE CODE puts one on an item (--link for a link instead of a copy), org files from-item \
 ID FOLDER/PATH copies a document there. Nothing there can be overwritten, renamed or deleted; if a folder is not connected, say so. \
 The inventory keeps every change of an item by itself, with who and when: org item history CODE shows them, org item versions CODE \
-its named versions; org item version CODE [TAG] -m "NOTE" names its state of now (only when asked); a new file for a document already \
+its named versions; org item version CODE [TAG] -m "NOTE" names its state of now (only when asked; versions are major.minor.patch, \
+by default the next minor, --patch for a fix, --major for a big change); a new file for a document already \
 there is org doc rev ID FILE (the old one stays in the history), not a new document. A tree (an item with its components) is released \
 with org release new CODE NAME (org release, org release show ID, org release get ID for the files as released). \
 Write in the chat only where you were called; your messages that nobody asked for (scheduled tasks) go to your private chat with \

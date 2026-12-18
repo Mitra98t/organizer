@@ -375,7 +375,7 @@ export default {
   'The folder could not be connected: see the log of org on {host}': 'Non è stato possibile collegare la cartella: guarda il log di org su {host}',
   // history.js, bot tasks, private chats (0.34)
   'Point of the history not found': 'Punto della cronologia non trovato',
-  'Version: up to 40 letters, digits and . _ + - (e.g. v3, 1.2, rev-B)': 'Versione: fino a 40 tra lettere, cifre e . _ + - (es. v3, 1.2, rev-B)',
+  'Version: up to 40 letters, digits and . _ + - (e.g. 1.2.0, rev-B)': 'Versione: fino a 40 tra lettere, cifre e . _ + - (es. 1.2.0, rev-B)',
   'Version {tag} already exists': 'La versione {tag} esiste già',
   'The item has no history yet': 'L\'articolo non ha ancora una cronologia',
   'Version not found': 'Versione non trovata',

@@ -46,9 +46,9 @@ org item mv SCH-060 SCH-061 relay          # changes category
 org item link PRD-ROVER-1 SCH-060          # composition
 org item alias SCH-060 G5V-1-DC5           # alternative code (--rm to remove it)
 org item history SCH-060                   # every change, with who and when
-org item version SCH-060 -m 'rev B bench ok'   # names its state of now (v1, v2…)
+org item version SCH-060 -m 'rev B bench ok'   # names its state of now (1.0.0, then 1.1.0…; --patch, --major)
 org doc rev 41 fw_1.2.bin -V 1.2           # new file for document 41 (the old one stays in the history)
-org release new PRD-ROVER-1 Rover R2 --pick SCH-060=v1   # freezes the tree, SCH-060 at v1
+org release new PRD-ROVER-1 Rover R2 --pick SCH-060=1.0.0   # freezes the tree, SCH-060 at 1.0.0
 org release get 3                          # the release's files in a .zip
 org proj tree rover PRD-ROVER-1            # the whole tree followed by the project
 org proj activity rover                    # latest changes to its items

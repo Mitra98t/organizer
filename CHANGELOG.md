@@ -3,6 +3,9 @@
 What's new in each version, most recent first. Versions are the git tags (`v0.7`, `v0.6.2`…); the number in `package.json` is the same.
 Updating needs nothing by hand: the database migrates by itself at startup (the schema version is given when it changes).
 
+## 0.34.0-rc.7 — 2026-12-18
+- **Versions in major.minor.patch**: the first version of an item is `1.0.0`; **New version** asks the kind of change, **Patch** (`1.2.1`), **Minor** (`1.3.0`, the default) or **Major** (`2.0.0`), and proposes the name, which can still be written by hand. Releases make minor versions where an item changed. Versions made before (`v2`) count as `2.0.0`. CLI: `org item version CODE --patch | --major`.
+
 ## 0.34.0-rc.6 — 2026-12-18
 - **Chat messages with a light Markdown**: new lines, `**bold**`, `*italic*`, `~~struck~~`, `` `code` `` and code blocks, `-` and `1.` lists; links (`@project`, `#CODE`, `+person`, `[[…]]`) keep working inside. The bots know they can use it.
 - **Links to mail conversations written as the CLI names them** (`[[mail:t206]]`) work like `[[mail:206]]`, also in the messages already written, and are saved in the app's form. The bots are told the exact form, and not to repeat a link's name next to it.

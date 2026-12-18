@@ -99,19 +99,32 @@ test('history: every change with its author; edits of one field merged; revision
   assert.ok(h.history.every(x => x.user_id === h.history[0].user_id));
 });
 
-test('versions: named points; the next name follows the last; one in a release stays', async () => {
+test('versions: named points in major.minor.patch, the next one by the kind of change', async () => {
   const sync = (await req('GET', '/sync')).body;
   const board = sync.items.find(i => i.code === 'SCH-042');
   const v1 = (await req('POST', `/items/${board.id}/versions`, {})).body;
-  assert.equal(v1.tag, 'v1');
-  assert.equal((await req('POST', `/items/${board.id}/versions`, { tag: 'V1' })).status, 409); // names ignore case
+  assert.equal(v1.tag, '1.0.0');
+  assert.equal((await req('POST', `/items/${board.id}/versions`, { tag: '1.0.0' })).status, 409);
   await req('PATCH', `/items/${board.id}`, { location: 'Shelf B1' });
   const v2 = (await req('POST', `/items/${board.id}/versions`, { note: 'moved' })).body;
-  assert.equal(v2.tag, 'v2');
+  assert.equal(v2.tag, '1.1.0'); // minor by default
   assert.ok(v2.history_id > v1.history_id);
   const s2 = (await req('GET', '/sync')).body;
-  assert.equal(s2.items.find(i => i.id === board.id).head, v2.history_id); // no changes since v2
+  assert.equal(s2.items.find(i => i.id === board.id).head, v2.history_id); // no changes since 1.1.0
   assert.equal((await req('POST', `/items/${board.id}/versions`, { tag: 'bad tag!' })).status, 400);
+});
+
+test('versions: the next name follows the highest one of the item', async () => {
+  const id = (await req('POST', '/items', { code: 'SCH-077', name: 'Probe' })).body.id;
+  const tag = async body => (await req('POST', `/items/${id}/versions`, body)).body.tag;
+  assert.equal(await tag({ bump: 'major' }), '1.0.0'); // the first one is always 1.0.0
+  assert.equal(await tag({ bump: 'patch' }), '1.0.1');
+  assert.equal(await tag({ tag: 'rev-B' }), 'rev-B'); // a name by hand does not count
+  assert.equal(await tag({ bump: 'major' }), '2.0.0');
+  assert.equal(await tag({ tag: 'v3' }), 'v3'); // v3 = 3.0.0, its "v" stays
+  assert.equal(await tag({}), 'v3.1.0');
+  assert.equal(await tag({ bump: 'patch' }), 'v3.1.1');
+  assert.equal(await tag({ bump: 'nonsense' }), 'v3.2.0');
 });
 
 test('releases: a tree frozen at the versions chosen, its files downloadable as they were', async () => {
@@ -120,13 +133,13 @@ test('releases: a tree frozen at the versions chosen, its files downloadable as 
   let D = (await req('GET', '/sync')).body;
   const board = D.items.find(i => i.code === 'SCH-042');
   const jtag = D.items.find(i => i.code === 'CAB-JTAG');
-  const v1 = D.itemVersions.find(v => v.item_id === board.id && v.tag === 'v1');
+  const v1 = D.itemVersions.find(v => v.item_id === board.id && v.tag === '1.0.0');
 
-  // The board at v1, the rest as it is now (versions made where needed).
+  // The board at 1.0.0, the rest as it is now (versions made where needed).
   const r1 = (await req('POST', '/releases', { item_id: rover, name: 'Rover R1', pick: { [board.id]: v1.id } })).body.id;
   const rel = (await req('GET', `/releases/${r1}`)).body;
-  assert.deepEqual(rel.items.map(x => [x.code, x.tag]).sort(), [['CAB-JTAG', 'v1'], ['PRD-ROVER', 'v1'], ['SCH-042', 'v1']]);
-  assert.equal(rel.items.find(x => x.code === 'SCH-042').snapshot.location, 'Shelf B2'); // as it was in v1
+  assert.deepEqual(rel.items.map(x => [x.code, x.tag]).sort(), [['CAB-JTAG', '1.0.0'], ['PRD-ROVER', '1.0.0'], ['SCH-042', '1.0.0']]);
+  assert.equal(rel.items.find(x => x.code === 'SCH-042').snapshot.location, 'Shelf B2'); // as it was in 1.0.0
   assert.equal(rel.items.find(x => x.code === 'SCH-042').changed, true); // it moved since
   assert.deepEqual(rel.links.sort(), [[board.id, jtag.id], [rover, board.id]].sort());
   assert.equal((await req('POST', '/releases', { item_id: rover, name: 'X', pick: { [board.id]: 99999 } })).status, 400);
@@ -134,14 +147,14 @@ test('releases: a tree frozen at the versions chosen, its files downloadable as 
   // A release again without changes reuses the versions; the version in a release cannot go.
   const r2 = (await req('POST', '/releases', { item_id: rover, name: 'Rover R2' })).body.id;
   D = (await req('GET', '/sync')).body;
-  assert.deepEqual(D.releaseItems.filter(x => x.release_id === r2).map(x => x.tag).sort(), ['v1', 'v1', 'v2']);
+  assert.deepEqual(D.releaseItems.filter(x => x.release_id === r2).map(x => x.tag).sort(), ['1.0.0', '1.0.0', '1.1.0']);
   assert.equal((await req('DELETE', `/item-versions/${v1.id}`)).status, 409);
 
   // The .zip: release.txt and the board's file as it was released.
   const zip = await (await fetch(`${url}/api/releases/${r1}/files.zip`, { headers: { Cookie: cookie } })).arrayBuffer();
   const text = Buffer.from(zip).toString('latin1');
   assert.match(text, /release\.txt/);
-  assert.match(text, /SCH-042 v1\/fw_1\.1\.txt|SCH-042 v1\/fw_1\.0\.txt/);
+  assert.match(text, /SCH-042 1\.0\.0\/fw_1\.1\.txt|SCH-042 1\.0\.0\/fw_1\.0\.txt/);
 
   // Deleted document, trash emptied: the file stays, because the history and the releases name it.
   const doc = D.docs.find(d => d.item_id === board.id);

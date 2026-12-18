@@ -225,12 +225,13 @@ export default {
   },
 
   version: {
-    usage: tr('item version CODE [TAG] [-m NOTE]'),
-    summary: tr('makes a version of the item as it is now (without TAG the next one: v3 → v4)'),
-    options: { message: { type: 'string', short: 'm' } },
+    usage: tr('item version CODE [TAG] [--patch | --major] [-m NOTE]'),
+    summary: tr('makes a version of the item as it is now (without TAG the next minor: 1.2.0 → 1.3.0; --patch 1.2.1, --major 2.0.0)'),
+    options: { message: { type: 'string', short: 'm' }, patch: { type: 'boolean' }, minor: { type: 'boolean' }, major: { type: 'boolean' } },
     async run(ctx, [ref, tag], o) {
       const it = itemRef(await ctx.data(), ref ?? fail(tr('Which item?')));
-      const r = await ctx.api().post(`/items/${it.id}/versions`, { tag, note: o.message });
+      const bump = o.major ? 'major' : o.patch ? 'patch' : 'minor';
+      const r = await ctx.api().post(`/items/${it.id}/versions`, { tag, bump, note: o.message });
       if (ctx.json) return ctx.out(r);
       done(it.code, c.green(`◆ ${r.tag}`));
     },
