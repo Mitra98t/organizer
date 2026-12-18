@@ -5,3 +5,7 @@ tools
 .git
 *.md
 !CHANGELOG.md
+.claude
+native
+backups
+feedback
