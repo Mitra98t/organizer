@@ -16,6 +16,7 @@ import (
 	_ "organizer/internal/notifications" // notifications.js
 	_ "organizer/internal/push"          // push.js
 	_ "organizer/internal/tokens"        // tokens.js
+	_ "organizer/internal/transfer"      // transfer.js
 	_ "organizer/internal/trash"         // trash.js
 	_ "organizer/internal/usage"         // usage.js
 	_ "organizer/internal/webpage"       // webpage.js, remote.js
