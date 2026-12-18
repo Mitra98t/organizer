@@ -166,7 +166,7 @@ func eq(a, b any) bool {
 	return a == b
 }
 
-// orEmpty is `v ?? ''`.
+// orEmpty is `v ?? ”`.
 func orEmpty(v any) any {
 	if v == nil {
 		return ""
@@ -174,7 +174,7 @@ func orEmpty(v any) any {
 	return v
 }
 
-// orEmptyIfFalsy is `v || ''`.
+// orEmptyIfFalsy is `v || ”`.
 func orEmptyIfFalsy(v any) any {
 	if !util.Truthy(v) {
 		return ""
@@ -543,7 +543,7 @@ func ProjectItemIds(w *db.WS, projectID int64, deep bool) []int64 {
 	return ids
 }
 
-// activityLimit is Math.min(200, +query.limit || 60) (a missing limit is '' here: 0, so 60 as well).
+// activityLimit is Math.min(200, +query.limit || 60) (a missing limit is ” here: 0, so 60 as well).
 func activityLimit(q string) float64 {
 	n := util.Num(q)
 	if math.IsNaN(n) || n == 0 {

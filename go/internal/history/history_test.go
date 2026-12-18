@@ -17,7 +17,7 @@ func TestBumpTag(t *testing.T) {
 		{nil, "major", "1.0.0"}, // the first one is always 1.0.0
 		{[]string{"1.0.0"}, "patch", "1.0.1"},
 		{[]string{"1.0.0", "1.0.1", "rev-B"}, "major", "2.0.0"}, // a name by hand does not count
-		{[]string{"2.0.0", "v3"}, "minor", "v3.1.0"},              // v3 = 3.0.0, its "v" stays
+		{[]string{"2.0.0", "v3"}, "minor", "v3.1.0"},            // v3 = 3.0.0, its "v" stays
 		{[]string{"V3.1"}, "patch", "V3.1.1"},
 		{[]string{"v3.1.1", "3.1.1"}, "nonsense", "v3.2.0"}, // equal ones: the first wins
 		{[]string{"1.2.3.4", "x1"}, "minor", "1.0.0"},
