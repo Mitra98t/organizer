@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Organizer</title>
+  <link rel="stylesheet" href="picker.css">
+  <script type="module" src="picker.js"></script>
+</head>
+<body>
+  <main class="card">
+    <svg class="logo" viewBox="0 0 100 100" aria-hidden="true">
+      <rect width="100" height="100" rx="22" fill="#0e1014"/>
+      <rect x="28" y="28" width="44" height="44" rx="10" fill="none" stroke="#3a4150" stroke-width="4.5"/>
+      <path d="M37 51 46 60 66 38" fill="none" stroke="#2fd2a2" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <h1>Organizer</h1>
+
+    <section id="connecting" hidden>
+      <p class="muted" data-t="Connecting to"></p>
+      <p class="addr" id="connecting-url"></p>
+    </section>
+
+    <section id="picker" hidden>
+      <form id="form">
+        <label for="url" data-t="Address of your Organizer server"></label>
+        <input id="url" type="text" inputmode="url" autocomplete="url" autocapitalize="off" spellcheck="false" placeholder="https://organizer.example.com" required>
+        <button class="primary" type="submit" data-t="Connect"></button>
+      </form>
+      <div id="error" class="error" role="alert" hidden>
+        <p id="error-text"></p>
+        <p class="detail" id="error-detail"></p>
+        <div class="row">
+          <button type="button" id="retry" data-t="Try again"></button>
+          <button type="button" id="force" class="ghost" data-t="Open anyway"></button>
+        </div>
+      </div>
+      <div id="known" hidden>
+        <h2 data-t="Servers used before"></h2>
+        <ul id="list"></ul>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

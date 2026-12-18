@@ -23,6 +23,7 @@ import { openBrowser } from './web.js';
 import { startTour, deleteTour, tourState } from './tour.js';
 import { tr, trn, LANG, LANGS, setLang } from './i18n.js';
 import { itemHeadVersion, histPanel, versionBadge, projectStrip, projectTreesSection, projectActivitySection } from './history.js';
+import { folderDrop, flatFiles, nativeCard } from './native.js';
 
 const KIND_LABEL = { todo: tr('Todo'), mail: tr('Mail'), note: tr('Note') };
 const KIND_PILL = { todo: 'todo', mail: 'mail', note: 'nota' };
@@ -1327,6 +1328,8 @@ function docSection(it) {
     const row = docAt(ev);
     off();
     light(null);
+    // A folder, in the native app: its files become new documents (an item has no subfolders).
+    if (folderDrop(ev, async t => uploadDocs(it, await flatFiles(t)))) return;
     const list = [...ev.dataTransfer.files];
     const d = row && docs.find(x => x.id === +row.dataset.doc);
     if (d && list.length > 1) toast(tr('To replace the file of {name}, drop one file only', { name: docName(d) }), { err: true });
@@ -2260,6 +2263,7 @@ function settingsPane(sec, D) {
           h('button.set-link', { type: 'button', onclick: openFeedback }, icon('bug'), h('span', h('b', tr('Feedback')), h('span.muted', tr('report a bug or an idea, also with screenshots')))),
           h('a.set-link', { href: '#/cestino' }, icon('trash'), h('span', h('b', tr('Trash')), h('span.muted', D.trashCount ? trn(D.trashCount, '1 item', '{n} items') : tr('empty'))))),
       ]),
+      nativeCard(card),
       card('set-app', tr('Install the app'), [
         h('ul.install',
           h('li', h('b', 'iPhone/iPad: '), tr('open in Safari → Share → "Add to Home Screen".')),
@@ -2300,6 +2304,7 @@ const PUSH_STATE = {
   denied: tr('Notifications are blocked for this site: turn them back on from the browser settings (or System → Notifications) and come back here.'),
   on: tr('On for this device: they arrive even with the app closed.'),
   off: tr('Off on this device: you only see them in the bell while the app is open.'),
+  native: tr('In the Organizer app: they arrive as system notifications while the app is running, also with its window closed or in the background.'),
 };
 
 function notificationsPane(D) {

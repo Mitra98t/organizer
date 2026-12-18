@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "picker",
+  "description": "The bundled page that chooses the server: only the commands that list, check and remember servers. Local origin only (no remote URLs).",
+  "windows": ["main"],
+  "permissions": ["allow-servers", "allow-connect", "allow-forget"]
+}

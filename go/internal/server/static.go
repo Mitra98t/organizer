@@ -36,8 +36,9 @@ var SECURITY_HEADERS = map[string]string{
 	"Referrer-Policy":        "same-origin",
 	// wasm-unsafe-eval: PDF.js decodes some PDF images with WebAssembly. img-src https: the documents that are links
 	// to an image are loaded by the browser from their site (the app's own texts never make <img> from what people
-	// write).
-	"Content-Security-Policy": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: blob: https:; font-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
+	// write). connect-src ipc:/ipc.localhost: the native app's fast channel to its own commands (Tauri); browsers never
+	// use those schemes.
+	"Content-Security-Policy": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: blob: https:; font-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost; frame-ancestors 'none'; base-uri 'none'",
 }
 
 // PublicDir is the app's folder (public/ next to package.json).

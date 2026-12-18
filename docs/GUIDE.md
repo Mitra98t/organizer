@@ -338,6 +338,8 @@ The step-by-step setup (domain on Cloudflare, tunnel, phone, security, moving to
 
 Installation: iPhone → Safari → Share → "Add to Home Screen". Android → Chrome → "Install app". Mac → Safari "Add to Dock" or Chrome. Linux → Chrome/Chromium.
 
+**Native app** (macOS, Linux, Windows, Android): the same interface, taken from your server at every start (it updates with it), plus whole folders uploaded with their subfolders (the **Folder** button and dropping folders, in Connected folders), system notifications while the app runs (also with its window closed on Mac), links to other sites in the browser. At the first start it asks for the server's address; **Server → Change server…** (on a phone Settings → App and help) switches between servers. How to build it: [native/README.md](../native/README.md).
+
 ## Hosting on a server
 
 On a VPS with a domain pointing to the server:
