@@ -72,11 +72,14 @@ protect: ## Locks the data folder, the backups and .env (Finder asks first, rm r
 unprotect: ## Removes the locks put by make protect
 	@./scripts/protect.sh off
 
-demo: reset ## Starts from scratch and loads the demo data (login demo / demo1234)
+demo: reset ## Starts from scratch and loads the demo data (login demo / demo1234; GO=1 with the Go server)
 	@$(MAKE) --no-print-directory seed
 
-seed: ## Loads the demo data without deleting anything (FORCE=1 if there is data already)
-	$(COMPOSE) exec -T app $(NODE) server/demo.js $(if $(FORCE),--force)
+# The demo data: server/demo.js in the Node image, or with GO=1 the Go server's `organizer demo` (the image of make up-go).
+DEMO_CMD = $(if $(GO),/app/organizer demo,$(NODE) server/demo.js)
+
+seed: ## Loads the demo data without deleting anything (FORCE=1 if there is data already; GO=1 with the Go server)
+	$(COMPOSE) exec -T app $(DEMO_CMD) $(if $(FORCE),--force)
 	@echo "Reload the page in the browser to see it."
 
 feedback: ## Exports the open feedback to feedback/ (ALL=1 also the resolved ones): text and screenshots
@@ -216,8 +219,8 @@ dev: ## Starts locally with automatic restart (port 8080, data in ./data)
 dev-reset: confirm ## DELETES the local data in ./data
 	rm -rf data
 
-dev-demo: dev-reset ## Local data from scratch with the demo data (then: make dev)
-	DATA_DIR=data $(NODE) server/demo.js
+dev-demo: dev-reset ## Local data from scratch with the demo data (then: make dev; GO=1 with go/bin/organizer)
+	DATA_DIR=data $(if $(GO),$(GO_SERVER) demo,$(NODE) server/demo.js)
 
 # ---------- the Go server (go/, being ported from server/) ----------
 go-build: ## Builds the Go server for this computer and for the Raspberry Pi: go/bin/organizer, go/bin/organizer-linux-arm64

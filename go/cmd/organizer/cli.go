@@ -21,6 +21,7 @@ import (
 	"organizer/internal/backup"
 	"organizer/internal/config"
 	"organizer/internal/db"
+	"organizer/internal/demo"
 	"organizer/internal/i18n"
 	"organizer/internal/util"
 )
@@ -85,6 +86,10 @@ func runCommand(args []string, stdout, stderr io.Writer) int {
 	}
 
 	switch {
+	case cmd == "demo":
+		// demo [--force] [--workspace N]: the demo data (server/demo.js; make seed / make demo with GO=1).
+		return demo.Run(args[1:], stdout, stderr)
+
 	case cmd == "reset-password" && a1 != "":
 		u := account(a1)
 		if u == nil {
@@ -165,6 +170,7 @@ func runCommand(args []string, stdout, stderr io.Writer) int {
 	default:
 		fmt.Fprintln(stdout, say("Commands: reset-password <user> | make-admin <user> [workspace] | invite [workspace] | users | workspaces | access [N] [failed] | requests [N] [anon|token|errors]", nil))
 		fmt.Fprintln(stdout, say("Also: snapshot <folder> (a consistent copy of the data folder, for the backups); without a command the server starts", nil))
+		fmt.Fprintln(stdout, say("Also: demo [--force] [--workspace N] (the demo data: demo and marco, password demo1234)", nil))
 	}
 	return 0
 }
