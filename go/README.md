@@ -9,6 +9,8 @@ back to Node stays possible.
 make go-build      # go/bin/organizer (this computer) and go/bin/organizer-linux-arm64 (Raspberry Pi, no cgo)
 make go-test       # go vet + go test ./...
 DATA_DIR=data PORT=8080 go/bin/organizer
+DATA_DIR=data go/bin/organizer users   # a maintenance command (cmd/organizer/cli.go)
+make up-go         # the Docker image of the Go server (Dockerfile.go) in place of the Node one, on the same data
 ```
 
 The binary finds `public/`, `package.json` (the version) and `CHANGELOG.md` in the folder that contains
@@ -19,6 +21,7 @@ The binary finds `public/`, `package.json` (the version) and `CHANGELOG.md` in t
 
 ```
 cmd/organizer/main.go      start-up (index.js): accounts.db, start-up tasks, listen, SIGINT/SIGTERM
+cmd/organizer/cli.go       `organizer <command>`: the maintenance commands (cli.js, snapshot.js); no command = the server
 cmd/organizer/modules.go   one blank import per module package: what is not imported there does not exist
 internal/config            environment variables (PORT, HOST, DATA_DIR, CLIENT_IP_HEADER, MAX_UPLOAD_MB, …)
 internal/util              util.js + the JavaScript semantics the Node code relied on (below)
@@ -56,7 +59,7 @@ the same time can call each other by a name known in advance.
 | history.js | `history` | itemstate.js is already `db.ItemSnapshot` / `db.StateKey`; flushHistory is an `api.AfterWrite` |
 | folders.js, folderstate.js | `folders` | FVIS is already `vis.FVIS` |
 | transfer.js | `transfer` | |
-| webpage.js, remote.js | `webpage` | |
+| webpage.js, remote.js | `webpage` | done. `FetchPublic` (fetchPublic) pins the checked IPs for the connection; `ParseURL`/`Abs` are JavaScript's URL class (WHATWG); `TestSameAsNode` compares the cleaning with Node's |
 | mail.js, maildata.js | `mail` | maildata's `PVIS_ANY`/`TVIS_ANY` come from `vis` (no cycle with entries) |
 | thunderbird.js | `thunderbird` | streams: `events.OpenMailExtStream`, `events.NotifyMailExt`; migrateInbox/relinkAllActive are `api.Startup` |
 | chat.js, chatdata.js | `chat` | `core.ReadKey` is chatdata's readKey (the sync ETag) |
@@ -66,10 +69,10 @@ the same time can call each other by a name known in advance.
 | trash.js | `trash` | cleanTrash (start-up + every 6 hours) is an `api.Startup` |
 | tour.js | `tour` | |
 | demo.js | `demo` | |
-| backup.js, snapshot.js | `backup` | `db.Migrate(d)` brings a restored file to the latest schema |
+| backup.js, snapshot.js | `backup` | done (the download is core's). `db.Migrate(d)` brings a restored file to the latest schema; a local `saveUpload` until `documents.SaveUpload` exists (TODO(documents)); `Snapshot` is `organizer snapshot DIR` |
 | bots.js, botstate.js | `bots` | |
-| appicons.js | `appicons` | an `api.Static` |
-| cli.js | subcommands of the binary | |
+| appicons.js | `appicons` | done: an `api.Static`; `icons.json` comes from public/js/appicons.js (`go generate ./internal/appicons`) |
+| cli.js | subcommands of the binary | done: `cmd/organizer/cli.go` (`organizer users`, `reset-password NAME`, `make-admin NAME [WS]`, `invite [WS]`, `workspaces`, `access`, `requests`, `snapshot DIR`); `make users GO=1` runs them in the image of `make up-go` (Dockerfile.go) |
 
 `cmd/organizer/testdata/node-routes.txt` lists every Node route with its file; `go test -v -run TestRoutesAsInNode
 ./cmd/organizer` prints those still to port. `TestRoutesAreNotAmbiguous` fails if two routes of one method can
