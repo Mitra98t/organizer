@@ -34,6 +34,26 @@ export function ensureEntryThread(e) {
   return id;
 }
 
+// Whether a mail went out or came in in the conversation (otherwise it is only drafts written in Organizer).
+export const threadHasMail = id => !!db.prepare('SELECT 1 FROM mail_messages WHERE thread_id = ?').get(id);
+
+// A new mail sent by someone other than its conversation's owner (a draft handed over: by a bot to its person, by a
+// colleague to whoever sends it): the conversation becomes the sender's, since the replies arrive in their mailbox
+// and their Thunderbird follows it. Its topic goes with it when it holds only this conversation. Whoever had it keeps
+// seeing it, shared.
+export function handOverThread(threadId, toId) {
+  const t = db.prepare('SELECT owner_id, topic_id, subject FROM mail_threads WHERE id = ?').get(threadId);
+  if (!t || t.owner_id === toId || threadHasMail(threadId)) return;
+  const alone = t.topic_id && !db.prepare('SELECT 1 FROM mail_threads WHERE topic_id = ? AND id != ? AND deleted_at IS NULL').get(t.topic_id, threadId);
+  if (alone) {
+    db.prepare('UPDATE mail_topics SET owner_id = ? WHERE id = ?').run(toId, t.topic_id);
+    db.prepare("DELETE FROM shares WHERE kind = 'mailtopic' AND obj_id = ? AND user_id = ?").run(t.topic_id, toId);
+  }
+  db.prepare('UPDATE mail_threads SET owner_id = ?, topic_id = ? WHERE id = ?').run(toId, alone ? t.topic_id : newTopic(toId, t.subject), threadId);
+  db.prepare("DELETE FROM shares WHERE kind = 'mail' AND obj_id = ? AND user_id = ?").run(threadId, toId);
+  db.prepare("INSERT OR IGNORE INTO shares (kind, obj_id, user_id) VALUES ('mail', ?, ?)").run(threadId, t.owner_id);
+}
+
 // A thread without a topic (its own disappeared while the thread was in the trash) gets a new one.
 export function ensureTopic(threadId) {
   const t = db.prepare('SELECT id, owner_id, subject, topic_id FROM mail_threads WHERE id = ?').get(threadId);

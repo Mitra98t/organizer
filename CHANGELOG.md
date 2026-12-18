@@ -3,6 +3,9 @@
 What's new in each version, most recent first. Versions are the git tags (`v0.7`, `v0.6.2`…); the number in `package.json` is the same.
 Updating needs nothing by hand: the database migrates by itself at startup (the schema version is given when it changes).
 
+## 0.35.0-rc.3 — 2026-12-18
+- **Drafts handed over**: a new mail written by your bot or by a colleague and shared with you, you send from your Thunderbird; the conversation becomes yours (the replies arrive to you) and whoever wrote it keeps seeing it. Before, only who wrote it could send it, and a bot's mail could not leave at all. Replies inside a conversation still leave from its owner's Thunderbird; bots never send.
+
 ## 0.35.0-rc.2 — 2026-12-18
 - **Releasing a tree from the trees**: in the inventory's tree view each tree has **Release** at its top left, with its last release; it left the History & versions column.
 
