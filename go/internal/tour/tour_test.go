@@ -80,4 +80,3 @@ func TestTour(t *testing.T) {
 		t.Errorf("after: tourWs %v onboarded %v", after["tourWs"], after["onboarded"])
 	}
 }
-
