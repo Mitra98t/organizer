@@ -51,6 +51,10 @@ internal/trash             trash.js
 internal/mail              mail.js, maildata.js: mails written in the app, conversations and topics (data, links, sync)
 internal/thunderbird       thunderbird.js: the conversations' routes and the Thunderbird extension's side
 internal/folders           folders.js, folderstate.js (PROTOCOL.md: what the computer that has a folder does)
+internal/history           history.js (+ public/js/semver.js): item history, notes on changes, versions, releases, project trees
+internal/transfer          transfer.js: export and import of one's data
+internal/tour              tour.js: the Organizer tour's workspace
+internal/demo              demo.js: the demo data (`organizer demo`)
 ```
 
 ### Packages for the rest
@@ -64,9 +68,9 @@ the same time can call each other by a name known in advance.
 | api.js (entries, projects, items, shares, refs, backlinks, archive, categories) | `entries` | done; `api.Sync("entries", …)`; mail hooks below |
 | api.js (documents, uploads, doc notes, doc kinds) | `documents` | done; `SaveUpload`, `SendStored`, `DownloadName` used by mail/history; `SendLinked` hook |
 | contacts.js | `contacts` | done |
-| history.js | `history` | itemstate.js is already `db.ItemSnapshot` / `db.StateKey`; flushHistory is an `api.AfterWrite` |
+| history.js | `history` | done; itemstate.js is `db.ItemSnapshot` / `db.StateKey`; `FlushHistory` is an `api.AfterWrite` (it also empties item_dirty) |
 | folders.js, folderstate.js | `folders` | done; sets `documents.SendLinked`; `FoldersSync(w, ws, uid)`, `Online(ws, id)`, `MimeOfName`. The computer's side (org files run) is described in `internal/folders/PROTOCOL.md` |
-| transfer.js | `transfer` | |
+| transfer.js | `transfer` | done |
 | webpage.js, remote.js | `webpage` | done. `FetchPublic` (fetchPublic) pins the checked IPs for the connection; `ParseURL`/`Abs` are JavaScript's URL class (WHATWG); `TestSameAsNode` compares the cleaning with Node's |
 | mail.js, maildata.js | `mail` | done; sets the entries hooks (below); `MailParts`, `OwnerSends`, `SendFile`, `NewThread`, `TouchThread`, `HandOverThread`, `FindThread`, `AutoLink`, `RelinkThread`, `ThreadsSync`…; the text functions are checked against Node's own (`testdata/vectors.mjs`) |
 | thunderbird.js | `thunderbird` | done; streams: `events.OpenMailExtStream`, `events.NotifyMailExt`; `MigrateInbox`/`RelinkAllActive` are `api.Startup` (`thunderbird-inbox`, `thunderbird-relink` 1.5 s later) |
@@ -75,12 +79,12 @@ the same time can call each other by a name known in advance.
 | push.js | `push` | done: sets `notify.SendPush`; `VapidPublic()`, `SendPush(Sub, data)`, `Encrypt`/`Decrypt` (RFC 8291), the same vapid.json as Node |
 | feedback.js, feedback-export.js | `feedback` | done; `Export(out, all)` is feedback-export.js: `organizer feedback-export [DIR] [--all]` (`make feedback GO=1`) |
 | trash.js | `trash` | done; cleanTrash (start-up + every 6 hours) is an `api.Startup` |
-| tour.js | `tour` | |
-| demo.js | `demo` | |
+| tour.js | `tour` | done (its sync part, `onboarded`/`tourWs`, is the core's); mail sets `tour.NewThread` (below) |
+| demo.js | `demo` | done: `organizer demo [--force] [--workspace N]` (registered in `commands` by `cmd/organizer/demo.go`); `make seed` / `make demo` / `make dev-demo` with `GO=1` |
 | backup.js, snapshot.js | `backup` | done (the download is core's). `db.Migrate(d)` brings a restored file to the latest schema; a local `saveUpload` until `documents.SaveUpload` exists (TODO(documents)); `Snapshot` is `organizer snapshot DIR`, which `scripts/backup.sh` runs when the container is the Go one (it has `/app/organizer`) |
 | bots.js, botstate.js | `bots` | |
 | appicons.js | `appicons` | done: an `api.Static`; `icons.json` comes from public/js/appicons.js (`go generate ./internal/appicons`) |
-| cli.js | subcommands of the binary | done: `cmd/organizer/cli.go` (`organizer users`, `reset-password NAME`, `make-admin NAME [WS]`, `invite [WS]`, `workspaces`, `access`, `requests`, `snapshot DIR`, `feedback-export [DIR] [--all]`); `make users GO=1` runs them in the image of `make up-go` (Dockerfile.go). A module's own subcommand goes in a file of `cmd/organizer` that registers it in `commands` from its `init` (the demo data: `commands["demo"]`, run by `make seed GO=1` with `[--force]`; until then `organizer demo` says to use the Node image) |
+| cli.js | subcommands of the binary | done: `cmd/organizer/cli.go` (`organizer users`, `reset-password NAME`, `make-admin NAME [WS]`, `invite [WS]`, `workspaces`, `access`, `requests`, `snapshot DIR`, `feedback-export [DIR] [--all]`); `make users GO=1` runs them in the image of `make up-go` (Dockerfile.go). A module's own subcommand goes in a file of `cmd/organizer` that registers it in `commands` from its `init` (the demo data: `commands["demo"]` in `cmd/organizer/demo.go`, run by `make seed GO=1` with `[--force]`) |
 
 ### Calls across modules (entries, documents, contacts, trash)
 
@@ -99,6 +103,10 @@ module that acts for someone else, like the tour, builds a `User` with the reque
 - `trash`: `Purge(w, cond, only)`, `PurgeExpired(w)`, `FileKept(w, stored)` (history.js fileKept, needed here).
 - `parse`: `ParseQuick`, `ParseDate`, `ExtractCodes`, `ParseShares`, `ShareToken`, `IsYmd`, `Today`, `AddDays`,
   `CODE_OK`, `ALL`, `EVENTUALLY`.
+- `history`: `FlushHistory(w, userID)` (0 = nobody; runs in the caller's transaction when one is open), `DiffStates(a,
+  b)`, `HistoryOf(w, itemID)`, `RecentHistory(w, ids, limit)`, `TreeItems(w, root)`, `ProjectItemIds(w, project,
+  deep)`, `VersionsOf`, `NextTag(w, item, bump)`, `BumpTag(tags, bump)` (semver.js), `MakeVersion(w, item, user,
+  VersionOpts{…})`, `CreateRelease(w, root, user, name, notes, pick)`.
 
 Hooks, because the module that has the code imports the one that needs it (Go has no import cycles):
 
@@ -110,9 +118,13 @@ Hooks, because the module that has the code imports the one that needs it (Go ha
   (`public/js/mailtext.js`, the quoting of received mails, is the app's only: the server never imported it.)
 - `folders` sets `documents.SendLinked = func(c *api.Ctx, d *db.Row, inline bool, name string)` (folders.js
   sendLinked): without that package a document in a connected folder answers 404.
+- `mail` also sets `tour.NewThread = func(w, ownerID int64, subject, at string) int64` (maildata newThread with
+  its `at`). Without the mail package the tour's workspace has no mail conversations (its delivery messages and
+  the received mail are left out, `ids.thread` is null).
 
 `internal/entries/differential_test.go` sends the same requests to the Node server and to this one and compares the
-answers, the notifications and the tables: extend it when porting something that changes entries or documents.
+answers, the notifications and the tables: extend it when porting something that changes entries or documents. It
+covers the history, versions, releases, export/import and the tour too (zip answers compared by their files).
 
 `cmd/organizer/testdata/node-routes.txt` lists every Node route with its file; `go test -v -run TestRoutesAsInNode
 ./cmd/organizer` prints those still to port. `TestRoutesAreNotAmbiguous` fails if two routes of one method can

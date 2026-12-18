@@ -3,7 +3,8 @@ package entries_test
 // The same requests to the Node server and to the Go one, each on its own fresh data folder: the answers (status,
 // JSON with timestamps blanked, file headers), the notifications written and the rows left in the workspace's tables
 // must be the same. It covers what the contract tests cannot reach yet while other modules are being ported
-// (notifications, mail, history). Needs node (skipped without it).
+// (notifications, mail), and the history, versions and releases of the inventory, the export and import of one's
+// data. Needs node (skipped without it).
 
 import (
 	"bytes"
@@ -26,14 +27,20 @@ import (
 	"organizer/internal/apitest"
 	"organizer/internal/config"
 	"organizer/internal/db"
+	"organizer/internal/zip"
 
+	_ "organizer/internal/chat"
 	_ "organizer/internal/contacts"
 	_ "organizer/internal/core"
 	_ "organizer/internal/documents"
 	_ "organizer/internal/entries"
+	_ "organizer/internal/history"
 	_ "organizer/internal/mail"
 	_ "organizer/internal/thunderbird"
+	_ "organizer/internal/tour"
+	_ "organizer/internal/transfer"
 	_ "organizer/internal/trash"
+	_ "organizer/internal/workspaces"
 )
 
 type side struct {
@@ -49,17 +56,21 @@ type answer struct {
 	headers map[string]string
 }
 
-var isoRe = regexp.MustCompile(`^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$`)
+var (
+	isoRe    = regexp.MustCompile(`^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$`)
+	isoInRe  = regexp.MustCompile(`\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z`)
+	randInRe = regexp.MustCompile(`[0-9a-f]{32}`)
+)
 
-// blank replaces what differs between two runs: instants, random file names; and what only the Node server fills
-// because its other modules are there (the item's history head).
+// blank replaces what differs between two runs: instants, random file names (also inside JSON kept as text, like
+// the states of the history).
 func blank(v any) any {
 	switch x := v.(type) {
 	case map[string]any:
 		out := map[string]any{}
 		for k, e := range x {
 			switch k {
-			case "stored", "head":
+			case "stored":
 				out[k] = "<blank>"
 			default:
 				out[k] = blank(e)
@@ -76,8 +87,41 @@ func blank(v any) any {
 		if isoRe.MatchString(x) {
 			return "<ts>"
 		}
+		if strings.HasPrefix(x, "{") || strings.HasPrefix(x, "[") {
+			return randInRe.ReplaceAllString(isoInRe.ReplaceAllString(x, "<ts>"), "<rand>")
+		}
 	}
 	return v
+}
+
+// unzipped is a .zip answer as its files: name → text (organizer-export.json decoded); the files of an export
+// (files/<random name>) as the sorted list of their contents.
+func unzipped(t *testing.T, data []byte) any {
+	files, names, err := zip.Unzip(data)
+	if err != nil {
+		return fmt.Sprintf("not a zip: %v", err)
+	}
+	out := map[string]any{}
+	stored := []string{}
+	for _, name := range names {
+		b, err := files[name]()
+		if err != nil {
+			t.Fatal(err)
+		}
+		switch {
+		case name == "organizer-export.json":
+			var v any
+			json.Unmarshal(b, &v)
+			out[name] = v
+		case strings.HasPrefix(name, "files/"):
+			stored = append(stored, string(b))
+		default:
+			out[name] = string(b)
+		}
+	}
+	sort.Strings(stored)
+	out["files/"] = stored
+	return out
 }
 
 func (s *side) call(t *testing.T, as, method, path string, body any, raw []byte, ctype string) answer {
@@ -115,7 +159,7 @@ func (s *side) call(t *testing.T, as, method, path string, body any, raw []byte,
 	} else if !strings.HasPrefix(res.Header.Get("Content-Type"), "application/zip") {
 		a.body = string(data)
 	} else {
-		a.body = fmt.Sprintf("zip of %d bytes", len(data))
+		a.body = unzipped(t, data) // the bytes differ (zlib and Go compress differently): the files must not
 	}
 	for _, c := range res.Header.Values("Set-Cookie") {
 		if strings.HasPrefix(c, "sid=") {
@@ -168,8 +212,9 @@ type step struct {
 	body   any
 	raw    string
 	ctype  string
-	save   string // the answer's id is saved under this name
-	key    string // the answer's field to save instead of id
+	save   string            // the answer's id is saved under this name
+	key    string            // the answer's field to save under save instead of id
+	saves  map[string]string // other keys of the answer saved: name → key
 	only   []string
 }
 
@@ -182,7 +227,7 @@ func fill(v any, ids map[string]float64) any {
 	case map[string]any:
 		out := map[string]any{}
 		for k, e := range x {
-			out[k] = fill(e, ids)
+			out[fill(k, ids).(string)] = fill(e, ids)
 		}
 		return out
 	case []any:
@@ -222,13 +267,16 @@ func TestSameAnswersAsNode(t *testing.T) {
 			answers = append(answers, s.call(t, st.as, st.method, path, fill(st.body, ids), raw, st.ctype))
 		}
 		a, b := answers[0], answers[1]
-		if st.save != "" {
-			if m, ok := a.body.(map[string]any); ok {
+		if m, ok := a.body.(map[string]any); ok {
+			if st.save != "" {
 				k := st.key
 				if k == "" {
 					k = "id"
 				}
 				ids[st.save], _ = m[k].(float64)
+			}
+			for name, k := range st.saves {
+				ids[name], _ = m[k].(float64)
 			}
 		}
 		pick := func(v any) any {
@@ -292,7 +340,8 @@ func TestSameAnswersAsNode(t *testing.T) {
 		return b
 	}
 	sync := []string{"projects", "entries", "logs", "entryDeps", "entryItems", "items", "itemAliases", "itemLinks", "entryProjects",
-		"projectItems", "categoryColors", "attachments", "docs", "docKinds", "customDocKinds", "docNotes", "contacts", "shares"}
+		"projectItems", "categoryColors", "attachments", "docs", "docKinds", "customDocKinds", "docNotes", "contacts", "shares",
+		"itemVersions", "releases", "releaseItems", "projectTrees"}
 
 	steps := []step{
 		{as: "fede", method: "POST", path: "/api/contacts", body: map[string]any{"name": "Paolo Buyer", "email": "paolo@example.com"}, save: "paolo"},
@@ -434,6 +483,60 @@ func TestSameAnswersAsNode(t *testing.T) {
 		{as: "fede", method: "PATCH", path: "/api/doc-notes/{dn}", body: map[string]any{"text": "fixed +marco", "resolved": true, "page": nil}},
 		{as: "anna", method: "PATCH", path: "/api/doc-notes/{dn}", body: map[string]any{"text": "mine +all"}},
 		{as: "anna", method: "DELETE", path: "/api/doc-notes/{dn}"},
+		// history, versions, releases (history.js)
+		{as: "fede", method: "GET", path: "/api/items/{i1}/history"},
+		{as: "fede", method: "GET", path: "/api/items/999/history"},
+		{as: "fede", method: "POST", path: "/api/items/{i1}/versions", body: map[string]any{}, save: "v1", saves: map[string]string{"h1": "history_id"}},
+		{as: "fede", method: "GET", path: "/api/items/{i1}/history/{h1}"},
+		{as: "fede", method: "GET", path: "/api/items/{i1}/history/99999"},
+		{as: "fede", method: "PATCH", path: "/api/items/{i1}/history/{h1}", body: map[string]any{"note": "  checked on the bench "}},
+		{as: "fede", method: "PATCH", path: "/api/items/{i1}/history/{h1}", body: map[string]any{}},
+		{as: "fede", method: "GET", path: "/api/items/{i1}/history/{h1}/docs/{fw}/file"},
+		{as: "fede", method: "GET", path: "/api/items/{i1}/history/{h1}/docs/{d1}/file?inline=1"},
+		{as: "fede", method: "GET", path: "/api/items/{i1}/history/{h1}/docs/99999/file"},
+		{as: "fede", method: "PATCH", path: "/api/items/{i1}", body: map[string]any{"location": "Shelf B2"}},
+		{as: "fede", method: "PATCH", path: "/api/items/{i1}", body: map[string]any{"location": "Shelf B3"}},
+		{as: "anna", method: "PATCH", path: "/api/items/{i1}", body: map[string]any{"location": "Shelf B4", "notes": "moved"}},
+		{as: "fede", method: "POST", path: "/api/items/{i1}/aliases", body: map[string]any{"code": "BRD-1B"}},
+		{as: "fede", method: "PATCH", path: "/api/items/{i1}", body: map[string]any{"qty": 7}},
+		{as: "fede", method: "PATCH", path: "/api/items/{i1}", body: map[string]any{"qty": nil}},
+		{as: "fede", method: "GET", path: "/api/items/{i1}/history"},
+		{as: "fede", method: "POST", path: "/api/items/{i1}/versions", body: map[string]any{"tag": "1.0.0"}},
+		{as: "fede", method: "POST", path: "/api/items/{i1}/versions", body: map[string]any{"tag": "bad tag!"}},
+		{as: "fede", method: "POST", path: "/api/items/{i1}/versions", body: map[string]any{"bump": "major", "note": "big one"}, save: "v2"},
+		{as: "fede", method: "POST", path: "/api/items/{i1}/versions", body: map[string]any{"tag": "rev-B"}},
+		{as: "fede", method: "POST", path: "/api/items/{i1}/versions", body: map[string]any{"history_id": ref("h1"), "bump": "patch"}},
+		{as: "fede", method: "POST", path: "/api/items/{i1}/versions", body: map[string]any{"history_id": 99999}},
+		{as: "fede", method: "PATCH", path: "/api/item-versions/{v1}", body: map[string]any{"tag": " rev-A ", "note": "first build"}},
+		{as: "fede", method: "PATCH", path: "/api/item-versions/{v1}", body: map[string]any{"tag": "rev-B"}},
+		{as: "fede", method: "PATCH", path: "/api/item-versions/99999", body: map[string]any{"note": "x"}},
+		{as: "fede", method: "POST", path: "/api/releases", body: map[string]any{"item_id": ref("i1"), "name": "Board R1", "notes": "for the fair", "pick": map[string]any{"{i1}": ref("v1")}}, save: "r1"},
+		{as: "fede", method: "POST", path: "/api/releases", body: map[string]any{"item_id": ref("i1"), "name": " "}},
+		{as: "fede", method: "POST", path: "/api/releases", body: map[string]any{"item_id": ref("i1"), "name": "X", "pick": map[string]any{"{i1}": 99999}}},
+		{as: "fede", method: "POST", path: "/api/releases", body: map[string]any{"item_id": 99999, "name": "X"}},
+		{as: "fede", method: "POST", path: "/api/releases", body: map[string]any{"item_id": ref("i1"), "name": "Board R2", "pick": []any{"x"}}, save: "r2"},
+		{as: "fede", method: "GET", path: "/api/releases/{r1}"},
+		{as: "fede", method: "GET", path: "/api/releases/{r2}"},
+		{as: "fede", method: "GET", path: "/api/releases/99999"},
+		{as: "fede", method: "GET", path: "/api/releases/{r1}/items/{i1}/docs/{fw}/file"},
+		{as: "fede", method: "GET", path: "/api/releases/{r1}/items/999/docs/{fw}/file"},
+		{as: "fede", method: "GET", path: "/api/releases/{r1}/files.zip"},
+		{as: "fede", method: "PATCH", path: "/api/releases/{r1}", body: map[string]any{"name": "", "notes": "  n2 "}},
+		{as: "fede", method: "PATCH", path: "/api/releases/{r2}", body: map[string]any{"name": "Board: R2 / final?"}},
+		{as: "fede", method: "GET", path: "/api/releases/{r2}/files.zip"},
+		{as: "fede", method: "DELETE", path: "/api/item-versions/{v1}"},
+		{as: "fede", method: "POST", path: "/api/projects/{p1}/trees", body: map[string]any{"code": "#BRD-100"}},
+		{as: "fede", method: "POST", path: "/api/projects/{p1}/trees", body: map[string]any{"code": "BRD-1B"}},
+		{as: "fede", method: "POST", path: "/api/projects/{p1}/trees", body: map[string]any{"code": "NOPE-1"}},
+		{as: "anna", method: "POST", path: "/api/projects/{p1}/trees", body: map[string]any{"code": "BRD-100"}},
+		{as: "fede", method: "GET", path: "/api/projects/{p1}/activity"},
+		{as: "fede", method: "GET", path: "/api/projects/{p1}/activity?deep=1&limit=2"},
+		{as: "fede", method: "GET", path: "/api/projects/999/activity"},
+		{as: "fede", method: "GET", path: "/api/sync", only: sync},
+		{as: "fede", method: "DELETE", path: "/api/projects/{p1}/trees/{i1}"},
+		{as: "fede", method: "DELETE", path: "/api/releases/{r2}"},
+		{as: "fede", method: "DELETE", path: "/api/releases/{r2}"},
+		{as: "fede", method: "PATCH", path: "/api/items/{i1}", body: map[string]any{"name": "board v2"}},
 		// sharing
 		{as: "fede", method: "PUT", path: "/api/shares/project/{p1}", body: map[string]any{"users": []any{ref("marco_id"), "x", ref("fede_id")}, "all": false}},
 		{as: "fede", method: "PUT", path: "/api/shares/contact/{paolo}", body: map[string]any{"users": []any{ref("anna_id")}, "all": 1}},
@@ -573,7 +676,7 @@ func TestSameAnswersAsNode(t *testing.T) {
 		run(i, st)
 	}
 
-	// What was written: the notifications (titles in the recipient's language) and the workspace's tables.
+	// Rows of a database of each side, blanked (the workspace's own: wsFile).
 	rows := func(s *side, file, q string) []map[string]any {
 		d := db.OpenSqlite(filepath.Join(s.dir, file))
 		defer d.Close()
@@ -595,6 +698,136 @@ func TestSameAnswersAsNode(t *testing.T) {
 		defer d.Close()
 		return d.Get("SELECT file FROM workspaces ORDER BY id LIMIT 1").Str("file")
 	}
+	// compare checks the answers of both sides to a request made by code (not a step).
+	compare := func(what string, a, b answer, only ...string) {
+		t.Helper()
+		pick := func(v any) any {
+			m, ok := v.(map[string]any)
+			if !ok || only == nil {
+				return v
+			}
+			out := map[string]any{}
+			for _, k := range only {
+				out[k] = m[k]
+			}
+			// Documents come newest first: those added in the same millisecond in either order.
+			if l, ok := out["docs"].([]any); ok {
+				l = append([]any{}, l...)
+				sort.SliceStable(l, func(i, j int) bool {
+					return l[i].(map[string]any)["id"].(float64) < l[j].(map[string]any)["id"].(float64)
+				})
+				out["docs"] = l
+			}
+			return out
+		}
+		if a.status != b.status || !reflect.DeepEqual(blank(pick(a.body)), blank(pick(b.body))) {
+			na, _ := json.Marshal(blank(pick(a.body)))
+			gb, _ := json.Marshal(blank(pick(b.body)))
+			t.Errorf("%s:\n node %d %s\n go   %d %s", what, a.status, na, b.status, gb)
+		}
+	}
+	raw := func(s *side, as, method, path string, body []byte, ctype string) (answer, []byte) {
+		req, _ := http.NewRequest(method, s.url+path, bytes.NewReader(body))
+		req.Header.Set("X-Requested-With", "organizer")
+		req.Header.Set("Content-Type", ctype)
+		req.Header.Set("Cookie", s.cookies[as])
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		data, _ := io.ReadAll(res.Body)
+		a := answer{status: res.StatusCode}
+		if strings.HasPrefix(res.Header.Get("Content-Type"), "application/json") {
+			json.Unmarshal(data, &a.body)
+		} else if res.Header.Get("Content-Type") == "application/zip" {
+			a.body = unzipped(t, data)
+		}
+		return a, data
+	}
+
+	// Export and import (transfer.js): anna's data (with her draft in fede's conversation), taken by each server
+	// into a new workspace of hers, twice (the second time nothing is doubled). Each side imports its own export;
+	// the exports themselves must be the same.
+	var exp, imp1, imp2, after, bad [2]answer
+	for i, s := range sides {
+		var data []byte
+		exp[i], data = raw(s, "anna", "GET", "/api/export", nil, "")
+		s.call(t, "anna", "POST", "/api/workspaces", map[string]any{"name": "Elsewhere"}, nil, "")
+		imp1[i], _ = raw(s, "anna", "POST", "/api/import", data, "application/zip")
+		imp2[i], _ = raw(s, "anna", "POST", "/api/import", data, "application/zip")
+		bad[i], _ = raw(s, "anna", "POST", "/api/import", []byte("not a zip"), "application/zip")
+		after[i] = s.call(t, "anna", "GET", "/api/sync", nil, nil, "")
+	}
+	compare("export", exp[0], exp[1])
+	compare("first import", imp1[0], imp1[1])
+	compare("second import", imp2[0], imp2[1])
+	compare("import of something else", bad[0], bad[1])
+	compare("sync after the import", after[0], after[1], append(sync, "trashCount")...)
+
+	// Export and import with mail (written straight into the tables, with ids far from the steps' ones): marco's
+	// conversation, topic, message, attachment with its file, links, and texts that name them; into a new
+	// workspace of his on each side, where the tables must come out the same.
+	for _, s := range sides {
+		d := db.OpenSqlite(filepath.Join(s.dir, wsFile(s)))
+		uid := ids["marco_id"]
+		now := "2026-10-27T10:00:00.000Z"
+		d.Exec("INSERT INTO mail_topics (id, owner_id, title, created_at) VALUES (9001, ?, 'Offer for the boards', ?)", uid, now)
+		d.Exec("INSERT INTO mail_threads (id, owner_id, topic_id, subject, last_at, created_at) VALUES (9001, ?, 9001, 'Offer for the boards', ?, ?)", uid, now, now)
+		d.Exec(`INSERT INTO entries (id, kind, title, notes, contact, created_by, created_at, updated_at, thread_id, mail_subject)
+      VALUES (9001, 'mail', 'offer for the boards', 'as in [[mail:t9001]] and [[topic:9001]], see [[voce:9002]] and [[doc:{d1}]]', 'buyer@example.com', ?, ?, ?, 9001, 'Offer #BRD-100')`, uid, now, now)
+		d.Exec("INSERT INTO entries (id, kind, title, created_by, created_at, updated_at) VALUES (9002, 'todo', 'follow up the #offer', ?, ?, ?)", uid, now, now)
+		d.Exec(`INSERT INTO mail_messages (id, thread_id, entry_id, direction, message_id, from_addr, to_addr, subject, body, date, created_at)
+      VALUES (9001, 9001, 9001, 'out', '<offer-1@example.com>', 'marco', 'buyer@example.com', 'Offer', 'Hello', ?, ?)`, now, now)
+		d.Exec("UPDATE entries SET reply_to = 9001 WHERE id = 9002")
+		d.Exec("INSERT INTO mail_attachments (id, entry_id, doc_id, filename, mime, size, stored, created_by, created_at) VALUES (9001, 9001, NULL, 'offer.txt', 'text/plain', 9, 'feedc0de000000000000000000009001', ?, ?)", uid, now)
+		os.WriteFile(filepath.Join(s.dir, "uploads", "feedc0de000000000000000000009001"), []byte("the offer"), 0o644)
+		d.Exec("INSERT INTO mail_attachments (id, entry_id, doc_id, filename, mime, size, stored, created_by, created_at) VALUES (9002, 9001, ?, 'DS', 'application/pdf', 6, NULL, ?, ?)", ids["d1"], uid, now)
+		d.Exec("INSERT INTO mail_thread_links (thread_id, kind, target_id) VALUES (9001, 'articolo', ?), (9001, 'voce', 9002)", ids["i1"])
+		d.Exec("INSERT INTO mail_topic_links (topic_id, kind, target_id) VALUES (9001, 'progetto', ?), (9001, 'articolo', ?)", ids["p1"], ids["i1"])
+		d.Exec("INSERT INTO entry_links (entry_id, kind, target_id) VALUES (9001, 'mail', 9001), (9001, 'voce', 9002), (9002, 'articolo', ?)", ids["i1"])
+		d.Exec("UPDATE entries SET notes = replace(notes, '{d1}', ?) WHERE id = 9001", ids["d1"])
+		d.Close()
+	}
+	var mexp, mimp [2]answer
+	for i, s := range sides {
+		var data []byte
+		mexp[i], data = raw(s, "marco", "GET", "/api/export", nil, "")
+		s.call(t, "marco", "POST", "/api/workspaces", map[string]any{"name": "Mailbox"}, nil, "")
+		mimp[i], _ = raw(s, "marco", "POST", "/api/import", data, "application/zip")
+	}
+	compare("export with mail", mexp[0], mexp[1])
+	compare("import with mail", mimp[0], mimp[1])
+	for _, q := range []string{"SELECT * FROM entries ORDER BY id", "SELECT * FROM mail_topics ORDER BY id", "SELECT * FROM mail_threads ORDER BY id",
+		"SELECT * FROM mail_messages ORDER BY id", "SELECT id, entry_id, doc_id, filename, mime, size, stored IS NOT NULL AS has_file, created_by FROM mail_attachments ORDER BY id",
+		"SELECT * FROM mail_thread_links ORDER BY thread_id, kind, target_id", "SELECT * FROM mail_topic_links ORDER BY topic_id, kind, target_id",
+		"SELECT * FROM entry_links ORDER BY entry_id, kind, target_id", "SELECT * FROM items ORDER BY id", "SELECT * FROM documents ORDER BY id"} {
+		wsOf := func(s *side) string {
+			d := db.OpenSqlite(filepath.Join(s.dir, "accounts.db"))
+			defer d.Close()
+			return d.Get("SELECT file FROM workspaces WHERE name = 'Mailbox'").Str("file")
+		}
+		a, b := rows(n, wsOf(n), q), rows(g, wsOf(g), q)
+		if len(a) == 0 || !reflect.DeepEqual(a, b) {
+			na, _ := json.Marshal(a)
+			gb, _ := json.Marshal(b)
+			t.Errorf("imported with mail, %s:\n node %s\n go   %s", q, na, gb)
+		}
+	}
+
+	// The tour (tour.js) of marco, in Italian: its content, mail conversations included.
+	var start, tourSync [2]answer
+	for i, s := range sides {
+		start[i], _ = raw(s, "marco", "POST", "/api/tour/start", nil, "application/json")
+		s.call(t, "marco", "POST", fmt.Sprintf("/api/workspaces/%v/switch", start[i].body.(map[string]any)["workspace_id"]), nil, nil, "")
+		tourSync[i] = s.call(t, "marco", "GET", "/api/sync", nil, nil, "")
+	}
+	compare("tour start", start[0], start[1])
+	compare("tour workspace", tourSync[0], tourSync[1], "projects", "entries", "logs", "entryItems", "items", "itemLinks", "itemAliases",
+		"projectItems", "docs", "docNotes", "contacts", "shares", "users", "chatChannels", "chat", "itemVersions", "releases",
+		"mailTopics", "topicLinks", "mailThreads", "mailMsgs", "threadLinks")
+
+	// What was written: the notifications (titles in the recipient's language) and the workspace's tables.
 	same := func(what, file, q string) {
 		fa, fb := file, file
 		if file == "" {
@@ -621,6 +854,9 @@ func TestSameAnswersAsNode(t *testing.T) {
 		"SELECT * FROM mail_topics ORDER BY id", "SELECT * FROM mail_threads ORDER BY id", "SELECT * FROM mail_messages ORDER BY id",
 		"SELECT * FROM mail_thread_links ORDER BY thread_id, kind, target_id", "SELECT * FROM mail_topic_links ORDER BY topic_id, kind, target_id",
 		"SELECT * FROM mail_attachments ORDER BY id", "SELECT * FROM id_floor ORDER BY tbl", "SELECT entry_id, expires_at FROM mail_tokens ORDER BY entry_id",
+		"SELECT * FROM item_history ORDER BY id", "SELECT * FROM item_versions ORDER BY id", "SELECT * FROM releases ORDER BY id",
+		"SELECT * FROM release_items ORDER BY release_id, item_id", "SELECT * FROM project_trees ORDER BY project_id, item_id",
+		"SELECT COUNT(*) AS n FROM item_dirty",
 	} {
 		same(q, "", q)
 	}

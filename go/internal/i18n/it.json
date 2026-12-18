@@ -390,6 +390,5 @@
  "A bot has a private chat only with whoever owns it": "Un bot ha una chat privata solo con chi lo possiede",
  "A link has no file to replace": "Un link non ha un file da sostituire",
  "Also: snapshot <folder> (a consistent copy of the data folder, for the backups); without a command the server starts": "Inoltre: snapshot <cartella> (una copia coerente della cartella dei dati, per i backup); senza comando parte il server",
- "The demo data cannot be loaded by the Go server yet: use the Node image (make up, then make seed)": "Il server Go non sa ancora caricare i dati demo: usa l'immagine Node (make up, poi make seed)",
  "feedback-export [folder] [--all] (the feedback in a folder, for make feedback); demo [--force] (the demo data, for make seed)": "feedback-export [cartella] [--all] (i feedback in una cartella, per make feedback); demo [--force] (i dati demo, per make seed)"
 }

@@ -23,6 +23,7 @@ import (
 	"organizer/internal/db"
 	"organizer/internal/entries"
 	"organizer/internal/i18n"
+	"organizer/internal/tour"
 	"organizer/internal/util"
 	"organizer/internal/vis"
 )
@@ -34,6 +35,10 @@ func init() {
 	entries.AutoLink = AutoLink
 	entries.RelinkItem = RelinkItem
 	entries.EnsureTopic = func(w *db.WS, threadID int64) { EnsureTopic(w, threadID, "") }
+	// The tour's mail conversations (tour.js calls newThread with the time each one last moved).
+	tour.NewThread = func(w *db.WS, ownerID int64, subject, at string) int64 {
+		return NewThread(w, ownerID, subject, at, 0, "")
+	}
 }
 
 // CleanSubject is maildata.js cleanSubject ("Re: R: Fwd: I: subject" → "subject"): the entries package has it.

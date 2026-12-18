@@ -27,7 +27,7 @@ import (
 )
 
 // commands are the subcommands that other files of this package register from their init (e.g. the demo data:
-// commands["demo"]), so that modules ported at the same time do not all edit the switch below. They run with
+// commands["demo"], demo.go), so that modules ported at the same time do not all edit the switch below. They run with
 // accounts.db open; args are those after the command's name.
 var commands = map[string]func(args []string, stdout, stderr io.Writer) int{}
 
@@ -107,11 +107,6 @@ func runCommand(args []string, stdout, stderr io.Writer) int {
 			return 1
 		}
 		fmt.Fprintln(stdout, msg)
-
-	case cmd == "demo":
-		// Registered in commands by the port of demo.js; until then make seed needs the Node image.
-		fmt.Fprintln(stderr, say("The demo data cannot be loaded by the Go server yet: use the Node image (make up, then make seed)", nil))
-		return 1
 
 	case cmd == "reset-password" && a1 != "":
 		u := account(a1)

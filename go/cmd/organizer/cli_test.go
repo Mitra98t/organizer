@@ -101,11 +101,6 @@ func TestCommands(t *testing.T) {
 	if dirs, _ := os.ReadDir(export); len(dirs) != 1 || !strings.HasPrefix(dirs[0].Name(), "0001-") {
 		t.Errorf("feedback-export: %v", dirs)
 	}
-	if _, ok := commands["demo"]; !ok {
-		if code, _, errOut := run(t, "demo"); code != 1 || !strings.Contains(errOut, "Node image") {
-			t.Errorf("demo before its port: %d %q", code, errOut)
-		}
-	}
 
 	snap := filepath.Join(t.TempDir(), "snap")
 	if code, _, errOut := run(t, "snapshot", snap); code != 0 {
