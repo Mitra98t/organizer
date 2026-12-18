@@ -190,20 +190,28 @@ export default {
   },
 
   history: {
-    usage: tr('item history CODE [-n N]'),
-    summary: tr('what changed in the item, when and by whom (newest first), with its versions'),
-    options: { n: { type: 'string', short: 'n' } },
+    usage: tr('item history CODE [-n N] [--note TEXT [--at ID]]'),
+    summary: tr('what changed in the item, when and by whom (newest first), with its versions and notes; --note writes the note of the latest change (--at ID another one, "" removes it)'),
+    options: { n: { type: 'string', short: 'n' }, note: { type: 'string' }, at: { type: 'string' } },
     async run(ctx, [ref], o) {
       const D = await ctx.data();
       const it = itemRef(D, ref ?? fail(tr('Which item?')));
       const { history, versions } = await ctx.api().get(`/items/${it.id}/history`);
+      if (o.note !== undefined) {
+        const pt = o.at ? history.find(h => h.id === +String(o.at).replace(/^#/, '')) : history.at(-1);
+        if (!pt) fail(tr('{code} has no change #{id}', { code: it.code, id: o.at }));
+        const r = await ctx.api().patch(`/items/${it.id}/history/${pt.id}`, { note: o.note });
+        if (ctx.json) return ctx.out(r);
+        return done(it.code, r.note ? tr('note on #{id}', { id: pt.id }) : tr('no note on #{id}', { id: pt.id }));
+      }
       if (ctx.json) return ctx.out({ history, versions });
       const tags = tagsAt(versions);
       const list = history.slice().reverse().slice(0, +o.n || 30);
       for (const h of list) {
         const t = tags.get(h.id);
-        console.log(`${c.dim(fmtTime(h.at))}  ${h.user_id ? userName(D, h.user_id) : c.dim('—')}${t ? `  ${c.green(`◆ ${t.join(' · ')}`)}` : ''}`);
+        console.log(`${c.dim(`#${h.id}`)}  ${c.dim(fmtTime(h.at))}  ${h.user_id ? userName(D, h.user_id) : c.dim('—')}${t ? `  ${c.green(`◆ ${t.join(' · ')}`)}` : ''}`);
         for (const ch of h.changes) console.log(`    ${changeText(ch)}`);
+        if (h.note) console.log(`    ${c.dim('✎')} ${h.note}`);
       }
       if (history.length > list.length) console.log(c.dim(tr('… {n} more (-n to see them)', { n: history.length - list.length })));
     },

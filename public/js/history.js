@@ -91,50 +91,25 @@ async function deleteVersion(v) {
 
 export const versionBadge = (v, attrs = {}) => h('span.vtag', attrs, icon('tag'), v.tag);
 
-// On the item's page, in the header: its last version (a dot when it changed after it) and the history.
-export function itemHeadVersion(it) {
+// ---------- history & versions: a column on the right of the item's page ----------
+// The item's page with the column open (#/i/ID?h=1), at a point of the history (&at=).
+export const histHref = (id, at = null) => `#/i/${id}?h=1${at ? `&at=${at}` : ''}`;
+
+// On the item's page, in the header: its last version (a dot when it changed after it), and the button that opens
+// and closes the column.
+export function itemHeadVersion(it, open = false) {
   const v = lastVersion(it);
   const changed = changedSince(it);
   return [
     v && h('a.ver-head', {
-      href: `#/storia/${it.id}?at=${v.history_id}`,
+      href: histHref(it.id, v.history_id),
       title: changed ? tr('Last version {tag}: changed since', { tag: v.tag }) : tr('Last version {tag}: no changes since', { tag: v.tag }),
     }, icon('tag'), v.tag, changed && h('span.ver-dot')),
-    h('a.btn.sm.ghost', { href: `#/storia/${it.id}`, title: tr('Every change of the item, with who and when') }, icon('history'), tr('History')),
+    h('a.btn.sm.ghost', {
+      href: open ? `#/i/${it.id}` : histHref(it.id), 'aria-pressed': String(open), class: open ? 'on' : null,
+      title: tr('Every change of the item, with who and when; its versions and releases'),
+    }, icon('history'), tr('History & versions')),
   ];
-}
-
-// On the item's page: its versions, and the releases of its tree (when it contains something) or that include it.
-export function versionsSection(it) {
-  const D = S.data;
-  const vers = (D.versionsOf.get(it.id) || []).slice().reverse();
-  const changed = changedSince(it);
-  const usedIn = v => D.releaseItems.filter(x => x.version_id === v.id).map(x => D.releaseById.get(x.release_id)).filter(Boolean);
-  const isRoot = (D.childItems.get(it.id) || []).length > 0;
-  const own = (D.releasesOf.get(it.id) || []).slice().reverse();
-  const inOthers = D.releaseItems.filter(x => x.item_id === it.id).map(x => D.releaseById.get(x.release_id))
-    .filter(r => r && r.item_id !== it.id);
-  const w = can('magazzino', 'write');
-  return section('i-vers', tr('Versions and releases'), [
-    h('div.toolbar',
-      h('button.btn', { onclick: () => makeVersion(it), disabled: !w || (!changed && vers.length > 0), title: !changed && vers.length ? tr('Nothing changed since {tag}', { tag: vers[0].tag }) : null },
-        icon('tag'), tr('New version')),
-      isRoot && h('a.btn.ghost', { href: `#/rilascio/nuovo?root=${it.id}`, title: tr('Freeze this tree: the version of each of its items') }, icon('release'), tr('Release the tree')),
-      h('a.btn.ghost', { href: `#/storia/${it.id}` }, icon('history'), tr('History')),
-      h('span.grow'),
-      vers.length > 0 && h('span.muted', changed ? tr('changed since {tag}', { tag: vers[0].tag }) : tr('as {tag}', { tag: vers[0].tag }))),
-    !vers.length ? h('p.muted', tr('No versions yet. When the item is as it should be (description, components, documents), New version gives that state a name.'))
-      : h('div.ver-list', vers.map(v => h('div.ver-row',
-        h('a', { href: `#/storia/${it.id}?at=${v.history_id}`, title: tr('The item as it was in {tag}', { tag: v.tag }) }, versionBadge(v)),
-        h('span.ver-note', v.note || h('span.muted', '—')),
-        usedIn(v).map(r => h('a.chip.sm', { href: `#/rilascio/${r.id}`, title: tr('Part of the release "{name}"', { name: r.name }) }, icon('release'), r.name)),
-        h('span.muted.ver-when', `${fmtDay(localDay(v.created_at))} · ${userName(v.created_by)}`),
-        w && h('button.icon-btn.sm', { title: tr('Rename'), onclick: () => editVersion(v) }, icon('edit')),
-        w && h('button.icon-btn.sm', { title: tr('Delete'), onclick: () => deleteVersion(v) }, icon('trash'))))),
-    (own.length > 0 || inOthers.length > 0) && h('div.rel-list',
-      own.map(r => releaseRow(r)),
-      inOthers.map(r => releaseRow(r, { inside: true }))),
-  ], { count: vers.length + own.length });
 }
 
 function releaseRow(r, { inside = false } = {}) {
@@ -149,7 +124,6 @@ function releaseRow(r, { inside = false } = {}) {
     h('span.muted', `${fmtDay(localDay(r.created_at))} · ${userName(r.created_by)}`));
 }
 
-// ---------- history page ----------
 function loadHistory(id) {
   const rev = S.data.rev;
   if (ui.hist?.id === id && (ui.hist.rev === rev || ui.hist.loading)) return ui.hist;
@@ -171,85 +145,125 @@ function loadPoint(id, hid) {
   return ui.histPoints.get(key);
 }
 
+// The old page of the history (links saved somewhere): the item's page with the column open.
 export function viewHistory(id, query = {}) {
-  const D = S.data;
-  const it = D.itemById.get(+id);
-  if (!it) return empty(h('p', tr('Item not found.')), h('a', { href: '#/magazzino' }, tr('Back to the inventory')));
-  const st = loadHistory(it.id);
-  const head = h('div.head',
-    h('a.icon-btn', { href: `#/i/${it.id}`, title: tr('Back to {code}', { code: it.code }) }, icon('back')),
-    h('div.h-title.hist-title', h('span.code', itemAttrs(it), it.code), h('span.muted', ` · ${tr('History')}`)),
-    h('span.grow'),
-    h('button.btn.primary', { onclick: () => makeVersion(it), disabled: !can('magazzino', 'write') }, icon('tag'), tr('New version')));
-  if (st.err) return h('div.view', head, empty(h('p', st.err)));
-  if (!st.data) return h('div.view', head, empty(h('p', tr('Loading…'))));
-  const { history, versions } = st.data;
-  const tags = new Map();
-  for (const v of versions) tags.set(v.history_id, [...(tags.get(v.history_id) || []), v]);
-  const onlyVers = ui.histOnlyVersions;
-  const list = history.slice().reverse().filter(p => !onlyVers || tags.has(p.id));
-  const sel = history.find(p => p.id === +(query.at || 0)) || list[0] || history.at(-1);
-  const pick = p => { location.hash = `#/storia/${it.id}?at=${p.id}`; };
-
-  // Timeline: newest first, a heading per day; versions marked.
-  let day = null;
-  const tl = [];
-  for (const p of list) {
-    const d = localDay(p.at);
-    if (d !== day) { day = d; tl.push(h('li.hist-day', fmtLongDay(d))); }
-    const vs = tags.get(p.id) || [];
-    const more = p.changes.length - 3;
-    tl.push(h('li.hist-pt', { class: [p.id === sel?.id && 'on', vs.length && 'tagged'].filter(Boolean).join(' ') || null },
-      h('button', { type: 'button', onclick: () => pick(p), 'aria-current': p.id === sel?.id ? 'true' : null },
-        h('span.hist-dot'),
-        h('span.hist-body',
-          h('span.hist-top',
-            h('span.hist-time', new Date(p.at).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' })),
-            h('span.hist-who', p.user_id ? userName(p.user_id) : tr('nobody')), p.user_id && botTag(p.user_id),
-            vs.map(v => versionBadge(v))),
-          h('ul.hist-ch', p.changes.slice(0, 3).map(changeLine), more > 0 && h('li.muted', trn(more, '1 more change', '{n} more changes')))))));
-  }
-
-  return h('div.view.hist-page', head,
-    h('div.toolbar',
-      filterChip({ on: !onlyVers, label: tr('All the changes'), n: history.length, onclick: () => { ui.histOnlyVersions = false; render(); } }),
-      filterChip({ on: !!onlyVers, label: tr('Versions'), n: versions.length, onclick: () => { ui.histOnlyVersions = true; render(); } }),
-      h('span.grow'),
-      h('span.muted', tr('Every change is kept by itself, with who made it and when.'))),
-    h('div.hist-grid',
-      list.length ? h('ol.hist-tl', tl) : empty(h('p', tr('No versions yet.'))),
-      sel && pointDetail(it, sel, tags.get(sel.id) || [], history)));
+  location.replace(histHref(id, query.at));
+  return empty();
 }
 
-function pointDetail(it, p, vers, history) {
-  const pt = loadPoint(it.id, p.id);
-  const isHead = p.id === history.at(-1)?.id;
+// The column: what can be done (new version, release of the tree), the versions, the releases, and the changes newest
+// first; a click on a change opens it there (the item as it was, its note).
+export function histPanel(it, query = {}) {
+  const D = S.data;
   const w = can('magazzino', 'write');
-  const top = h('div.hist-d-head',
-    h('div',
-      h('div.hist-d-t', isHead ? tr('As it is now') : tr('As it was on {when}', { when: fmtTime(p.at) })),
-      h('div.muted', tr('{who}, {when}', { who: p.user_id ? userName(p.user_id) : tr('nobody'), when: fmtTime(p.at) }))),
+  const st = loadHistory(it.id);
+  const changed = changedSince(it);
+  const vers = (D.versionsOf.get(it.id) || []).slice().reverse();
+  const usedIn = v => D.releaseItems.filter(x => x.version_id === v.id).map(x => D.releaseById.get(x.release_id)).filter(Boolean);
+  const isRoot = (D.childItems.get(it.id) || []).length > 0;
+  const own = (D.releasesOf.get(it.id) || []).slice().reverse();
+  const inOthers = D.releaseItems.filter(x => x.item_id === it.id).map(x => D.releaseById.get(x.release_id)).filter(r => r && r.item_id !== it.id);
+  const at = +(query.at || 0);
+
+  const head = h('div.hp-head',
+    h('h2', tr('History & versions')),
     h('span.grow'),
-    vers.map(v => h('span.chip-wrap', versionBadge(v, { title: v.note || null }),
-      w && h('button.icon-btn.sm', { title: tr('Rename'), onclick: () => editVersion(v) }, icon('edit')))),
-    w && !vers.length && h('button.btn.sm', { onclick: () => makeVersion(it, p.id) }, icon('tag'), tr('Version from here')));
-  if (pt.loading) return h('aside.hist-d', top, h('p.muted', tr('Loading…')));
-  if (pt.err) return h('aside.hist-d', top, h('p.muted', pt.err));
-  return h('aside.hist-d', top, stateView(pt.snapshot, {
-    changes: pt.changes,
-    docUrl: d => `api/items/${it.id}/history/${p.id}/docs/${d.id}/file`,
-    prevNotes: pt.prev?.notes,
-  }));
+    h('a.icon-btn', { href: `#/i/${it.id}`, title: tr('Close (Esc)') }, icon('x')));
+  const actions = h('div.hp-actions',
+    h('button.btn.primary', { onclick: () => makeVersion(it), disabled: !w || (!changed && vers.length > 0), title: !changed && vers.length ? tr('Nothing changed since {tag}', { tag: vers[0].tag }) : null },
+      icon('tag'), tr('New version')),
+    isRoot && h('a.btn.ghost', { href: `#/rilascio/nuovo?root=${it.id}`, title: tr('Freeze this tree: the version of each of its items') }, icon('release'), tr('Release the tree')),
+    h('span.grow'),
+    vers.length > 0 && h('span.muted', changed ? tr('changed since {tag}', { tag: vers[0].tag }) : tr('as {tag}', { tag: vers[0].tag })));
+  const versions = h('div.hp-block',
+    h('h3', tr('Versions'), h('span.count', vers.length)),
+    !vers.length ? h('p.muted', tr('No versions yet. When the item is as it should be (description, components, documents), New version gives that state a name.'))
+      : h('div.ver-list', vers.map(v => h('div.ver-row',
+        h('a', { href: histHref(it.id, v.history_id), title: tr('The item as it was in {tag}', { tag: v.tag }) }, versionBadge(v)),
+        h('span.ver-note', v.note || h('span.muted', '—')),
+        usedIn(v).map(r => h('a.chip.sm', { href: `#/rilascio/${r.id}`, title: tr('Part of the release "{name}"', { name: r.name }) }, icon('release'), r.name)),
+        h('span.muted.ver-when', `${fmtDay(localDay(v.created_at))} · ${userName(v.created_by)}`),
+        w && h('button.icon-btn.sm', { title: tr('Rename'), onclick: () => editVersion(v) }, icon('edit')),
+        w && h('button.icon-btn.sm', { title: tr('Delete'), onclick: () => deleteVersion(v) }, icon('trash'))))));
+  const releases = (own.length > 0 || inOthers.length > 0) && h('div.hp-block',
+    h('h3', tr('Releases'), h('span.count', own.length + inOthers.length)),
+    h('div.rel-list', own.map(r => releaseRow(r)), inOthers.map(r => releaseRow(r, { inside: true }))));
+
+  let changes;
+  if (st.err) changes = h('p.muted', st.err);
+  else if (!st.data) changes = h('p.muted', tr('Loading…'));
+  else {
+    const { history, versions: all } = st.data;
+    const tags = new Map();
+    for (const v of all) tags.set(v.history_id, [...(tags.get(v.history_id) || []), v]);
+    const onlyVers = ui.histOnlyVersions;
+    const list = history.slice().reverse().filter(p => !onlyVers || tags.has(p.id) || p.id === at);
+    const headId = history.at(-1)?.id;
+    let day = null;
+    const tl = [];
+    for (const p of list) {
+      const d = localDay(p.at);
+      if (d !== day) { day = d; tl.push(h('li.hist-day', fmtLongDay(d))); }
+      const vs = tags.get(p.id) || [];
+      const on = p.id === at;
+      const more = p.changes.length - 3;
+      tl.push(h('li.hist-pt', { class: [on && 'on', vs.length && 'tagged'].filter(Boolean).join(' ') || null, 'data-hid': p.id },
+        h('button', { type: 'button', onclick: () => location.replace(on ? histHref(it.id) : histHref(it.id, p.id)), 'aria-expanded': String(on) },
+          h('span.hist-dot'),
+          h('span.hist-body',
+            h('span.hist-top',
+              h('span.hist-time', new Date(p.at).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' })),
+              h('span.hist-who', p.user_id ? userName(p.user_id) : tr('nobody')), p.user_id && botTag(p.user_id),
+              vs.map(v => versionBadge(v))),
+            h('ul.hist-ch', (on ? p.changes : p.changes.slice(0, 3)).map(changeLine), !on && more > 0 && h('li.muted', trn(more, '1 more change', '{n} more changes'))),
+            !on && p.note && h('span.hist-note', icon('log'), p.note))),
+        on && pointDetail(it, p, vs, p.id === headId)));
+    }
+    changes = [
+      h('div.hp-filter',
+        filterChip({ on: !onlyVers, label: tr('All the changes'), n: history.length, onclick: () => { ui.histOnlyVersions = false; render(); } }),
+        filterChip({ on: !!onlyVers, label: tr('Versions'), n: all.length, onclick: () => { ui.histOnlyVersions = true; render(); } })),
+      list.length ? h('ol.hist-tl', tl) : h('p.muted', tr('No versions yet.')),
+    ];
+  }
+  return h('aside.hist-panel', { 'aria-label': tr('History & versions') }, head,
+    h('div.hp-body', actions, versions, releases,
+      h('div.hp-block', h('h3', tr('Changes')), h('p.muted.hp-hint', tr('Every change is kept by itself, with who made it and when. Click one to see the item as it was and to write a note on it.')), changes)));
+}
+
+// A change opened in the column: its note (anyone may write it), the version from there, the item as it was.
+function pointDetail(it, p, vers, isHead) {
+  const pt = loadPoint(it.id, p.id);
+  const w = can('magazzino', 'write');
+  const saveNote = ev => {
+    const note = ev.target.value.trim();
+    if (note === (p.note || '')) return;
+    act(async () => { await api('PATCH', `/items/${it.id}/history/${p.id}`, { note }); p.note = note; });
+  };
+  return h('div.hist-d',
+    h('label.hist-note-in',
+      h('span.muted', tr('Note on this change')),
+      h('textarea', {
+        rows: 1, value: p.note || '', 'data-fk': `hnote-${p.id}`, readonly: !w || null,
+        placeholder: tr('optional: why, what was tried, test results…'), onchange: saveNote,
+      })),
+    h('div.hist-d-head',
+      h('div.hist-d-t', isHead ? tr('As it is now') : tr('As it was on {when}', { when: fmtTime(p.at) })),
+      h('span.grow'),
+      vers.map(v => h('span.chip-wrap', versionBadge(v, { title: v.note || null }),
+        w && h('button.icon-btn.sm', { title: tr('Rename'), onclick: () => editVersion(v) }, icon('edit')))),
+      w && !vers.length && h('button.btn.sm', { onclick: () => makeVersion(it, p.id) }, icon('tag'), tr('Version from here'))),
+    pt.loading ? h('p.muted', tr('Loading…'))
+      : pt.err ? h('p.muted', pt.err)
+        : stateView(pt.snapshot, { docUrl: d => `api/items/${it.id}/history/${p.id}/docs/${d.id}/file`, prevNotes: pt.prev?.notes, notesChanged: pt.changes?.some(c => c.k === 'field' && c.f === 'notes') }));
 }
 
 // An item's state (of a point of the history, or of a release): what changed, fields, codes, components, documents, notes.
-function stateView(s, { changes = null, docUrl, prevNotes } = {}) {
+function stateView(s, { docUrl, prevNotes, notesChanged = false } = {}) {
   const D = S.data;
   const row = (k, v) => (v === '' || v == null ? null : h('div.st-row', h('span.muted', FIELD[k]()), h('span', k === 'url' ? h('a', { href: v, target: '_blank', rel: 'noopener noreferrer' }, v) : val(k, v))));
-  const notesChanged = changes?.some(c => c.k === 'field' && c.f === 'notes');
   return [
     s.deleted && h('p.st-deleted', icon('trash'), tr('In the trash at this point')),
-    changes && changes.length > 0 && changes[0].k !== 'start' && h('div.st-block', h('h4', tr('What changed')), h('ul.hist-ch.full', changes.map(changeLine))),
     h('div.st-block', h('h4', tr('Details')),
       h('div.st-grid', ['code', 'name', 'category', 'firmware', 'location', 'qty', 'url', 'status'].map(k => row(k, s[k] ?? '')))),
     s.aliases.length > 0 && h('div.st-block', h('h4', tr('Alternative codes')), h('div.item-chips', s.aliases.map(c => h('span.code', c)))),
@@ -387,7 +401,7 @@ function releasePage(id) {
         h('div.rel-node-h',
           h('button.icon-btn.sm.caret-btn', { onclick: toggle, disabled: row.again, 'aria-expanded': String(open), title: tr('Its state in the release') }, icon('back')),
           x.exists ? h('a.code', { href: `#/i/${x.item_id}`, ...itemAttrs(D.itemById.get(x.item_id)) }, x.code) : h('span.code', x.code),
-          v ? h('a', { href: `#/storia/${x.item_id}?at=${v.history_id}`, title: v.note || null }, versionBadge(x)) : versionBadge(x),
+          v ? h('a', { href: histHref(x.item_id, v.history_id), title: v.note || null }, versionBadge(x)) : versionBadge(x),
           h('span.rel-node-n', row.again ? h('span.muted', tr('↻ already above')) : s.name),
           !row.again && s.firmware && h('span.fw', s.firmware),
           !row.again && h('span.muted', trn(s.docs.length, '1 document', '{n} documents')),
@@ -499,10 +513,11 @@ export function projectActivitySection(p, ids) {
       const v = tags.get(x.id);
       return h('li.act-row',
         h('span.muted.act-when', fmtTime(x.at)),
-        it ? h('a.code', { href: `#/storia/${it.id}?at=${x.id}`, ...itemAttrs(it) }, it.code) : h('span.code', '?'),
+        it ? h('a.code', { href: histHref(it.id, x.id), ...itemAttrs(it) }, it.code) : h('span.code', '?'),
         v && versionBadge(v),
         h('span.act-who', x.user_id ? userName(x.user_id) : '—'),
-        h('ul.hist-ch.inline', x.changes.slice(0, 2).map(changeLine), x.changes.length > 2 && h('li.muted', `+${x.changes.length - 2}`)));
+        h('ul.hist-ch.inline', x.changes.slice(0, 2).map(changeLine), x.changes.length > 2 && h('li.muted', `+${x.changes.length - 2}`)),
+        x.note && h('span.hist-note', icon('log'), x.note));
     })),
   ], { count: list.length, collapsed: false });
 }

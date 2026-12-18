@@ -3,7 +3,7 @@
 // downloaded and put on the inventory's items (a copy or a link); files are added to them from this device or from an
 // item. Nothing there is ever overwritten, renamed or deleted.
 import {
-  h, icon, S, ui, load, save, api, act, render, toast, fmtSize, fmtTime, can, roClass, askText, askConfirm, shareBox, docName,
+  h, icon, S, ui, load, save, api, act, render, toast, fmtSize, fmtTime, can, roClass, askText, askConfirm, shareBox, docName, sendAll,
 } from './core.js';
 import { kindOf, previewBody } from './docview.js';
 import { downloadFrom } from './mail.js';
@@ -68,11 +68,10 @@ export function fileToItem(f, path) {
 }
 
 async function uploadTo(f, path, list) {
-  for (const x of list) {
-    toast(tr('Uploading {name}…', { name: x.name }));
+  await sendAll(list, async x => {
     const r = await act(() => api('POST', `/folders/${f.id}/file?path=${encodeURIComponent(path)}&name=${encodeURIComponent(x.name)}`, x));
     if (r) toast(tr('{name} is in {folder}', { name: baseOf(r.path), folder: f.name }));
-  }
+  });
   loadList(f, path);
 }
 

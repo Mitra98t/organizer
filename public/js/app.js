@@ -754,9 +754,10 @@ function goUp(field) {
   if (r.name === 'allegato') return attachmentBack();
   if (r.name === 'cartelle') return filesBack(r.id, r.query);
   const doc = r.name === 'd' && S.data?.docById.get(+r.id);
-  const up = { p: '#/progetti', i: '#/magazzino', cerca: '#/agenda', review: '#/documenti', t: '#/mail', rilascio: '#/magazzino' }[r.name]
+  // On an item's page with the history open, Esc closes the history.
+  const up = (r.name === 'i' && r.query.h ? `#/i/${r.id}` : null)
+    || { p: '#/progetti', i: '#/magazzino', cerca: '#/agenda', review: '#/documenti', t: '#/mail', rilascio: '#/magazzino' }[r.name]
     || (r.name === 'contatti' && r.id ? '#/contatti' : null)
-    || (r.name === 'storia' ? `#/i/${r.id}` : null)
     || (r.name === 'agenti' && r.id ? '#/agenti' : null)
     || (doc ? `#/i/${doc.item_id}` : null);
   if (up) location.hash = up;

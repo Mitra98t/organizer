@@ -3,7 +3,7 @@
 // With the Thunderbird extension connected (server/thunderbird.js) "Send" opens the mail there, the status updates
 // by itself and the received and sent messages end up in their thread.
 import {
-  h, icon, S, ui, api, act, toast, render, patchEntry, fmtSize, fmtTime, plainRefs, richField, contactStyle, contactNames, can, itemAttrs, docName, userName,
+  h, icon, S, ui, api, act, toast, render, patchEntry, fmtSize, fmtTime, plainRefs, richField, contactStyle, contactNames, can, itemAttrs, docName, userName, sendAll,
 } from './core.js';
 import { backlinksBox } from './views.js';
 import { pickDoc, pickItem } from './pickers.js';
@@ -60,10 +60,7 @@ async function send(e) {
 }
 
 async function upload(e, files) {
-  for (const f of files) {
-    toast(tr('Attaching {name}…', { name: f.name }));
-    await act(() => api('POST', `/entries/${e.id}/attachments?${new URLSearchParams({ name: f.name })}`, f));
-  }
+  await sendAll(files, f => act(() => api('POST', `/entries/${e.id}/attachments?${new URLSearchParams({ name: f.name })}`, f)));
 }
 
 // The mail to write. Attachments are managed in the side column, but they can be dropped here too.

@@ -114,6 +114,21 @@ test('versions: named points in major.minor.patch, the next one by the kind of c
   assert.equal((await req('POST', `/items/${board.id}/versions`, { tag: 'bad tag!' })).status, 400);
 });
 
+test('notes on the changes: written afterwards, and a change with a note is not merged with the next one', async () => {
+  const id = (await req('POST', '/items', { code: 'SCH-079', name: 'Fan board' })).body.id;
+  await req('PATCH', `/items/${id}`, { location: 'Shelf C1' });
+  let h = (await req('GET', `/items/${id}/history`)).body.history;
+  const pt = h.at(-1);
+  assert.equal(pt.note, '');
+  assert.equal((await req('PATCH', `/items/${id}/history/${pt.id}`, { note: '  moved for the EMC test ' })).body.note, 'moved for the EMC test');
+  assert.equal((await req('PATCH', `/items/${id}/history/99999`, { note: 'x' })).status, 404);
+  await req('PATCH', `/items/${id}`, { location: 'Shelf C2' }); // same field, same person, within 3 minutes
+  h = (await req('GET', `/items/${id}/history`)).body.history;
+  assert.equal(h.length, 3);
+  assert.deepEqual(h.map(p => p.note), ['', 'moved for the EMC test', '']);
+  assert.equal((await req('GET', `/items/${id}/history/${pt.id}`)).body.note, 'moved for the EMC test');
+});
+
 test('new revisions: the item\'s firmware is the file just uploaded, also on an older document', async () => {
   const id = (await req('POST', '/items', { code: 'SCH-078', name: 'Relay board' })).body.id;
   const fw = async () => (await req('GET', '/sync')).body.items.find(i => i.id === id).firmware;

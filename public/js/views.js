@@ -5,7 +5,7 @@ import {
   updatePending, removePending,
   descendants, ancestors, catStyle, itemAttrs, docFileUrl, projectsOf, DOC_KINDS, kindLabel, projHue, catHue, huePicker,
   switchWorkspace, newWorkspace, docName, renameDoc, richField, backlinks, plainRefs, CONTACT_COLOR, masonry, filterChip, aliasCodes, kindPicker, can, canEntry, roClass,
-  fold, foldBar, capFirst, askConfirm, askText, askFields, notice, showText, openBlockers, isWaiting, waitersOf, isReadOnly, lastVersion, changedSince,
+  fold, foldBar, capFirst, askConfirm, askText, askFields, notice, showText, openBlockers, isWaiting, waitersOf, isReadOnly, lastVersion, changedSince, sendAll,
 } from './core.js';
 import { docMeta, docPeek } from './docview.js';
 import { openFeedback } from './feedback.js';
@@ -22,7 +22,7 @@ import { itemFromFolder, docToFolder, canPickFile, canSendDoc } from './files.js
 import { openBrowser } from './web.js';
 import { startTour, deleteTour, tourState } from './tour.js';
 import { tr, trn, LANG, LANGS, setLang } from './i18n.js';
-import { itemHeadVersion, versionsSection, versionBadge, projectStrip, projectTreesSection, projectActivitySection } from './history.js';
+import { itemHeadVersion, histPanel, versionBadge, projectStrip, projectTreesSection, projectActivitySection } from './history.js';
 
 const KIND_LABEL = { todo: tr('Todo'), mail: tr('Mail'), note: tr('Note') };
 const KIND_PILL = { todo: 'todo', mail: 'mail', note: 'nota' };
@@ -1183,11 +1183,10 @@ function itemTrees(items) {
 }
 
 async function uploadDocs(it, files) {
-  for (const f of files) {
-    const q = new URLSearchParams({ name: f.name, kind: ui.docKind, version: ui.docVer.trim() });
-    toast(tr('Uploading {name}…', { name: f.name }));
-    await act(() => api('POST', `/items/${it.id}/docs?${q}`, f), tr('{name} uploaded', { name: f.name }));
-  }
+  const [kind, version] = [ui.docKind, ui.docVer.trim()];
+  const res = await sendAll(files, f => act(() => api('POST', `/items/${it.id}/docs?${new URLSearchParams({ name: f.name, kind, version })}`, f)));
+  const ok = res.filter(Boolean).length;
+  if (ok) toast(files.length === 1 ? tr('{name} uploaded', { name: files[0].name }) : trn(ok, '1 file uploaded', '{n} files uploaded'));
   ui.docVer = '';
   render();
 }
@@ -1201,7 +1200,6 @@ async function reviseDoc(d, f) {
     if (v === null) return;
     if (v.trim()) q.set('version', v.trim());
   }
-  toast(tr('Uploading {name}…', { name: f.name }));
   act(() => api('POST', `/docs/${d.id}/file?${q}`, f), tr('{name}: new revision', { name: docName(d) }));
 }
 
@@ -1260,6 +1258,7 @@ function docSection(it) {
     docs.map(d => h('div.doc', {
       'data-doc': d.id,
       'data-drop': !d.url && !d.folder_id ? tr('Drop to replace the file: the previous one stays in the history') : null,
+      'data-drop-no': !d.url && !d.folder_id ? tr('One file at a time to replace it') : null,
     },
       docMeta(d),
       h('div.doc-main',
@@ -1286,8 +1285,9 @@ function docSection(it) {
       }, icon('trash')))),
   ];
   const sec = section(`i-docs`, tr('Documents'), body, { count: docs.length, cls: roClass(can('documenti', 'write')) });
-  // Files dropped here are new documents; one file dropped on a document (with a file of its own) is its new revision.
-  // The document under the pointer comes from each dragover, so it is always the one the drop goes to.
+  // Files dropped here are new documents; one file dropped on a document (with a file of its own) is its new revision,
+  // several there are refused (red while they are over it). The document under the pointer comes from each dragover,
+  // so it is always the one the drop goes to.
   const off = dragHover(sec, 'drag');
   const writable = can('documenti', 'write');
   const docAt = ev => {
@@ -1295,14 +1295,20 @@ function docSection(it) {
     const row = writable && el?.closest('.doc[data-drop]');
     return row && sec.contains(row) ? row : null;
   };
-  const light = row => {
-    for (const r of sec.querySelectorAll('.doc.drop-on')) if (r !== row) r.classList.remove('drop-on');
+  // How many files are dragged (known while dragging in all the browsers of today; 0 if not).
+  const count = ev => ev.dataTransfer?.items?.length || ev.dataTransfer?.files?.length || 0;
+  const light = (row, many = false) => {
+    for (const r of sec.querySelectorAll('.doc.drop-on')) if (r !== row) r.classList.remove('drop-on', 'drop-no');
     row?.classList.add('drop-on');
+    row?.classList.toggle('drop-no', many);
   };
   sec.addEventListener('dragover', ev => {
     if (!draggingFiles(ev)) return;
     ev.preventDefault();
-    light(docAt(ev));
+    const row = docAt(ev);
+    const many = !!row && count(ev) > 1;
+    ev.dataTransfer.dropEffect = many ? 'none' : 'copy';
+    light(row, many);
   });
   sec.addEventListener('dragleave', () => { if (!sec.classList.contains('drag')) light(null); });
   sec.addEventListener('drop', ev => {
@@ -1312,13 +1318,14 @@ function docSection(it) {
     light(null);
     const list = [...ev.dataTransfer.files];
     const d = row && docs.find(x => x.id === +row.dataset.doc);
-    if (d && list.length === 1) reviseDoc(d, list[0]);
+    if (d && list.length > 1) toast(tr('To replace the file of {name}, drop one file only', { name: docName(d) }), { err: true });
+    else if (d && list.length === 1) reviseDoc(d, list[0]);
     else if (list.length) uploadDocs(it, list);
   });
   return sec;
 }
 
-export function viewItem(id) {
+export function viewItem(id, query = {}) {
   const D = S.data;
   const it = D.itemById.get(+id);
   if (!it) return empty(h('p', tr('Item not found.')), h('a', { href: '#/magazzino' }, tr('Back to the inventory')));
@@ -1343,7 +1350,9 @@ export function viewItem(id) {
     act(() => api('POST', `/projects/${p.id}/items`, { code: it.code }));
   };
 
-  return h('div.view', { class: roClass(can('magazzino', 'write')) },
+  // History & versions: a column on the right (?h=1), the page stays beside it.
+  const hist = !!query.h;
+  return h('div.view', { class: [roClass(can('magazzino', 'write')), hist && 'has-hist'].filter(Boolean).join(' ') },
     h('div.head',
       h('a.icon-btn', { href: '#/magazzino', title: tr('Inventory (Esc)') }, icon('back')),
       it.category && h('button.cdot.big.pick', {
@@ -1352,7 +1361,7 @@ export function viewItem(id) {
       }),
       h('input.h-title.mono', { value: it.code, 'data-fk': `icode-${it.id}`, onchange: ev => patch({ code: ev.target.value }) }),
       h('button.icon-btn', { title: tr('Copy code'), onclick: () => copy(it.code) }, icon('copy')),
-      itemHeadVersion(it),
+      itemHeadVersion(it, hist),
       h('div.seg.status-seg', { title: tr('Item status') },
         [['', tr('active')], ...Object.entries(ITEM_STATUS)].map(([k, label]) =>
           h('button', { class: (it.status || '') === k && 'on', onclick: () => patch({ status: k }) }, k && h('span.sdot', { class: `s-${k}` }), label)))),
@@ -1384,7 +1393,6 @@ export function viewItem(id) {
       attrs: { 'data-ac': 'text', 'data-ac-only': '#' }, onSave: notes => patch({ notes }), md: true,
     }),
     docSection(it),
-    versionsSection(it),
     section('i-comp', tr('Composition'), [
       h('div.comp',
         h('span.muted', tr('Contains')),
@@ -1423,7 +1431,8 @@ export function viewItem(id) {
           if (!await askConfirm(tr('Move {code} and its documents to the trash?', { code: it.code }), { ok: tr('Move to the trash'), danger: true })) return;
           trashIt('item', `/items/${it.id}`, it.code).then(ok => { if (ok) location.hash = '#/magazzino'; });
         },
-      }, icon('trash'), tr('Delete item'))));
+      }, icon('trash'), tr('Delete item'))),
+    hist && histPanel(it, query));
 }
 
 // ---------- search ----------

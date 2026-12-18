@@ -519,6 +519,8 @@ a.ext { color: var(--accent); text-decoration: underline; text-decoration-color:
 .doc { display: flex; align-items: center; gap: 10px; padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--line); }
 /* A file over a document: its new revision. */
 .doc.drop-on { position: relative; background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); border-radius: var(--radius-sm); }
+.doc.drop-on.drop-no { background: color-mix(in srgb, var(--danger) 12%, transparent); box-shadow: inset 0 0 0 2px var(--danger); }
+.doc.drop-on.drop-no::after { content: attr(data-drop-no); background: var(--danger); color: #fff; }
 .doc.drop-on::after {
   content: attr(data-drop); position: absolute; right: var(--sp-3); top: 50%; transform: translateY(-50%);
   padding: 4px 10px; border-radius: var(--radius-sm); background: var(--accent); color: var(--accent-ink, #fff); font-size: 13px; font-weight: 500;
@@ -557,6 +559,24 @@ a.ext { color: var(--accent); text-decoration: underline; text-decoration-color:
 #toasts { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 50; display: flex; flex-direction: column; gap: 6px; align-items: center; width: max-content; max-width: calc(100vw - 32px); }
 .toast { display: flex; align-items: center; gap: 12px; background: var(--text); color: var(--bg); border-radius: 10px; padding: 8px 12px; font-size: 14px; box-shadow: var(--shadow); animation: pop 0.18s ease-out; }
 .toast.err { background: var(--danger); color: #fff; }
+
+/* Files being sent: bottom right, a bar each (above the tab bar on phones, over the history column). */
+.sending {
+  position: fixed; right: 16px; bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 70; width: min(340px, calc(100vw - 32px));
+  display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--panel); box-shadow: var(--shadow); font-size: 13px; animation: pop 0.18s ease-out;
+}
+.sending[hidden] { display: none; }
+.snd-head { font-weight: 600; }
+.snd-row { display: flex; flex-direction: column; gap: 6px; }
+.snd-row.waiting { opacity: 0.6; }
+.snd-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.snd-top .ic { width: 14px; height: 14px; color: var(--accent); }
+.snd-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.snd-pct { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.snd-bar { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.snd-bar > span { display: block; height: 100%; background: var(--accent); transition: width 0.2s; }
+@media (min-width: 900px) { .sending { bottom: 16px; } }
 .toast button { border: 0; background: none; color: var(--accent); font-weight: 600; padding: 0; }
 @keyframes pop { from { transform: translateY(6px); opacity: 0; } }
 @media (min-width: 900px) { #toasts { bottom: 24px; } }
@@ -2008,8 +2028,6 @@ a > .vtag:hover { filter: brightness(1.08); }
 .chip.sm { min-height: 22px; padding: 0 8px; font-size: 12px; text-decoration: none; }
 
 /* The history page: the timeline on the left, the state at the chosen point on the right. */
-.hist-title { display: flex; align-items: center; gap: 6px; font-size: 20px; font-weight: 600; }
-.hist-grid { display: grid; grid-template-columns: minmax(260px, 380px) minmax(0, 1fr); gap: 20px; align-items: start; }
 .hist-tl { list-style: none; margin: 0; padding: 0; position: relative; }
 .hist-tl::before { content: ""; position: absolute; left: 15px; top: 8px; bottom: 8px; width: 2px; background: var(--line); }
 .hist-day { position: relative; padding: 14px 0 6px 36px; font-size: 12px; font-weight: 600; color: var(--muted); }
@@ -2034,7 +2052,35 @@ a > .vtag:hover { filter: brightness(1.08); }
 .hc-mod::before { content: "~"; color: var(--today); font-weight: 700; }
 .hc s { text-decoration-color: color-mix(in srgb, var(--muted) 60%, transparent); }
 .hist-ch.full { gap: 6px; font-size: 14px; }
-.hist-d { position: sticky; top: calc(var(--top-h, 56px) + 12px); display: flex; flex-direction: column; gap: 14px; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); max-height: calc(100dvh - var(--top-h, 56px) - 40px); overflow: auto; }
+.view.has-hist .head { flex-wrap: wrap; }
+.view.has-hist .head input.h-title { min-width: 10ch; }
+.hist-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; flex: 1; font-size: 20px; font-weight: 600; }
+/* A change opened in the timeline: its note, then the item as it was. */
+.hist-d { display: flex; flex-direction: column; gap: 14px; margin: 2px 0 10px 34px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+.hist-note { display: flex; align-items: flex-start; gap: 6px; font-size: 13px; font-style: italic; overflow-wrap: anywhere; }
+.hist-note .ic { width: 14px; height: 14px; margin-top: 2px; color: var(--muted); }
+.hist-note-in { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.hist-note-in textarea { width: 100%; font-size: 14px; resize: none; }
+.hist-d .st-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+
+/* History & versions: a column on the right of the item's page. Wide screens make room for it, the others have it
+   over the page. */
+.hist-panel {
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: 60; width: min(460px, 100vw);
+  display: flex; flex-direction: column; background: var(--bg); border-left: 1px solid var(--line); box-shadow: var(--shadow);
+}
+.hp-head { display: flex; align-items: center; gap: var(--sp-2); padding: calc(12px + env(safe-area-inset-top)) 16px 12px; border-bottom: 1px solid var(--line); }
+.hp-head h2 { margin: 0; font-size: 17px; font-weight: 600; }
+.hp-body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 20px; padding: 14px 16px calc(24px + env(safe-area-inset-bottom)); }
+.hp-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); font-size: 13px; }
+.hp-block h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.hp-block > .ver-list, .hp-block > .rel-list { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); overflow: hidden; }
+.hp-block .ver-row:first-child, .hp-block .rel-row:first-child { border-top: 0; }
+.hp-hint { margin: 0 0 8px; font-size: 13px; }
+.hp-filter { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+@media (min-width: 1280px) {
+  .main:has(.view.has-hist) { padding-right: 460px; }
+}
 .hist-d-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .hist-d-t { font-size: 17px; font-weight: 600; }
 .st-block h4 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--muted); }
@@ -2154,7 +2200,6 @@ details.st-block summary { cursor: pointer; font-size: 13px; }
 .task-days .chip { min-width: 40px; justify-content: center; text-transform: capitalize; }
 
 @media (max-width: 899px) {
-  .hist-grid { grid-template-columns: minmax(0, 1fr); }
   .hist-d { position: static; max-height: none; order: -1; }
   .agents-grid { grid-template-columns: minmax(0, 1fr); }
   .agents-list { position: static; }
@@ -2178,14 +2223,8 @@ details.st-block summary { cursor: pointer; font-size: 13px; }
   .chans-h.priv > span { display: none; }
   .chan.dm { flex: none; width: auto; }
 }
-.hist-title { min-width: 0; flex: 1; flex-wrap: wrap; }
-.hist-title .muted { white-space: nowrap; }
 .agent-tabs { max-width: 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
 .agent-tabs button { flex: none; }
-@media (max-width: 600px) {
-  .hist-page .head .btn.primary { padding: 0 var(--sp-2, 8px); }
-  .hist-title { font-size: 17px; }
-}
 .agent-group { padding: 4px 10px; font-size: 12px; font-weight: 600; color: var(--muted); }
 .agent-group.below { margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
 /* Chat: the light Markdown of the messages (lists and code blocks inside the text). */

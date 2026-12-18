@@ -185,8 +185,9 @@ An item's fields: `code` (unique; letters, digits and `. _ - /`), `name`, `categ
 
 | | |
 |---|---|
-| `GET /api/items/:id/history` | `{history: [{id, user_id, at, changes}], versions}`, oldest first |
-| `GET /api/items/:id/history/:hid` | that point: `{snapshot, prev, changes, user_id, at}` (`snapshot`: fields, `aliases`, `children [{id, code}]`, `docs`) |
+| `GET /api/items/:id/history` | `{history: [{id, user_id, at, note, changes}], versions}`, oldest first |
+| `PATCH /api/items/:id/history/:hid` `{note}` | the note on a change (`""` removes it) |
+| `GET /api/items/:id/history/:hid` | that point: `{snapshot, prev, changes, user_id, at, note}` (`snapshot`: fields, `aliases`, `children [{id, code}]`, `docs`) |
 | `GET /api/items/:id/history/:hid/docs/:doc/file` | a document's file as it was at that point |
 | `POST /api/items/:id/versions` `{tag?, bump?, note?, history_id?}` | a version of the state of now (or of a point); without `tag` the next major.minor.patch after the item's highest, `bump` `patch`, `minor` (default) or `major`; the first is `1.0.0` |
 | `PATCH /api/item-versions/:id` `{tag, note}` · `DELETE` | rename, delete (`409` when a release uses it) |

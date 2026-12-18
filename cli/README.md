@@ -45,7 +45,8 @@ org item add SCH-060 relay board -c board -l B4 -q 3
 org item mv SCH-060 SCH-061 relay          # changes category
 org item link PRD-ROVER-1 SCH-060          # composition
 org item alias SCH-060 G5V-1-DC5           # alternative code (--rm to remove it)
-org item history SCH-060                   # every change, with who and when
+org item history SCH-060                   # every change, with who and when, and its notes
+org item history SCH-060 --note 'bench ok'  # a note on the latest change (--at ID another one)
 org item version SCH-060 -m 'rev B bench ok'   # names its state of now (1.0.0, then 1.1.0…; --patch, --major)
 org doc rev 41 fw_1.2.bin -V 1.2           # new file for document 41 (the old one stays in the history)
 org release new PRD-ROVER-1 Rover R2 --pick SCH-060=1.0.0   # freezes the tree, SCH-060 at 1.0.0

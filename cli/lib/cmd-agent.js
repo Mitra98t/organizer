@@ -292,6 +292,7 @@ export function orgAction(args) {
   // The raw API (e.g. an entry's dependencies, which have no command of their own): by its method.
   if (cmd === 'api') return { key, kind: /^get$/i.test(sub || '') ? 'read' : /^delete$/i.test(sub || '') ? 'delete' : 'change' };
   if (name === 'item alias' && words.length <= 3) return { key, kind: 'read' };
+  if (name === 'item history' && words.some(w => w === '--note' || w.startsWith('--note='))) return { key: 'org item history --note', kind: 'change' };
   if (READS.has(name)) return { key, kind: 'read' };
   if (ANSWERS.has(name)) return { key, kind: 'answer' };
   return { key, kind: /(^| )rm$/.test(name) ? 'delete' : 'change' };
@@ -612,8 +613,8 @@ conversation as one .eml (each message attached, the originals with their attach
 those shared with you, org files ls FOLDER/PATH and org files find FOLDER WORDS look inside, org files get FOLDER/FILE downloads one here, org files \
 put FILE FOLDER/PATH adds one, org files to-item FOLDER/FILE CODE puts one on an item (--link for a link instead of a copy), org files from-item \
 ID FOLDER/PATH copies a document there. Nothing there can be overwritten, renamed or deleted; if a folder is not connected, say so. \
-The inventory keeps every change of an item by itself, with who and when: org item history CODE shows them, org item versions CODE \
-its named versions; org item version CODE [TAG] -m "NOTE" names its state of now (only when asked; versions are major.minor.patch, \
+The inventory keeps every change of an item by itself, with who and when: org item history CODE shows them with their notes (org item history CODE --note "WHY" [--at ID] writes the note of a change, \
+when asked or when you made the change yourself), org item versions CODE its named versions; org item version CODE [TAG] -m "NOTE" names its state of now (only when asked; versions are major.minor.patch, \
 by default the next minor, --patch for a fix, --major for a big change); a new file for a document already \
 there is org doc rev ID FILE (the old one stays in the history), not a new document. A tree (an item with its components) is released \
 with org release new CODE NAME (org release, org release show ID, org release get ID for the files as released). \

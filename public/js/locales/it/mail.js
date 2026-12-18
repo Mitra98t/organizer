@@ -4,7 +4,6 @@ export default {
   'Attachments not included: install the Thunderbird helper (Settings → Mail) or use .eml': 'Allegati non inclusi: installa l\'helper Thunderbird (Impostazioni → Mail) o usa .eml',
   'Mail opened in Thunderbird': 'Mail aperta in Thunderbird',
   'Mark as sent': 'Segna inviata',
-  'Attaching {name}…': 'Allego {name}…',
   To: 'A',
   'email or name from the address book, separated by commas': 'email o nome dalla rubrica, separati da virgola',
   Subject: 'Oggetto',

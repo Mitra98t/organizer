@@ -724,6 +724,8 @@ const MIGRATIONS = [
     const add = conn.prepare('INSERT INTO item_history (item_id, user_id, at, snapshot) VALUES (?, NULL, ?, ?)');
     for (const { id } of conn.prepare('SELECT id FROM items').all()) add.run(id, at, JSON.stringify(itemSnapshot(conn, id)));
   }),
+  // v35: a note on a change of the history (why, what was tried), written afterwards by anyone.
+  `ALTER TABLE item_history ADD COLUMN note TEXT NOT NULL DEFAULT '';`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

@@ -3,6 +3,12 @@
 What's new in each version, most recent first. Versions are the git tags (`v0.7`, `v0.6.2`…); the number in `package.json` is the same.
 Updating needs nothing by hand: the database migrates by itself at startup (the schema version is given when it changes).
 
+## 0.35.0-rc.1 — 2026-12-18
+- **History & versions in a column on the right**: the button at the top of the item's page opens it beside the page (Esc closes it): new version, release of the tree, versions, releases and the changes; a change opens there with the item as it was. The section Versions and releases left the page; the old history page leads here.
+- **A note on each change** of the history: why, what was tried, test results. Anyone writes it on the change opened; it shows in the timeline and in the project's activity. CLI: `org item history CODE --note TEXT [--at ID]`. Schema version 35.
+- **Files sent with a bar**: bottom right, how far each file is, the others waiting; up to three at a time (documents, folders, mail attachments).
+- **Replacing a file takes one file**: several files over a document turn it red and are not sent.
+
 ## 0.34.0-rc.10 — 2026-12-18
 - **Updates arrive at once**: the app's files are sent as `private, no-cache`, which Cloudflare leaves as it is; with `no-cache` alone it turned them into `max-age=14400`, and the browsers kept the previous version of the app for up to 4 hours after an update.
 - **Dropping a file on a document**: the section finds the document under the pointer at each move, so the one that lights up is always the one the file goes to; nothing inside the rows changes while dragging (it made some browsers flicker).

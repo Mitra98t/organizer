@@ -125,4 +125,9 @@ export default {
   '{n} wait for it': '{n} la aspettano',
   'All the conversations of the topic, also those that join it later. They read them and can prepare replies, which you send.': 'Tutte le conversazioni del topic, anche quelle che arriveranno dopo. Le leggono e possono preparare risposte, che invii tu.',
   'From the links field too: +person, +all. They read it and can prepare replies, which you send.': 'Anche dal campo dei collegamenti: +persona, +all. La leggono e possono preparare risposte, che invii tu.',
+  // files being sent
+  'Uploading 1 file': 'Caricamento di 1 file',
+  'Uploading {n} files': 'Caricamento di {n} file',
+  waiting: 'in coda',
+  'saving…': 'salvataggio…',
 };

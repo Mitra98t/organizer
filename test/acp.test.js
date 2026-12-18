@@ -110,6 +110,8 @@ test('org mcp: the org tool with the CLI\'s commands; sign-in and the agent not 
 test('approvals: what the agent lets through by itself, what it asks the people, what it refuses', () => {
   assert.deepEqual(orgAction(['item', 'SCH']), { key: 'org item ls', kind: 'read' });
   assert.deepEqual(orgAction(['doc', 'get', '3']), { key: 'org doc get', kind: 'read' });
+  assert.deepEqual(orgAction(['item', 'history', 'SCH-042']), { key: 'org item history', kind: 'read' });
+  assert.deepEqual(orgAction(['item', 'history', 'SCH-042', '--note', 'bench ok']), { key: 'org item history --note', kind: 'change' });
   assert.deepEqual(orgAction(['chat', 'send', '-c', 'lab', 'done']), { key: 'org chat send', kind: 'answer' });
   assert.deepEqual(orgAction(['item', 'set', 'SCH-042', '-n', 'Relay']), { key: 'org item set', kind: 'change' });
   assert.deepEqual(orgAction(['item', 'rm', 'SCH-042']), { key: 'org item rm', kind: 'delete' });

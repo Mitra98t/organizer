@@ -38,7 +38,8 @@ function record(id, userId) {
   const last = lastRow(id);
   if (last && stateKey(JSON.parse(last.snapshot)) === key) return;
   const at = now();
-  if (last && last.user_id === userId && Date.parse(at) - Date.parse(last.at) < MERGE_MS && !versioned(last.id)) {
+  // A change with a version or a note stays as it is: what comes after is another one.
+  if (last && last.user_id === userId && Date.parse(at) - Date.parse(last.at) < MERGE_MS && !versioned(last.id) && !last.note) {
     const prev = rowBefore(id, last.id);
     if (prev) {
       const before = JSON.parse(prev.snapshot);
@@ -92,22 +93,22 @@ const brief = changes => changes.map(c => (c.k === 'field' && c.f === 'notes' ? 
 // The history of an item, oldest first: each change with what it changed (without the states).
 export function historyOf(itemId) {
   let prev = null;
-  return db.prepare('SELECT id, user_id, at, snapshot FROM item_history WHERE item_id = ? ORDER BY id').all(itemId).map(r => {
+  return db.prepare('SELECT id, user_id, at, note, snapshot FROM item_history WHERE item_id = ? ORDER BY id').all(itemId).map(r => {
     const s = JSON.parse(r.snapshot);
     const changes = brief(diffStates(prev, s));
     prev = s;
-    return { id: r.id, item_id: itemId, user_id: r.user_id, at: r.at, changes };
+    return { id: r.id, item_id: itemId, user_id: r.user_id, at: r.at, note: r.note, changes };
   });
 }
 
 // The latest changes of several items (a project's dashboard), newest first.
 export function recentHistory(itemIds, limit = 60) {
   if (!itemIds.length) return [];
-  const rows = db.prepare(`SELECT id, item_id, user_id, at, snapshot FROM item_history WHERE item_id IN (SELECT value FROM json_each(?))
+  const rows = db.prepare(`SELECT id, item_id, user_id, at, note, snapshot FROM item_history WHERE item_id IN (SELECT value FROM json_each(?))
     ORDER BY id DESC LIMIT ?`).all(JSON.stringify(itemIds), limit);
   return rows.map(r => {
     const prev = rowBefore(r.item_id, r.id);
-    return { id: r.id, item_id: r.item_id, user_id: r.user_id, at: r.at, changes: brief(diffStates(prev && JSON.parse(prev.snapshot), JSON.parse(r.snapshot))) };
+    return { id: r.id, item_id: r.item_id, user_id: r.user_id, at: r.at, note: r.note, changes: brief(diffStates(prev && JSON.parse(prev.snapshot), JSON.parse(r.snapshot))) };
   });
 }
 
@@ -131,8 +132,16 @@ route('GET', '/api/items/:id/history/:hid', ({ params }) => {
   const r = historyRow(params.id, params.hid);
   const prev = rowBefore(r.item_id, r.id);
   const snapshot = JSON.parse(r.snapshot);
-  return { id: r.id, item_id: r.item_id, user_id: r.user_id, at: r.at, snapshot, prev: prev ? JSON.parse(prev.snapshot) : null,
+  return { id: r.id, item_id: r.item_id, user_id: r.user_id, at: r.at, note: r.note, snapshot, prev: prev ? JSON.parse(prev.snapshot) : null,
     changes: diffStates(prev && JSON.parse(prev.snapshot), snapshot) };
+}, { area: 'magazzino' });
+
+// The note on a change: why it was made, what was tried (empty: no note).
+route('PATCH', '/api/items/:id/history/:hid', async ({ params, body }) => {
+  const r = historyRow(params.id, params.hid);
+  const b = await body();
+  if (b.note !== undefined) db.prepare('UPDATE item_history SET note = ? WHERE id = ?').run(str(b.note, 2000), r.id);
+  return { id: r.id, note: db.prepare('SELECT note FROM item_history WHERE id = ?').get(r.id).note };
 }, { area: 'magazzino' });
 
 // A document's file as it was at that point of the history (also a file since replaced, or a document deleted).

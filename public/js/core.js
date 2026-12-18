@@ -233,7 +233,7 @@ export async function api(method, url, body) {
   }
   let r;
   try {
-    r = await fetch(`api${url}`, init);
+    r = body instanceof Blob ? await sendFile(`api${url}`, init) : await fetch(`api${url}`, init);
   } catch {
     // An interrupted request does not mean offline (Safari drops a few on wake-up or when the network changes):
     // we are offline only if the server does not answer either. offline = the request did not get through.
@@ -249,6 +249,78 @@ export async function api(method, url, body) {
   }
   if (!r.ok) throw Object.assign(new Error(data?.error || tr('Error {status}', { status: r.status })), { status: r.status });
   return data;
+}
+
+// ---------- files being sent ----------
+// A file goes with XMLHttpRequest, which tells how much has gone (fetch does not): bottom right a bar per file, with
+// how many are still to go. Answers like fetch (status, ok, json()).
+const sending = [];
+let tray = null;
+
+function showSending() {
+  tray ??= h('div.sending', { role: 'status', 'aria-live': 'polite' });
+  if (!tray.isConnected) document.body.append(tray);
+  tray.hidden = !sending.length;
+  tray.replaceChildren(
+    sending.length > 1 && h('div.snd-head', trn(sending.length, 'Uploading 1 file', 'Uploading {n} files')),
+    ...sending.map(x => {
+      const pct = x.total ? Math.min(100, Math.round((x.loaded / x.total) * 100)) : 0;
+      return h('div.snd-row', { class: x.waiting ? 'waiting' : null },
+        h('div.snd-top',
+          icon('upload'),
+          h('span.snd-name', x.name),
+          h('span.snd-pct', x.waiting ? tr('waiting') : x.done ? tr('saving…') : `${pct}%`)),
+        h('div.snd-bar', h('span', { style: `width:${x.done ? 100 : x.waiting ? 0 : pct}%` })));
+    }));
+}
+
+// Several files sent one after the other: all of them shown from the start, those still to go as waiting. sent()
+// takes off those that did not go (an error, a cancelled question).
+export function willSend(files) {
+  for (const f of files) sending.push({ file: f, name: f.name || tr('File'), loaded: 0, total: f.size, waiting: true });
+  showSending();
+  return { sent: () => { for (let i = sending.length - 1; i >= 0; i--) if (sending[i].waiting && files.includes(sending[i].file)) sending.splice(i, 1); showSending(); } };
+}
+
+// Several files sent at the same time, at most `at` at once (the others wait their turn in the bar); send(file) sends
+// one. The results in the order of the files (undefined for those that did not go).
+export async function sendAll(files, send, { at = 3 } = {}) {
+  const queue = willSend(files);
+  const out = [];
+  let next = 0;
+  const worker = async () => {
+    while (next < files.length) {
+      const i = next++;
+      out[i] = await send(files[i]);
+    }
+  };
+  try {
+    await Promise.all(Array.from({ length: Math.min(at, files.length) }, worker));
+  } finally {
+    queue.sent();
+  }
+  return out;
+}
+
+function sendFile(url, { method, headers, body }) {
+  let x = sending.find(s => s.file === body && s.waiting);
+  if (x) x.waiting = false;
+  else sending.push(x = { name: body.name || tr('File'), loaded: 0, total: body.size, done: false });
+  showSending();
+  const end = () => { sending.splice(sending.indexOf(x), 1); showSending(); };
+  return new Promise((resolve, reject) => {
+    const req = new XMLHttpRequest();
+    req.open(method, url);
+    for (const [k, v] of Object.entries(headers)) req.setRequestHeader(k, v);
+    req.upload.onprogress = ev => { x.loaded = ev.loaded; x.total = ev.total || x.total; showSending(); };
+    req.upload.onload = () => { x.done = true; showSending(); }; // sent: the server is writing it
+    req.onload = () => {
+      end();
+      resolve({ status: req.status, ok: req.status >= 200 && req.status < 300, json: async () => JSON.parse(req.responseText) });
+    };
+    req.onerror = req.onabort = () => { end(); reject(new Error('network')); };
+    req.send(body);
+  });
 }
 
 // Does the server answer? (Not while it restarts for an update: the app is offline for a few seconds.)
