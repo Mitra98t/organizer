@@ -1396,4 +1396,22 @@ mod tests {
         let h = host_name();
         assert!(!h.is_empty() && !h.ends_with(".local"));
     }
+
+    /// The real keychain of this computer (an entry of a test service, removed at the end): only when asked,
+    /// `cargo test --lib -- --ignored keychain`, since a locked keychain would ask the person.
+    #[test]
+    #[ignore]
+    fn keeps_the_token_in_the_keychain() {
+        let k = Keychain {
+            service: "io.github.mitra98t.organizer.test".into(),
+        };
+        let server = "https://organizer.example.com/";
+        k.delete(server).unwrap();
+        assert!(k.get(server).is_err());
+        k.set(server, "org_not-a-real-token").unwrap();
+        assert_eq!(k.get(server).unwrap(), "org_not-a-real-token");
+        k.delete(server).unwrap();
+        assert!(k.get(server).is_err());
+        k.delete(server).unwrap(); // nothing there: fine
+    }
 }
