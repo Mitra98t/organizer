@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Organizer</title>
+  <meta name="theme-color" content="#f5f6f8" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0e1014" media="(prefers-color-scheme: dark)">
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="css/device.css">
+  <script type="module" src="js/device.js"></script>
+</head>
+<body>
+  <!-- The pairing page (Go server, approved devices): what a device that is not approved gets instead of the app.
+       Standalone on purpose: the app's files are closed to such a device. Filled by js/device.js. -->
+  <main class="auth"><div class="auth-card" id="card" aria-live="polite"></div></main>
+</body>
+</html>
