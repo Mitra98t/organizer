@@ -352,9 +352,13 @@ func init() {
 			util.Fail(400, "Wrong or expired code")
 		}
 		id := d.Int("id")
+		// Claimed in one step: of two approvals of the same code at once only one wins (the other: a used code).
+		if accounts.Acc.Exec(`UPDATE devices SET user_id = ?, code_hash = NULL, code_nonce = NULL, code_expires = NULL
+      WHERE id = ? AND status = 'pending' AND user_id IS NULL`, target, id).Changes == 0 {
+			util.Fail(400, "Wrong or expired code")
+		}
 		// The instance's option: a person who is not an admin adds a device that waits for an admin's OK.
 		if AdminOK() && target == u.ID && !canManage(u.ID, u.ID) {
-			accounts.Acc.Exec("UPDATE devices SET user_id = ?, code_hash = NULL, code_nonce = NULL, code_expires = NULL WHERE id = ?", target, id)
 			access.Log(c.R, "device_paired", access.Who{UserID: target, Username: u.Username})
 			notify.Notify(managersOf(target), notify.Note{
 				Kind:  "security",

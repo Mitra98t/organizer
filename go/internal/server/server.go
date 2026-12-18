@@ -58,7 +58,8 @@ func (w *recorder) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 func (w *recorder) sent() bool { return w.status != 0 }
 
-var bearerRe = regexp.MustCompile(`(?i)^Bearer\s+(\S+)$`)
+// bearerRe: the same reading of the header as the devices gate's (a token there must be a token here).
+var bearerRe = devices.BearerRe
 var mailpkgRe = regexp.MustCompile(`^(\d+)x`)
 
 // Handler is the whole server: index.js's http.createServer callback.

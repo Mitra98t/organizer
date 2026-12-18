@@ -16,6 +16,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -177,6 +178,9 @@ var staticOpen = map[string]bool{
 	"/icons/icon.svg": true, "/icons/icon-192.png": true, "/icons/apple-touch-icon.png": true,
 }
 
+// BearerRe is an API token's Authorization header (the router uses it too: one reading for both).
+var BearerRe = regexp.MustCompile(`(?i)^Bearer\s+(\S+)$`)
+
 // apiOpen: what a device that is not approved may call. /api/info lets the native apps recognise the server.
 var apiOpen = map[string]bool{
 	"POST /api/devices/hello": true, "GET /api/devices/state": true, "GET /api/info": true,
@@ -199,7 +203,9 @@ func Check(r *http.Request, path string) Verdict {
 		return Pass
 	}
 	if strings.HasPrefix(path, "/api/") {
-		if strings.HasPrefix(strings.ToLower(r.Header.Get("Authorization")), "bearer ") {
+		// The router's own reading of the header: whatever passes here as a token is then checked as one (401 when
+		// it is not valid), never read as a request with the cookie.
+		if BearerRe.MatchString(r.Header.Get("Authorization")) {
 			return Pass
 		}
 		if apiOpen[r.Method+" "+path] {

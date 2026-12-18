@@ -153,6 +153,12 @@ func TestUnknownDeviceReachesOnlyPairing(t *testing.T) {
 	denied(t, "a session from another device", st, v)
 	st, v = anon.Obj("GET", "/js/app.js", nil)
 	denied(t, "the app's scripts", st, v)
+	// Something that only looks like a token is not one: no way around the gate.
+	st, v = thief.Obj("GET", "/api/invites/"+code, nil, map[string]string{"Authorization": "Bearer org_x org_y"})
+	denied(t, "a malformed Authorization", st, v)
+	if st, _ := anon.Obj("GET", "/api/invites/"+code, nil, map[string]string{"Authorization": "Bearer org_unknown"}); st != 401 {
+		t.Errorf("an unknown token: %d", st)
+	}
 	// A device that said hello is pending: the same.
 	dev, state := s.NewDevice("laptop")
 	if state["status"] != "pending" || state["required"] != true || len(state["code"].(string)) != 9 {
