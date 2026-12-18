@@ -66,6 +66,36 @@ func Bump(by any, wsID int64) {
 			c.send(msg)
 		}
 	}
+	for l := range listeners {
+		if wsID == 0 || l.wsID == wsID {
+			select {
+			case l.ch <- struct{}{}:
+			default: // already told: one wake-up is enough
+			}
+		}
+	}
+}
+
+// listener is someone in the server waiting for a change (the MCP inbox's long-poll).
+type listener struct {
+	wsID int64
+	ch   chan struct{}
+}
+
+var listeners = map[*listener]bool{}
+
+// Listen: ch gets a signal at each change of the workspace (changes that come close together may give one signal);
+// stop ends it. For code in the server that waits for something new without a stream of its own.
+func Listen(wsID int64) (ch <-chan struct{}, stop func()) {
+	l := &listener{wsID: wsID, ch: make(chan struct{}, 1)}
+	mu.Lock()
+	listeners[l] = true
+	mu.Unlock()
+	return l.ch, func() {
+		mu.Lock()
+		delete(listeners, l)
+		mu.Unlock()
+	}
 }
 
 func streamHeaders(w http.ResponseWriter) {

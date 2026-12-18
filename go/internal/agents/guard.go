@@ -1,6 +1,7 @@
 package agents
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 	"strings"
@@ -52,7 +53,7 @@ func isForbidden(method string, route *api.RouteDef) bool {
 }
 
 // MCP_PATH is the MCP server's endpoint (package mcp), which the guard leaves to it.
-const MCP_PATH = "/mcp"
+const MCP_PATH = api.MCP_PATH
 
 // guard: a request with an agent's token. Its permissions become what its policy, its owner and the ceiling allow
 // (the routes' area checks and the visibility then work as for anybody), what agents never do is refused, a paused
@@ -117,7 +118,8 @@ func guard(rw http.ResponseWriter, r *http.Request, route *api.RouteDef, u *api.
 // links (for anybody: a person writing to someone else's agent needs a link too); an agent's changes wait for its
 // owner's approval when its policy says so.
 func before(c *api.Ctx) bool {
-	if c.R.Method == "GET" || c.User == nil || c.WS == nil {
+	// The MCP endpoint: its tools ask per call, and the routes they run come through here.
+	if c.R.Method == "GET" || c.User == nil || c.WS == nil || c.Route.Pattern == MCP_PATH {
 		return false
 	}
 	sharing := false // the request shares or assigns something to someone (+name, ++name, assignee, shares)
@@ -150,10 +152,19 @@ func before(c *api.Ctx) bool {
 		checkTargets(c, ids)
 		sharing = len(ids) > 0
 	}
-	if c.User.Agent {
+	if c.User.Agent && c.R.Context().Value(preApproved{}) == nil {
 		return approve(c, sharing)
 	}
 	return false
+}
+
+type preApproved struct{}
+
+// PreApproved marks a request whose approval was already asked for as a whole (the MCP server asks for the tool
+// call, then runs the routes it needs): the routes do not ask again with a request the owner never saw. The links
+// still apply.
+func PreApproved(r *http.Request) *http.Request {
+	return r.WithContext(context.WithValue(r.Context(), preApproved{}, true))
 }
 
 // channelRef is the channel a message goes to, as chat.go's channelFor finds it (0 = none found: the handler

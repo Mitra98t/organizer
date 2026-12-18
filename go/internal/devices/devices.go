@@ -202,7 +202,7 @@ func Check(r *http.Request, path string) Verdict {
 	if d.Approved() {
 		return Pass
 	}
-	if strings.HasPrefix(path, "/api/") {
+	if api.IsAPI(path) {
 		// The router's own reading of the header: whatever passes here as a token is then checked as one (401 when
 		// it is not valid), never read as a request with the cookie.
 		if BearerRe.MatchString(r.Header.Get("Authorization")) {
