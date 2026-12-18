@@ -7,7 +7,7 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { createClient } from './client.js';
-import { CONFIG_FILE, settings } from './config.js';
+import { CONFIG_FILE, settings, writeAtomic } from './config.js';
 import { c, fail, table, fmtSize, fmtTime, localPath, notForBots } from './term.js';
 import { itemRef } from './data.js';
 import { checkKind, guessKind, safeName, mimeOf, docRef } from './cmd-docs.js';
@@ -21,7 +21,7 @@ const FILE = path.join(path.dirname(CONFIG_FILE), 'folders.json');
 const local = () => { try { return JSON.parse(fs.readFileSync(FILE, 'utf8')).folders || []; } catch { return []; } };
 function saveLocal(folders) {
   fs.mkdirSync(path.dirname(FILE), { recursive: true, mode: 0o700 });
-  fs.writeFileSync(FILE, `${JSON.stringify({ folders }, null, 2)}\n`, { mode: 0o600 });
+  writeAtomic(FILE, `${JSON.stringify({ folders }, null, 2)}\n`);
 }
 export const hasFolders = () => local().length > 0;
 
