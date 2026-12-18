@@ -86,6 +86,27 @@ func samplePdf(tr func(string) string) []byte {
 	return []byte(out.String())
 }
 
+// jsHypot is V8's Math.hypot (finite values): scaled by the largest, summed with Kahan's compensation, so a normal
+// is divided by the same length as in Node, to the last bit.
+func jsHypot(xs ...float64) float64 {
+	top := 0.0
+	for _, x := range xs {
+		top = math.Max(top, math.Abs(x))
+	}
+	if top == 0 {
+		return 0
+	}
+	sum, comp := 0.0, 0.0
+	for _, x := range xs {
+		n := x / top
+		summand := float64(n*n) - comp
+		pre := sum + summand
+		comp = (pre - sum) - summand
+		sum = pre
+	}
+	return math.Sqrt(sum) * top
+}
+
 // sampleStl is an L-shaped bracket with a pin, as binary STL: for the 3D viewer.
 func sampleStl() []byte {
 	type v3 = [3]float64
@@ -107,7 +128,7 @@ func sampleStl() []byte {
 		for i := 0; i < n; i++ {
 			a := 2 * math.Pi * float64(i) / float64(n)
 			b := 2 * math.Pi * float64(i+1) / float64(n)
-			p := func(t, z float64) v3 { return v3{cx + r*math.Cos(t), cy + r*math.Sin(t), z} }
+			p := func(t, z float64) v3 { return v3{cx + float64(r*math.Cos(t)), cy + float64(r*math.Sin(t)), z} }
 			tris = append(tris, [3]v3{p(a, z0), p(b, z0), p(b, z1)}, [3]v3{p(a, z0), p(b, z1), p(a, z1)},
 				[3]v3{{cx, cy, z1}, p(a, z1), p(b, z1)}, [3]v3{{cx, cy, z0}, p(b, z0), p(a, z0)})
 		}
@@ -124,8 +145,10 @@ func sampleStl() []byte {
 		a, b, c := t[0], t[1], t[2]
 		u := v3{b[0] - a[0], b[1] - a[1], b[2] - a[2]}
 		w := v3{c[0] - a[0], c[1] - a[1], c[2] - a[2]}
-		n := v3{u[1]*w[2] - u[2]*w[1], u[2]*w[0] - u[0]*w[2], u[0]*w[1] - u[1]*w[0]}
-		l := math.Sqrt(n[0]*n[0] + n[1]*n[1] + n[2]*n[2])
+		// float64(…) rounds each product, as JavaScript does: without it Go may fuse a*b - c*d into one instruction
+		// (FMA, on arm64) and a normal that is 0 in Node comes out as 1e-19.
+		n := v3{float64(u[1]*w[2]) - float64(u[2]*w[1]), float64(u[2]*w[0]) - float64(u[0]*w[2]), float64(u[0]*w[1]) - float64(u[1]*w[0])}
+		l := jsHypot(n[0], n[1], n[2])
 		if l == 0 {
 			l = 1
 		}
