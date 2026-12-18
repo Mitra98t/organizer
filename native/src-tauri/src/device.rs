@@ -38,6 +38,11 @@ pub trait Secrets {
     fn get(&self, origin: &str) -> Result<Option<String>, String>;
     fn set(&self, origin: &str, secret: &str) -> Result<(), String>;
     fn delete(&self, origin: &str) -> Result<(), String>;
+    /// Whether the store already holds this secret, if possible without reading it (the desktop keychain keeps a
+    /// note of what it was given: see Keychain).
+    fn holds(&self, origin: &str, secret: &str) -> bool {
+        self.get(origin).ok().flatten().as_deref() == Some(secret)
+    }
 }
 
 /// The webview's cookie `dev` of a server.
@@ -75,63 +80,49 @@ pub fn ensure(
     pairing: Option<&dyn Pairing>,
 ) -> Result<Outcome, String> {
     let origin = crate::servers::origin(base);
+    // The webview's cookie first: it is the one in use (the server may have renewed it). While it works the
+    // keychain is not read (on macOS a read can ask the person after an update of an ad-hoc signed app): only
+    // written when it does not hold this secret yet (Secrets::holds).
     let web = jar.get(base);
+    if let Some(w) = &web {
+        let usable = match pairing.map(|p| p.state(w)) {
+            Some(Ok(Status::Gone)) => false,
+            // Known, a server without devices, a server that does not answer now, or not asked (offline).
+            _ => true,
+        };
+        if usable {
+            if !secrets.holds(&origin, w) {
+                secrets.set(&origin, w)?;
+            }
+            return Ok(Outcome::Kept);
+        }
+    }
+    // The webview lost it (or the server forgot it): the keychain's.
     let kept = secrets.get(&origin)?;
     let Some(pairing) = pairing else {
-        return Ok(match (web, kept) {
-            (None, Some(k)) => {
+        return Ok(match kept {
+            Some(k) if web.as_ref() != Some(&k) => {
                 jar.set(base, &k)?;
                 Outcome::Restored
             }
-            (Some(w), k) => {
-                if k.as_deref() != Some(&w) {
-                    secrets.set(&origin, &w)?;
-                }
-                Outcome::Kept
-            }
-            (None, None) => Outcome::Nothing,
+            _ => Outcome::Nothing,
         });
     };
-    // The webview's first: it is the one in use (the server may have renewed it); the keychain's when the webview
-    // lost it, or when the webview's is of no use.
-    let mut candidates = vec![];
-    candidates.extend(web.clone());
-    candidates.extend(kept.clone().filter(|k| web.as_ref() != Some(k)));
-    let mut chosen = None;
-    for c in candidates {
-        match pairing.state(&c) {
-            Ok(Status::Known(_)) => {
-                chosen = Some(c);
-                break;
-            }
-            Ok(Status::Gone) => {
-                if kept.as_ref() == Some(&c) {
-                    secrets.delete(&origin)?;
-                }
-            }
-            // Nothing to pair with, or the server does not answer now: change nothing, only put back what is
-            // missing (a device the server does not know stays as it is until the next start).
-            Ok(Status::NoDevices) | Err(_) => {
-                chosen = Some(c);
-                break;
-            }
+    if let Some(k) = kept {
+        let gone = web.as_ref() == Some(&k) || matches!(pairing.state(&k), Ok(Status::Gone));
+        if !gone {
+            jar.set(base, &k)?;
+            return Ok(Outcome::Restored);
         }
+        secrets.delete(&origin)?;
     }
-    let (secret, outcome) = match chosen {
-        Some(c) if web.as_ref() == Some(&c) => (c, Outcome::Kept),
-        Some(c) => (c, Outcome::Restored),
-        None => match pairing.hello()? {
-            Some(s) => (s, Outcome::New),
-            None => return Ok(Outcome::Nothing),
-        },
+    // None left: a new device.
+    let Some(secret) = pairing.hello()? else {
+        return Ok(Outcome::Nothing);
     };
-    if web.as_ref() != Some(&secret) {
-        jar.set(base, &secret)?;
-    }
-    if secrets.get(&origin)?.as_ref() != Some(&secret) {
-        secrets.set(&origin, &secret)?;
-    }
-    Ok(outcome)
+    jar.set(base, &secret)?;
+    secrets.set(&origin, &secret)?;
+    Ok(Outcome::New)
 }
 
 // ---------- the server's requests ----------
@@ -237,14 +228,20 @@ pub fn cookie_value(set_cookie: &str) -> Option<String> {
 /// 400 days.
 #[cfg(desktop)]
 pub fn cookie_for(base: &Url, secret: &str) -> cookie::Cookie<'static> {
-    cookie::Cookie::build((COOKIE, secret.to_string()))
+    let c = cookie::Cookie::build((COOKIE, secret.to_string()))
         .domain(base.host_str().unwrap_or_default().to_string())
         .path("/")
         .http_only(true)
         .same_site(cookie::SameSite::Strict)
-        .secure(base.scheme() == "https")
-        .max_age(cookie::time::Duration::days(MAX_AGE_DAYS))
-        .build()
+        .max_age(cookie::time::Duration::days(MAX_AGE_DAYS));
+    // Secure only when it is: never secure(false), which WebKit's cookie store reads as Secure (wry passes the key
+    // NSHTTPCookieSecure with "FALSE", and its mere presence makes the cookie secure), so an http:// server on the
+    // local network would never get it.
+    if base.scheme() == "https" {
+        c.secure(true).build()
+    } else {
+        c.build()
+    }
 }
 
 /// The same as a Set-Cookie line, for the stores that take one (Android's CookieManager).
@@ -258,15 +255,66 @@ pub fn set_cookie_line(base: &Url, secret: &str) -> String {
 
 // ---------- the keychain (desktop) ----------
 
-/// macOS Keychain, Secret Service on Linux, Windows Credential Manager.
+/// macOS Keychain, Secret Service on Linux, Windows Credential Manager. Next to it, in marks (devices.json in the
+/// app's config folder), the SHA-256 of what each entry holds, so the app knows the keychain is up to date without
+/// reading it: on macOS a read (or an update of an entry) can ask the person once the app's signature changed, which
+/// for an ad-hoc signed app is after every update. So the keychain is read only when the webview lost its cookie.
 #[cfg(desktop)]
-pub struct Keychain;
+pub struct Keychain {
+    pub service: String,
+    pub marks: std::path::PathBuf,
+}
+
+#[cfg(desktop)]
+impl Keychain {
+    pub fn new(marks: std::path::PathBuf) -> Self {
+        Keychain {
+            service: SERVICE.to_string(),
+            marks,
+        }
+    }
+
+    fn entry(&self, origin: &str) -> Result<keyring::Entry, String> {
+        keyring::Entry::new(&self.service, origin).map_err(|e| e.to_string())
+    }
+
+    fn read_marks(&self) -> std::collections::BTreeMap<String, String> {
+        std::fs::read(&self.marks)
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default()
+    }
+
+    fn mark(&self, origin: &str, secret: Option<&str>) {
+        let mut m = self.read_marks();
+        match secret {
+            Some(s) => m.insert(origin.to_string(), digest(s)),
+            None => m.remove(origin),
+        };
+        if let Some(dir) = self.marks.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        // Written aside and renamed, like servers.json. A lost note only costs one write to the keychain.
+        let tmp = self.marks.with_extension("json.tmp");
+        if std::fs::write(&tmp, serde_json::to_vec_pretty(&m).unwrap()).is_ok() {
+            let _ = std::fs::rename(&tmp, &self.marks);
+        }
+    }
+}
+
+#[cfg(desktop)]
+fn digest(secret: &str) -> String {
+    use sha2::Digest;
+    sha2::Sha256::digest(secret.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
 
 #[cfg(desktop)]
 impl Secrets for Keychain {
     fn get(&self, origin: &str) -> Result<Option<String>, String> {
-        let entry = keyring::Entry::new(SERVICE, origin).map_err(|e| e.to_string())?;
-        match entry.get_password() {
+        match self.entry(origin)?.get_password() {
             Ok(s) => Ok(Some(s)),
             Err(keyring::Error::NoEntry) => Ok(None),
             Err(e) => Err(e.to_string()),
@@ -274,17 +322,22 @@ impl Secrets for Keychain {
     }
 
     fn set(&self, origin: &str, secret: &str) -> Result<(), String> {
-        keyring::Entry::new(SERVICE, origin)
-            .and_then(|e| e.set_password(secret))
-            .map_err(|e| e.to_string())
+        self.entry(origin)?.set_password(secret).map_err(|e| e.to_string())?;
+        self.mark(origin, Some(secret));
+        Ok(())
     }
 
     fn delete(&self, origin: &str) -> Result<(), String> {
-        let entry = keyring::Entry::new(SERVICE, origin).map_err(|e| e.to_string())?;
-        match entry.delete_credential() {
-            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-            Err(e) => Err(e.to_string()),
+        match self.entry(origin)?.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => {}
+            Err(e) => return Err(e.to_string()),
         }
+        self.mark(origin, None);
+        Ok(())
+    }
+
+    fn holds(&self, origin: &str, secret: &str) -> bool {
+        self.read_marks().get(origin) == Some(&digest(secret))
     }
 }
 
@@ -456,5 +509,62 @@ mod tests {
         assert_eq!(c.secure(), Some(true));
         assert_eq!(c.same_site(), Some(cookie::SameSite::Strict));
         assert_eq!(c.max_age(), Some(cookie::time::Duration::days(400)));
+        // http:// on the local network: no Secure attribute at all (not even "false", see cookie_for).
+        let c = cookie_for(&Url::parse("http://192.168.1.20:8080/").unwrap(), "s");
+        assert_eq!(c.secure(), None);
+        assert_eq!(c.domain(), Some("192.168.1.20"));
+    }
+
+    /// The webview keeps working with its cookie: the keychain is written once, then never read again.
+    #[test]
+    fn the_keychain_is_read_only_when_the_cookie_is_lost() {
+        #[derive(Default)]
+        struct Counting(FakeSecrets, RefCell<usize>);
+        impl Secrets for Counting {
+            fn get(&self, o: &str) -> Result<Option<String>, String> {
+                *self.1.borrow_mut() += 1;
+                self.0.get(o)
+            }
+            fn set(&self, o: &str, s: &str) -> Result<(), String> {
+                self.0.set(o, s)
+            }
+            fn delete(&self, o: &str) -> Result<(), String> {
+                self.0.delete(o)
+            }
+            fn holds(&self, o: &str, s: &str) -> bool {
+                self.0 .0.borrow().get(o).map(String::as_str) == Some(s)
+            }
+        }
+        let (k, j) = (Counting::default(), FakeJar::default());
+        j.set(&base(), "web").unwrap();
+        let s = FakeServer::new(&[("web", approved())]);
+        for _ in 0..3 {
+            assert_eq!(ensure(&base(), &k, &j, Some(&s)).unwrap(), Outcome::Kept);
+            assert_eq!(ensure(&base(), &k, &j, None).unwrap(), Outcome::Kept);
+        }
+        assert_eq!(*k.1.borrow(), 0);
+        assert_eq!(k.0.get(ORIGIN).unwrap().as_deref(), Some("web"));
+    }
+
+    /// The real keychain of this computer, with a test service of its own (created, read and deleted by this
+    /// process, so the system does not ask): only when asked, `cargo test --lib -- --ignored keychain`.
+    #[cfg(desktop)]
+    #[test]
+    #[ignore]
+    fn keeps_the_device_secret_in_the_keychain() {
+        let dir = std::env::temp_dir().join(format!("organizer-device-{}", std::process::id()));
+        let k = Keychain {
+            service: format!("organizer-device-test-{}", std::process::id()),
+            marks: dir.join("devices.json"),
+        };
+        let origin = "https://organizer.example.com";
+        assert_eq!(k.get(origin).unwrap(), None);
+        k.set(origin, "s3cret").unwrap();
+        assert!(k.holds(origin, "s3cret") && !k.holds(origin, "other"));
+        assert_eq!(k.get(origin).unwrap().as_deref(), Some("s3cret"));
+        k.delete(origin).unwrap();
+        assert_eq!(k.get(origin).unwrap(), None);
+        assert!(!k.holds(origin, "s3cret"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

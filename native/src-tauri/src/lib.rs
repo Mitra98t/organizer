@@ -215,7 +215,16 @@ fn new_window(
 fn main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     let a = app.clone();
     let builder = WebviewWindowBuilder::new(app, MAIN, WebviewUrl::App("index.html".into()))
-        .on_navigation(move |u| allowed(&a, u));
+        .on_navigation(move |u| allowed(&a, u))
+        // The app's own notice on a server whose UI does not use the app (notice.js).
+        .initialization_script(include_str!("notice.js"));
+    // Debug builds only: a script of the tester's, run in every page of the window (ORGANIZER_TEST_SCRIPT=file.js),
+    // to check the UI inside the real webview (native/AUDIT.md). Release builds have no such door.
+    #[cfg(debug_assertions)]
+    let builder = match std::env::var_os("ORGANIZER_TEST_SCRIPT").map(std::fs::read_to_string) {
+        Some(Ok(script)) => builder.initialization_script(script),
+        _ => builder,
+    };
     #[cfg(desktop)]
     let builder = {
         let (b, c) = (app.clone(), app.clone());
@@ -356,12 +365,15 @@ struct WebJar(WebviewWindow);
 
 #[cfg(desktop)]
 impl device::Jar for WebJar {
+    // All the cookies, filtered here: wry's cookies_for_url compares Url::domain(), which is None for an IP address
+    // (http://192.168.1.20:8080), so it would never find the cookie of a server on the local network.
     fn get(&self, base: &Url) -> Option<String> {
+        let host = base.host_str()?;
         self.0
-            .cookies_for_url(base.clone())
+            .cookies()
             .ok()?
             .into_iter()
-            .find(|c| c.name() == device::COOKIE)
+            .find(|c| c.name() == device::COOKIE && c.domain().map(|d| d.trim_start_matches('.')) == Some(host))
             .map(|c| c.value().to_string())
     }
 
@@ -380,8 +392,12 @@ fn ensure_device(app: &AppHandle, w: &WebviewWindow, base: &Url, online: bool) -
     let pairing: Option<&dyn device::Pairing> = if online { Some(&remote) } else { None };
     #[cfg(desktop)]
     {
-        let _ = app;
-        device::ensure(base, &device::Keychain, &WebJar(w.clone()), pairing)
+        let marks = app
+            .path()
+            .app_config_dir()
+            .map_err(|e| e.to_string())?
+            .join("devices.json");
+        device::ensure(base, &device::Keychain::new(marks), &WebJar(w.clone()), pairing)
     }
     #[cfg(target_os = "android")]
     {

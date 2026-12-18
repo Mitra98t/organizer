@@ -51,8 +51,10 @@ tokio-util = "0.7"
 keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
 unicode-normalization = "0.1"
 gethostname = "1"
-# The device cookie put back into the webview (device.rs): the same cookie crate Tauri uses.
+# The device cookie put back into the webview (device.rs): the same cookie crate Tauri uses; sha2 for the note of
+# what the keychain holds, so it is not read at every start.
 cookie = "0.18"
+sha2 = "0.10"
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

@@ -17,6 +17,10 @@ import { tr, trn } from './i18n.js';
 const T = window.__TAURI_INTERNALS__;
 const invoke = (cmd, args) => T.invoke(cmd, args);
 
+// The app looks for this mark a few seconds after the page loaded (native/src-tauri/src/notice.js): a server whose
+// UI has no native.js (an older one) gets the app's own notice that its native features do not work there yet.
+window.__organizerNative = true;
+
 // { version, platform, folders, shares, updates, host } once the app has answered; null in a browser. The page's own
 // requests cannot carry the app's version (X-Organizer-App, sent by the app's requests): it is here, native.version.
 export let native = null;
