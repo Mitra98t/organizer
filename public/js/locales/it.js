@@ -14,5 +14,6 @@ import app from './it/app.js';
 import docview from './it/docview.js';
 import views from './it/views.js';
 import history from './it/history.js';
+import native from './it/native.js';
 
-export default { ...common, ...core, ...palette, ...small, ...docs, ...files, ...people, ...mail, ...tour, ...ac, ...topics, ...app, ...docview, ...views, ...history };
+export default { ...common, ...core, ...palette, ...small, ...docs, ...files, ...people, ...mail, ...tour, ...ac, ...topics, ...app, ...docview, ...views, ...history, ...native };

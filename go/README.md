@@ -62,10 +62,10 @@ the same time can call each other by a name known in advance.
 | webpage.js, remote.js | `webpage` | done. `FetchPublic` (fetchPublic) pins the checked IPs for the connection; `ParseURL`/`Abs` are JavaScript's URL class (WHATWG); `TestSameAsNode` compares the cleaning with Node's |
 | mail.js, maildata.js | `mail` | maildata's `PVIS_ANY`/`TVIS_ANY` come from `vis` (no cycle with entries) |
 | thunderbird.js | `thunderbird` | streams: `events.OpenMailExtStream`, `events.NotifyMailExt`; migrateInbox/relinkAllActive are `api.Startup` |
-| chat.js, chatdata.js | `chat` | `core.ReadKey` is chatdata's readKey (the sync ETag) |
-| notifications.js | `notifications` | the helpers of notify.js are in `notify` |
-| push.js | `push` | sets `notify.SendPush` |
-| feedback.js, feedback-export.js | `feedback` | |
+| chat.js, chatdata.js | `chat` | done. `core.ReadKey` is chatdata's readKey (the sync ETag); `DirectChannel(w, a, b)` (inside `w.Tx`), `MyChannels`, `ChannelReaders`, `CanManageChannels`, `ChatSync` |
+| notifications.js | `notifications` | done (also /api/push/*); the helpers of notify.js are in `notify` |
+| push.js | `push` | done: sets `notify.SendPush`; `VapidPublic()`, `SendPush(Sub, data)`, `Encrypt`/`Decrypt` (RFC 8291), the same vapid.json as Node |
+| feedback.js, feedback-export.js | `feedback` | done; `Export(out, all)` is feedback-export.js, for the binary's subcommands (`make feedback` still runs Node) |
 | trash.js | `trash` | cleanTrash (start-up + every 6 hours) is an `api.Startup` |
 | tour.js | `tour` | |
 | demo.js | `demo` | |

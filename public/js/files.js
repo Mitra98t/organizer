@@ -9,6 +9,7 @@ import { kindOf, previewBody } from './docview.js';
 import { downloadFrom } from './mail.js';
 import { pickItem, modal } from './pickers.js';
 import { LANG, tr, trn } from './i18n.js';
+import { native, pickFolder, folderDrop, uploadTreeToFolder } from './native.js';
 
 const lists = new Map(); // "folder:path" → { status, entries, cut, error, at }
 const files = new Map(); // "folder:path" → { status, blob, url, error } (the preview open now)
@@ -420,7 +421,9 @@ function viewList(f, path) {
       h('div.fs-crumbs', crumbs(f, path)), h('span.grow'),
       h('button.icon-btn.keep', { title: tr('Read the folder again'), onclick: () => { search = null; for (const k of [...lists.keys()]) if (k.startsWith(`${f.id}:`)) lists.delete(k); render(); } }, icon('restore')),
       add && h('button.btn.ghost.sm', { onclick: () => newDir(f, path) }, icon('plus'), tr('New folder')),
-      add && h('button.btn.sm', { onclick: () => input.click() }, icon('upload'), tr('File')), input),
+      add && h('button.btn.sm', { onclick: () => input.click() }, icon('upload'), tr('File')), input,
+      // The native app: a whole folder, with its subfolders (native.js).
+      add && native?.folders && h('button.btn.sm', { onclick: async () => { const t = await pickFolder(); if (t) { await uploadTreeToFolder(f, path, t); loadList(f, path); } } }, icon('folder'), tr('Folder'))),
     h('div.toolbar', h('input.filter', {
       type: 'search', value: q, 'data-fk': 'filefilter', placeholder: tr('Filter here; Enter searches the folders inside too'),
       oninput: ev => { ui.fileFilter = ev.target.value; search = null; render(); },
@@ -441,7 +444,12 @@ function viewList(f, path) {
   if (add) {
     el.addEventListener('dragover', ev => { if (ev.dataTransfer.types.includes('Files')) { ev.preventDefault(); el.classList.add('drag'); } });
     el.addEventListener('dragleave', ev => { if (!el.contains(ev.relatedTarget)) el.classList.remove('drag'); });
-    el.addEventListener('drop', ev => { ev.preventDefault(); el.classList.remove('drag'); if (ev.dataTransfer.files.length) uploadTo(f, path, [...ev.dataTransfer.files]); });
+    el.addEventListener('drop', ev => {
+      ev.preventDefault();
+      el.classList.remove('drag');
+      if (folderDrop(ev, t => uploadTreeToFolder(f, path, t).then(() => loadList(f, path)))) return; // folders, in the native app
+      if (ev.dataTransfer.files.length) uploadTo(f, path, [...ev.dataTransfer.files]);
+    });
   }
   return el;
 }
