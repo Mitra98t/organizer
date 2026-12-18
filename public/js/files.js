@@ -1,5 +1,6 @@
-// Connected folders (#/cartelle): the folders of somebody's computer, e.g. a file server mounted there, connected with
-// org files connect (cli/lib/cmd-files.js, server/folders.js). They are browsed here, their files previewed,
+// Connected folders (#/cartelle): the folders of somebody's computer, e.g. a file server mounted there, connected from
+// the desktop app (Settings → App → "This computer shares folders", native.js) or with org files connect
+// (cli/lib/cmd-files.js, server/folders.js). They are browsed here, their files previewed,
 // downloaded and put on the inventory's items (a copy or a link); files are added to them from this device or from an
 // item. Nothing there is ever overwritten, renamed or deleted.
 import {
@@ -216,7 +217,7 @@ function connectFolder() {
           : !list.length ? [h('p', tr('No computer of yours is connected now. The first time, on the computer that has the folder:')), setupSteps(), h('p.muted', tr('When it is ready it appears here by itself.'))]
             : [h('div.pk-sub', tr('Computer')),
               h('div.pk-list', list.map(c => h('button.pk-row', { type: 'button', class: c.host === host ? 'on' : null, disabled: !c.pick, onclick: () => { host = c.host; draw(); } },
-                icon('server'), h('span.pk-name', c.host), h('span.grow'), !c.pick && h('span.muted', tr('only with the command: org files connect'))))),
+                icon('server'), h('span.pk-name', c.host), h('span.grow'), !c.pick && h('span.muted', tr('from that computer: the Organizer app (Settings → App) or org files connect'))))),
               can1 && h('label.check-row', h('input', { type: 'checkbox', checked: readOnly, onchange: ev => { readOnly = ev.target.checked; } }), tr('Read only: nobody adds files from here')),
               can1 && h('p.muted', tr('A window opens on that computer to choose the folder: you need to be in front of it. At first only you see the folder.'))],
       error && h('p.err', error),
@@ -230,18 +231,19 @@ function connectFolder() {
   refresh();
 }
 
-// What a computer needs, once.
+// What a computer needs, once. The desktop app does it all by itself (Settings → App → "This computer shares folders",
+// native.js); the CLI still works, for a computer without the app (a server, a Raspberry).
 const setupSteps = () => h('ol.steps',
-  h('li', tr('Install the org command (Settings → CLI and tokens).')),
-  h('li', tr('Sign in as you:'), ' ', h('code.k', `org login ${location.origin}`)),
-  h('li', tr('Keep it running: the bots\' agent service does it by itself (make agent-on), otherwise'), ' ', h('code.k', 'org files run'), '.'));
+  h('li', tr('With the Organizer app on that computer: Settings → App → "This computer shares folders", turned on. Nothing else to install.')),
+  h('li', tr('Or with the terminal: install the org command (Settings → CLI and tokens), sign in as you with'), ' ', h('code.k', `org login ${location.origin}`),
+    ', ', tr('then leave running:'), ' ', h('code.k', 'org files run'), '.'));
 
 function howTo(open) {
   return h('details.card.fs-how', { open }, h('summary', tr('How it works')),
     h('p', tr('Any folder of a computer of yours: on its disk, on an external one, or on a file server mounted there. Organizer does not need the address nor the password of the file server; the files are here as long as that computer is on.')),
-    h('p', tr('On each computer, only once:')),
+    h('p', tr('On each computer, only once, one of the two:')),
     setupSteps(),
-    h('p', tr('Then "Connect a folder" here, or from its terminal'), ' ', h('code.k', 'org files connect /PATH/OF/THE/FOLDER'), '.'),
+    h('p', tr('Then "Connect a folder" here: the window to choose it opens on that computer. With the CLI also from its terminal'), ' ', h('code.k', 'org files connect /PATH/OF/THE/FOLDER'), '.'),
     h('p.muted', tr('At first only you see a folder; then "Visible to" shares it with people and bots. Files there are never overwritten, renamed or deleted from here.')));
 }
 
@@ -261,7 +263,7 @@ function viewFolders() {
     list.length > 0 && h('div.dgroup', list.map(f => h('div.drow.fs-row',
       icon('server'),
       h('a.drow-name', { href: href(f.id) }, f.name),
-      h('span.chip', { class: f.online ? 'on' : null, title: f.online ? null : tr('{host} must be on, with org running', { host: f.host }) }, f.online ? tr('connected') : tr('not connected')),
+      h('span.chip', { class: f.online ? 'on' : null, title: f.online ? null : tr('{host} must be on, with the Organizer app or org running', { host: f.host }) }, f.online ? tr('connected') : tr('not connected')),
       !f.can_write && h('span.chip', icon('lock'), tr('read only')),
       h('span.grow'),
       h('span.muted.drow-date', f.host),
@@ -403,7 +405,7 @@ async function runSearch(f, path, q) {
 
 function viewList(f, path) {
   const write = can('documenti', 'write');
-  const st = f.online ? listOf(f, path) : { status: 'error', error: tr('The folder is not connected now: {host} must be on, with org running.', { host: f.host }) };
+  const st = f.online ? listOf(f, path) : { status: 'error', error: tr('The folder is not connected now: {host} must be on, with the Organizer app or org running.', { host: f.host }) };
   const found = search?.key === `${f.id}:${path}` ? search : null;
   const q = ui.fileFilter || '';
   const word = q.trim().toLowerCase();

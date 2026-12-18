@@ -4,7 +4,11 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { startServer, hasKeys, isError, isIso } from './helpers/server.js';
+import { startServer, hasKeys, isError, isIso, serverBin } from './helpers/server.js';
+
+// The bots are the Node server's (0.35): the Go server has personal agents instead, tested in
+// go/internal/agents/agents_test.go (TestApprovals, TestTasksBoards).
+const nodeOnly = serverBin ? 'Node only: the Go server has agents instead of bots (go/internal/agents)' : false;
 
 let srv;
 let anna;
@@ -194,7 +198,7 @@ test('link documents: the PDF downloaded by the server; a page instead of a PDF 
   isError(await srv.json('GET', `/docs/${file}/remote`), 404, 'Document not found'); // not a link
 });
 
-test('bots: an approval given up by the agent, a scheduled task changed', async () => {
+test('bots: an approval given up by the agent, a scheduled task changed', { skip: nodeOnly }, async () => {
   const made = (await srv.json('POST', '/admin/bots', { username: 'helper', name: 'Helper' })).body;
   const bot = made.bot.id;
   const as = { token: made.token };

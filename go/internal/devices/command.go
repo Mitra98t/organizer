@@ -50,7 +50,7 @@ func Command(args []string, stdout, stderr io.Writer) int {
 		return 0
 	case "approve":
 		code, name := NormCode(arg(1)), arg(2)
-		u := accounts.Acc.Get("SELECT id, username FROM users WHERE username = ? AND kind != 'bot'", name)
+		u := accounts.Acc.Get("SELECT id, username FROM users WHERE username = ? AND kind NOT IN ('bot', 'agent')", name)
 		if u == nil {
 			fmt.Fprintln(stderr, say(`User "{name}" does not exist`, map[string]any{"name": name}))
 			return 1

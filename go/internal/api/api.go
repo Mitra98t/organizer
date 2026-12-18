@@ -119,7 +119,9 @@ func Find(method, path string) (*RouteDef, []string) {
 
 // User is who makes the request (api.js/index.js `user`). IsAdmin: admin of the active workspace. WorkspaceID: the
 // active workspace (0 = none). APIToken: the token in use (0 = the app's session). Perms: per area, nil =
-// everything. Bound: the workspace a token is bound to (0 = not bound): nothing outside it.
+// everything. Bound: the workspace a token is bound to (0 = not bound): nothing outside it. Bot: not a person (an
+// agent, the bot of 0.34). Agent: an agent (users.kind 'agent', see package agents) and OwnerID its owner; for an
+// agent the router's guard (Guard) has already narrowed Perms to what its policy, its owner and the workspace allow.
 type User struct {
 	ID          int64
 	Username    string
@@ -130,6 +132,8 @@ type User struct {
 	Perms       perms.Perms
 	Bound       int64
 	Bot         bool
+	Agent       bool
+	OwnerID     int64
 	Lang        string
 }
 

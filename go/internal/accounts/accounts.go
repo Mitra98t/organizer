@@ -256,7 +256,7 @@ func SyncMirror(ws *db.Row, userID int64) {
 	// Whoever joins the workspace finds the chat already read: earlier messages do not count as new.
 	// bot: an account used by a program (marked in the interface; what it creates is seen by the admins and by its
 	// owner, bot_owner: whoever made it).
-	bot := u.Str("kind") == "bot"
+	bot := IsAgentKind(u.Str("kind"))
 	var owner any
 	if bot {
 		owner = u.Get("owner_id")
@@ -325,7 +325,7 @@ func RemoveMember(ws *db.Row, userID int64) {
 	SyncMirror(ws, userID)
 	// A bot belongs to this workspace only: with the membership its account goes too (the copy stays, for what it
 	// wrote).
-	if GetAccount(userID).Str("kind") == "bot" {
+	if IsAgentKind(GetAccount(userID).Str("kind")) {
 		Acc.Exec("DELETE FROM users WHERE id = ?", userID)
 	}
 }

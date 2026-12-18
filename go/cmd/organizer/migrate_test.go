@@ -45,6 +45,8 @@ func dump(t *testing.T, dir string) string {
 		{"ws-2.db", "SELECT id, owner_id, title FROM mail_topics ORDER BY id"},
 		{"ws-2.db", "SELECT item_id, user_id, snapshot FROM item_history ORDER BY id"},
 		{"organizer.db", "SELECT id, username, bot FROM users ORDER BY id"},
+		{"accounts.db", "SELECT id, policy, paused FROM users WHERE kind = 'agent' ORDER BY id"},
+		{"ws-2.db", "SELECT agent_id, owner_id, scope FROM agent_scope ORDER BY agent_id"},
 	} {
 		d := db.OpenSqlite(filepath.Join(dir, q.file))
 		fmt.Fprintf(&b, "%s: %s\n", q.file, q.sql)
@@ -59,7 +61,8 @@ func dump(t *testing.T, dir string) string {
 }
 
 // Data of older versions (accounts.db before bots belonged to one workspace, a workspace before mail threads and
-// the inventory history): the Go and the Node server migrate it to the same result.
+// the inventory history): the Go and the Node server migrate it to the same result, and Go's own migrations (the
+// bots become agents) give the same on Node's result as on the old data.
 func TestOldDataMigratesAsInNode(t *testing.T) {
 	nodeOrSkip(t)
 	old := filepath.Join(t.TempDir(), "old")
@@ -95,20 +98,19 @@ func TestOldDataMigratesAsInNode(t *testing.T) {
 
 	n := startNode(t, nodeCopy) // migrates accounts.db and, at start-up, every workspace
 	n.stop()
-	// accounts.db has Go-only migrations after Node's (approved devices): Node's result plus those is what Go
-	// makes.
-	nodeAcc := db.OpenSqlite(filepath.Join(nodeCopy, "accounts.db"))
-	db.RunMigrations(nodeAcc, accounts.MIGRATIONS)
-	nodeAcc.Close()
 
-	t.Setenv("DATA_DIR", goCopy)
-	config.Load()
-	accounts.Open()
-	for _, w := range accounts.Acc.All("SELECT file FROM workspaces WHERE deleted_at IS NULL") {
-		db.OpenDataDB(w.Str("file"))
+	// Go opens both: Node's migrated data goes on with Go's own migrations (agents, approved devices), the old data does all of
+	// them in Go. Both must end the same.
+	for _, dir := range []string{nodeCopy, goCopy} {
+		t.Setenv("DATA_DIR", dir)
+		config.Load()
+		accounts.Open()
+		for _, w := range accounts.Acc.All("SELECT file FROM workspaces WHERE deleted_at IS NULL") {
+			db.OpenDataDB(w.Str("file"))
+		}
+		db.CloseAll()
+		accounts.Close()
 	}
-	db.CloseAll()
-	accounts.Close()
 
 	a, b := dump(t, nodeCopy), dump(t, goCopy)
 	if a != b {
@@ -119,7 +121,8 @@ func TestOldDataMigratesAsInNode(t *testing.T) {
 			t.Errorf("%s: the schemas differ\nnode:\n%s\ngo:\n%s", f, sa, sb)
 		}
 	}
-	for _, want := range []string{`"subject":"SCH-042 board"`, `"username":"helper","kind":"bot","owner_id":1,"workspace_id":2`, `\"aliases\":[\"SCH-042B\"]`} {
+	for _, want := range []string{`"subject":"SCH-042 board"`, `"username":"helper","kind":"agent","owner_id":1,"workspace_id":2`, `\"aliases\":[\"SCH-042B\"]`,
+		`{"agent_id":3,"owner_id":1,"scope":"own"}`} {
 		if !strings.Contains(b, want) {
 			t.Errorf("not migrated as expected (%s):\n%s", want, b)
 		}

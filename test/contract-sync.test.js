@@ -4,15 +4,21 @@
 // cannot read comes empty). See test/README.md.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, hasKeys, keys, isIso, isError, until } from './helpers/server.js';
+import { startServer, hasKeys, keys, isIso, isError, until, serverBin } from './helpers/server.js';
 
 let srv;
 let anna; // a member, restricted below
 let botToken;
+let agentToken;
+// The Node server (0.35) has bots, the Go server personal agents (bots become agents when it opens the data): the keys
+// of each, the rest the same. The agents are tested in go/internal/agents/agents_test.go.
+const AGENTS = !!serverBin;
 let tbToken; // fede's token for the Thunderbird extension
 
+const BOT_KEYS = ['botAccess', 'botApprovals', 'botsWorking', 'canManageBots', 'canOwnBots'];
+const AGENT_KEYS = ['agentApprovals', 'agentLinks', 'agentRules', 'agentTasks', 'agents'];
 const SYNC_KEYS = [
-  'accessFailed', 'attachments', 'botAccess', 'botApprovals', 'botsWorking', 'canManageBots', 'canManageChannels', 'canOwnBots',
+  ...(AGENTS ? AGENT_KEYS : BOT_KEYS), 'accessFailed', 'attachments', 'canManageChannels',
   'categoryColors', 'chat', 'chatChannels', 'chatUnread', 'contacts', 'customDocKinds', 'docKinds', 'docNotes', 'docs', 'entries',
   'entryDeps', 'entryItems', 'entryProjects', 'feedbackOpen', 'folders', 'itemAliases', 'itemLinks', 'itemVersions', 'items', 'logs',
   'mailExt', 'mailExtVersion', 'mailIgnore', 'mailMsgs', 'mailThreads', 'mailTopics', 'me', 'memberPerms', 'myAddresses',
@@ -52,9 +58,17 @@ const SHAPES = {
     'text', 'updated_at', 'x', 'y', 'z'],
   shares: ['kind', 'obj_id', 'user_id'],
   attachments: ['doc_id', 'entry_id', 'filename', 'id', 'mime', 'size'],
-  botAccess: ['area', 'bot_id', 'granted_at', 'granted_by', 'person_id', 'scope'],
-  botsWorking: ['channel', 'done', 'entry', 'for', 'started', 'steps', 'stopped', 'user_id', 'where'],
-  botApprovals: ['bot', 'channel', 'created', 'entry', 'for', 'id', 'key', 'what'],
+  ...(AGENTS ? {
+    agents: ['created_at', 'description', 'id', 'name', 'owner_id', 'paused', 'perms', 'policy', 'username', 'vendor'],
+    agentTasks: ['active', 'agent_id', 'auto', 'channel_id', 'created_at', 'created_by', 'description', 'due', 'id', 'last_run_at', 'last_status',
+      'owner_id', 'parent_id', 'priority', 'result', 'run_now', 'schedule', 'status', 'title', 'updated_at'],
+    agentLinks: ['agent_id', 'consent_at', 'consent_by', 'created_at', 'created_by', 'direction', 'id', 'owner_id', 'peer_id', 'peer_kind', 'status'],
+    agentApprovals: ['action', 'agent_id', 'created_at', 'decided_at', 'decided_by', 'id', 'key', 'status', 'used_at', 'what'],
+  } : {
+    botAccess: ['area', 'bot_id', 'granted_at', 'granted_by', 'person_id', 'scope'],
+    botsWorking: ['channel', 'done', 'entry', 'for', 'started', 'steps', 'stopped', 'user_id', 'where'],
+    botApprovals: ['bot', 'channel', 'created', 'entry', 'for', 'id', 'key', 'what'],
+  }),
   notifications: ['actor_id', 'body', 'created_at', 'id', 'kind', 'read_at', 'title', 'url', 'workspace_id'],
   mailTopics: ['created_at', 'created_by', 'hue', 'id', 'shared_all', 'starred', 'title'],
   topicLinks: ['kind', 'target_id', 'topic_id'],
@@ -109,13 +123,24 @@ before(async () => {
 
   ok(await json('POST', '/folders', { name: 'NAS', host: 'lab-pc', write: true }, { token: tbToken }), 'folder');
 
-  // A bot with access to fede's todos, answering now and asking for an approval.
-  const bot = ok(await json('POST', '/admin/bots', { username: 'claude', name: 'Claude' }), 'bot');
-  botToken = bot.token;
-  ok(await json('PUT', `/bots/${bot.bot.id}/access/${srv.user.id}`, { areas: ['todo'], scope: 'created' }), 'bot access');
-  ok(await json('POST', '/bots/working', { working: true, where: '#general', for: srv.user.id }, { token: botToken }), 'bot working');
-  ok(await json('POST', '/bots/working', { step: { kind: 'run', text: 'org ls' } }, { token: botToken }), 'bot step');
-  ok(await json('POST', '/bots/approvals', { what: 'org rm 12', key: 'org rm', for: srv.user.id }, { token: botToken }), 'approval');
+  if (AGENTS) {
+    // An agent of fede's with a task, a link to anna waiting for her consent, and a deletion waiting for fede's approval.
+    const ag = ok(await json('POST', '/agents', { username: 'claude', name: 'Claude', description: 'Checks the drawings', vendor: 'claude' }), 'agent');
+    agentToken = ag.token;
+    ok(await json('POST', '/agent-tasks', { title: 'Check the drawings of SCH-042', agent_id: ag.agent.id, schedule: { kind: 'daily', at: '08:30' } }), 'agent task');
+    ok(await json('POST', '/agent-links', { agent_id: ag.agent.id, peer_kind: 'person', peer_id: anna.id }), 'agent link');
+    const mine = ok(await json('POST', '/entries', { text: 'a todo of the agent' }, { token: agentToken }), 'agent entry');
+    const wait = await json('DELETE', `/entries/${mine.id}`, undefined, { token: agentToken });
+    assert.equal(wait.body.status, 'pending', JSON.stringify(wait.body));
+  } else {
+    // A bot with access to fede's todos, answering now and asking for an approval.
+    const bot = ok(await json('POST', '/admin/bots', { username: 'claude', name: 'Claude' }), 'bot');
+    botToken = bot.token;
+    ok(await json('PUT', `/bots/${bot.bot.id}/access/${srv.user.id}`, { areas: ['todo'], scope: 'created' }), 'bot access');
+    ok(await json('POST', '/bots/working', { working: true, where: '#general', for: srv.user.id }, { token: botToken }), 'bot working');
+    ok(await json('POST', '/bots/working', { step: { kind: 'run', text: 'org ls' } }, { token: botToken }), 'bot step');
+    ok(await json('POST', '/bots/approvals', { what: 'org rm 12', key: 'org rm', for: srv.user.id }, { token: botToken }), 'approval');
+  }
 });
 
 after(() => srv?.stop());
@@ -146,11 +171,12 @@ test('sync for an admin: the top-level keys, their types, and the keys of every 
   assert.ok(Object.values(s.memberPerms).every(p => p === null || typeof p === 'object'));
   assert.equal(typeof s.rev, 'number');
   for (const k of ['chatUnread', 'notifUnread', 'pushDevices', 'trashCount', 'feedbackOpen', 'accessFailed']) assert.equal(typeof s[k], 'number', k);
-  for (const k of ['mailExt', 'onboarded', 'canManageBots', 'canOwnBots', 'canManageChannels']) assert.equal(typeof s[k], 'boolean', k);
+  for (const k of ['mailExt', 'onboarded', 'canManageChannels', ...(AGENTS ? [] : ['canManageBots', 'canOwnBots'])]) assert.equal(typeof s[k], 'boolean', k);
   assert.equal(s.mailExt, false);
   assert.equal(s.mailExtVersion, null);
   assert.equal(s.tourWs, null);
-  assert.deepEqual([s.canManageBots, s.canOwnBots, s.canManageChannels], [true, true, true]);
+  assert.equal(s.canManageChannels, true);
+  if (!AGENTS) assert.deepEqual([s.canManageBots, s.canOwnBots], [true, true]);
   // The built-in document kinds, the added ones before "altro" (other), always last.
   assert.deepEqual(s.docKinds, ['firmware', 'datasheet', 'schema', 'footprint', 'manuale', 'foto', 'gerber', 'altro']);
   assert.deepEqual(s.customDocKinds, ['gerber']);
@@ -181,9 +207,18 @@ test('sync for an admin: the top-level keys, their types, and the keys of every 
   assert.equal(s.chatChannels[0].name, 'general');
   assert.equal(s.chatChannels[0].everyone, 1);
   assert.deepEqual(s.chatChannels[0].members, []);
-  assert.equal(s.botsWorking[0].where, '#general');
-  assert.deepEqual(s.botsWorking[0].steps.map(x => [x.kind, x.text]), [['run', 'org ls']]);
-  assert.equal(s.botApprovals[0].what, 'org rm 12');
+  if (AGENTS) {
+    hasKeys(s.agentRules, ['areasMax', 'channels', 'crossOwner', 'maxAgentsPerPerson'], 'agentRules');
+    assert.equal(s.agents[0].username, 'claude');
+    assert.equal(s.agents[0].policy.scope, 'owner'); // its owner gets it in full
+    assert.deepEqual(s.agentTasks[0].schedule, { kind: 'daily', at: '08:30', days: '1234567' });
+    assert.equal(s.agentLinks[0].status, 'pending'); // anna has not consented yet
+    assert.match(s.agentApprovals[0].what, /^DELETE \/api\/entries\/\d+$/);
+  } else {
+    assert.equal(s.botsWorking[0].where, '#general');
+    assert.deepEqual(s.botsWorking[0].steps.map(x => [x.kind, x.text]), [['run', 'org ls']]);
+    assert.equal(s.botApprovals[0].what, 'org rm 12');
+  }
   assert.ok(s.users.some(u => u.username === 'claude' && u.bot === 1 && u.bot_owner === srv.user.id)); // owner: who made it
 });
 
@@ -205,11 +240,19 @@ test('sync for a member with restricted permissions: the same keys, nothing of t
     assert.deepEqual(s[k], [], k);
   }
   assert.equal(s.chatUnread, 0);
-  assert.deepEqual([s.canManageChannels, s.canManageBots, s.canOwnBots], [false, false, false]);
+  assert.equal(s.canManageChannels, false);
+  if (!AGENTS) assert.deepEqual([s.canManageBots, s.canOwnBots], [false, false]);
   assert.equal(s.accessFailed, null); // only whoever runs the instance
   assert.equal(s.feedbackOpen, null);
-  assert.deepEqual(s.botApprovals, []); // she did not ask the bot
-  assert.equal(s.botsWorking[0].steps, null); // the steps only for who asked and the admins
+  if (AGENTS) {
+    assert.deepEqual(s.agentApprovals, []); // fede's agent asks fede
+    assert.deepEqual(s.agentTasks, []); // a board is its owner's only
+    assert.equal(s.agents[0].policy, null); // someone else's agent: brief
+    assert.equal(s.agentLinks[0].peer_id, anna.id); // the link waiting for her consent
+  } else {
+    assert.deepEqual(s.botApprovals, []); // she did not ask the bot
+    assert.equal(s.botsWorking[0].steps, null); // the steps only for who asked and the admins
+  }
   // Private by default: of fede's entries she sees only the one shared with her (+anna), not the mail nor the others.
   assert.deepEqual(s.entries.map(e => e.title), ['flash fw #SCH-042']);
   assert.equal(s.logs.length, 1);

@@ -706,4 +706,110 @@ var MIGRATIONS = []Migration{
   INSERT INTO id_floor SELECT 'mail_topics', COALESCE(MAX(id), 0) FROM mail_topics;
   INSERT INTO id_floor SELECT 'mail_threads', COALESCE(MAX(id), 0) FROM mail_threads;
   `},
+	// v37: personal agents (package agents, docs/design/AGENTS.md); the bots of 0.34 become agents (step37).
+	// agent_scope: what of its owner's things each agent sees (its policy's scope, copied here for the visibility
+	// SQL of package vis), limited = 1 when only in the projects of agent_projects (their trees). agent_links: who an
+	// agent talks to beyond its owner and the owner's agents (a person, another person's agent, a channel), active
+	// once the other side consented. agent_tasks: each person's board (owner_id, always a person) of tasks for their
+	// agents, with subtasks (parent_id) and a schedule ({kind: every, every} / {kind: daily, at, days}, as
+	// bot_tasks); agent_task_runs: each attempt or scheduled occurrence; agent_task_comments: the task's thread.
+	// agent_log: every request of an agent (rate limit, what the owner sees). agent_approvals: what an agent waits
+	// for its owner to allow.
+	{SQL: `
+  CREATE TABLE agent_scope (
+    agent_id INTEGER PRIMARY KEY REFERENCES users ON DELETE CASCADE,
+    owner_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+    scope TEXT NOT NULL DEFAULT 'owner' CHECK (scope IN ('owner', 'owner-own', 'own')),
+    limited INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE TABLE agent_projects (
+    agent_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+    project_id INTEGER NOT NULL REFERENCES projects ON DELETE CASCADE,
+    PRIMARY KEY (agent_id, project_id)
+  );
+  CREATE TABLE agent_links (
+    id INTEGER PRIMARY KEY,
+    agent_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+    peer_kind TEXT NOT NULL CHECK (peer_kind IN ('person', 'agent', 'channel')),
+    peer_id INTEGER NOT NULL,
+    direction TEXT NOT NULL DEFAULT 'both' CHECK (direction IN ('in', 'out', 'both')),
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'active')),
+    created_by INTEGER REFERENCES users ON DELETE SET NULL,
+    created_at TEXT NOT NULL,
+    consent_by INTEGER REFERENCES users ON DELETE SET NULL,
+    consent_at TEXT,
+    UNIQUE (agent_id, peer_kind, peer_id)
+  );
+  CREATE INDEX agent_links_peer ON agent_links(peer_kind, peer_id);
+  CREATE TABLE agent_tasks (
+    id INTEGER PRIMARY KEY,
+    owner_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+    agent_id INTEGER REFERENCES users ON DELETE SET NULL,
+    parent_id INTEGER REFERENCES agent_tasks ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'todo' CHECK (status IN ('todo', 'doing', 'blocked', 'review', 'done', 'cancelled')),
+    priority INTEGER NOT NULL DEFAULT 0,
+    due TEXT,
+    schedule TEXT,
+    active INTEGER NOT NULL DEFAULT 1,
+    auto INTEGER NOT NULL DEFAULT 0,
+    channel_id INTEGER REFERENCES chat_channels ON DELETE SET NULL,
+    result TEXT NOT NULL DEFAULT '',
+    run_now TEXT,
+    last_run_at TEXT,
+    last_status TEXT,
+    created_by INTEGER REFERENCES users ON DELETE SET NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE INDEX agent_tasks_owner ON agent_tasks(owner_id);
+  CREATE INDEX agent_tasks_agent ON agent_tasks(agent_id);
+  CREATE INDEX agent_tasks_parent ON agent_tasks(parent_id);
+  CREATE TABLE agent_task_runs (
+    id INTEGER PRIMARY KEY,
+    task_id INTEGER NOT NULL REFERENCES agent_tasks ON DELETE CASCADE,
+    agent_id INTEGER REFERENCES users ON DELETE SET NULL,
+    status TEXT NOT NULL CHECK (status IN ('running', 'ok', 'error', 'skipped')),
+    reason TEXT NOT NULL DEFAULT '',
+    runner TEXT NOT NULL DEFAULT '',
+    started_at TEXT NOT NULL,
+    ended_at TEXT,
+    summary TEXT NOT NULL DEFAULT '',
+    steps TEXT NOT NULL DEFAULT '[]',
+    started_by INTEGER REFERENCES users ON DELETE SET NULL
+  );
+  CREATE INDEX agent_task_runs_task ON agent_task_runs(task_id, id);
+  CREATE TABLE agent_task_comments (
+    id INTEGER PRIMARY KEY,
+    task_id INTEGER NOT NULL REFERENCES agent_tasks ON DELETE CASCADE,
+    user_id INTEGER REFERENCES users ON DELETE SET NULL,
+    text TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX agent_task_comments_task ON agent_task_comments(task_id, id);
+  CREATE TABLE agent_log (
+    id INTEGER PRIMARY KEY,
+    agent_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+    at TEXT NOT NULL,
+    tool TEXT NOT NULL,
+    args TEXT NOT NULL DEFAULT '',
+    status INTEGER NOT NULL,
+    ms INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX agent_log_agent ON agent_log(agent_id, at);
+  CREATE TABLE agent_approvals (
+    id INTEGER PRIMARY KEY,
+    agent_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+    action TEXT NOT NULL,
+    key TEXT NOT NULL,
+    what TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'allow', 'always', 'deny')),
+    created_at TEXT NOT NULL,
+    decided_by INTEGER REFERENCES users ON DELETE SET NULL,
+    decided_at TEXT,
+    used_at TEXT
+  );
+  CREATE INDEX agent_approvals_agent ON agent_approvals(agent_id, status);
+  `, Step: step37},
 }
