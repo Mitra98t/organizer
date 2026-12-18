@@ -38,9 +38,11 @@ export async function startServer({ env = {}, dataDir, setup = true, username = 
   const port = await freePort();
   const url = `http://127.0.0.1:${port}`;
   const [cmd, args] = serverBin ? [serverBin, []] : [process.execPath, ['--disable-warning=ExperimentalWarning', 'server/index.js']];
+  // DEVICES=off: the Go server turns approved devices on for a new instance (docs/design/DEVICES.md), the contract
+  // is written without them (Node ignores the variable). contract-devices.test.js turns them on (env: { DEVICES: '' }).
   const proc = spawn(cmd, args, {
     cwd: root, stdio: ['ignore', 'ignore', 'pipe'],
-    env: { ...process.env, DATA_DIR: data, PORT: String(port), HOST: '127.0.0.1', ...env },
+    env: { ...process.env, DATA_DIR: data, PORT: String(port), HOST: '127.0.0.1', DEVICES: 'off', ...env },
   });
   // What the server writes on stderr, to explain a server that does not start.
   let stderr = '';
