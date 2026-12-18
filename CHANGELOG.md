@@ -3,6 +3,10 @@
 What's new in each version, most recent first. Versions are the git tags (`v0.7`, `v0.6.2`…); the number in `package.json` is the same.
 Updating needs nothing by hand: the database migrates by itself at startup (the schema version is given when it changes).
 
+## 0.34.0-rc.10 — 2026-12-18
+- **Updates arrive at once**: the app's files are sent as `private, no-cache`, which Cloudflare leaves as it is; with `no-cache` alone it turned them into `max-age=14400`, and the browsers kept the previous version of the app for up to 4 hours after an update.
+- **Dropping a file on a document**: the section finds the document under the pointer at each move, so the one that lights up is always the one the file goes to; nothing inside the rows changes while dragging (it made some browsers flicker).
+
 ## 0.34.0-rc.9 — 2026-12-18
 - **Dragging a file on a document works smoothly**: the hint shows over the upload bar instead of pushing the documents down, so the one under the pointer stays there and nothing flickers (also in Safari).
 

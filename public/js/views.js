@@ -1230,28 +1230,6 @@ function dragHover(el, cls) {
   return off;
 }
 
-// A file dropped on a document (one with a file of its own) is its new revision: the row lights up while it is over it.
-// Several files dropped there are new documents, as on the rest of the section.
-function revisionDrop(row, d, it) {
-  const off = dragHover(row, 'drop-on');
-  row.addEventListener('dragover', ev => {
-    if (!draggingFiles(ev)) return;
-    ev.preventDefault();
-    ev.stopPropagation();
-    row.classList.add('drop-on');
-  });
-  // It goes on to the section, which sees it handled (defaultPrevented) and only takes its highlight off.
-  row.addEventListener('drop', ev => {
-    if (!draggingFiles(ev)) return;
-    ev.preventDefault();
-    off();
-    const list = [...ev.dataTransfer.files];
-    if (list.length === 1) reviseDoc(d, list[0]);
-    else if (list.length) uploadDocs(it, list);
-  });
-  return row;
-}
-
 function docSection(it) {
   const D = S.data;
   const docs = D.docsOf.get(it.id) || [];
@@ -1279,8 +1257,9 @@ function docSection(it) {
         icon('download'), tr('Download all')),
       // Only while dragging files, over the bar: nothing moves under the pointer.
       h('p.drop-hint', tr('Drop the files here for new documents, or on a document to replace its file (the previous one stays in the history).'))),
-    docs.map(d => (!d.url && !d.folder_id && can('documenti', 'write') ? row => revisionDrop(row, d, it) : row => row)(h('div.doc', {
-      'data-drop': tr('Drop to replace the file: the previous one stays in the history'),
+    docs.map(d => h('div.doc', {
+      'data-doc': d.id,
+      'data-drop': !d.url && !d.folder_id ? tr('Drop to replace the file: the previous one stays in the history') : null,
     },
       docMeta(d),
       h('div.doc-main',
@@ -1304,16 +1283,37 @@ function docSection(it) {
       h('button.icon-btn', {
         title: tr('Delete'),
         onclick: () => trashIt('doc', `/docs/${d.id}`, d.label || d.filename || tr('Link')),
-      }, icon('trash'))))),
+      }, icon('trash')))),
   ];
   const sec = section(`i-docs`, tr('Documents'), body, { count: docs.length, cls: roClass(can('documenti', 'write')) });
+  // Files dropped here are new documents; one file dropped on a document (with a file of its own) is its new revision.
+  // The document under the pointer comes from each dragover, so it is always the one the drop goes to.
   const off = dragHover(sec, 'drag');
-  sec.addEventListener('dragover', ev => { if (draggingFiles(ev)) ev.preventDefault(); });
-  sec.addEventListener('drop', ev => {
-    off();
-    if (ev.defaultPrevented) return; // dropped on a document: its new file
+  const writable = can('documenti', 'write');
+  const docAt = ev => {
+    const el = ev.target?.nodeType === 1 ? ev.target : ev.target?.parentElement;
+    const row = writable && el?.closest('.doc[data-drop]');
+    return row && sec.contains(row) ? row : null;
+  };
+  const light = row => {
+    for (const r of sec.querySelectorAll('.doc.drop-on')) if (r !== row) r.classList.remove('drop-on');
+    row?.classList.add('drop-on');
+  };
+  sec.addEventListener('dragover', ev => {
+    if (!draggingFiles(ev)) return;
     ev.preventDefault();
-    if (ev.dataTransfer.files.length) uploadDocs(it, [...ev.dataTransfer.files]);
+    light(docAt(ev));
+  });
+  sec.addEventListener('dragleave', () => { if (!sec.classList.contains('drag')) light(null); });
+  sec.addEventListener('drop', ev => {
+    ev.preventDefault();
+    const row = docAt(ev);
+    off();
+    light(null);
+    const list = [...ev.dataTransfer.files];
+    const d = row && docs.find(x => x.id === +row.dataset.doc);
+    if (d && list.length === 1) reviseDoc(d, list[0]);
+    else if (list.length) uploadDocs(it, list);
   });
   return sec;
 }

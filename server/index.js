@@ -152,7 +152,9 @@ function serveStatic(req, res, pathname) {
   const headers = {
     ...SECURITY_HEADERS,
     'Content-Type': MIME[path.extname(file)] || 'application/octet-stream',
-    'Cache-Control': 'no-cache',
+    // private: Cloudflare (the tunnel) leaves it as it is. With no-cache alone it rewrites it into max-age=14400, and
+    // the browsers keep the app of before for 4 hours after an update.
+    'Cache-Control': 'private, no-cache',
     ETag: etag,
   };
   if (path.basename(file) === 'sw.js') headers['Service-Worker-Allowed'] = '/';
