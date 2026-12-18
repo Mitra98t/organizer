@@ -268,6 +268,8 @@ func handleAPI(w *recorder, r *http.Request, u *url.URL, lang string) {
 	var out any
 	if ws != nil {
 		c.WS = accounts.Scope(ws)
+		c.WS.Locking = true
+		defer c.WS.Release() // after the history (below): its author is this request's
 		func() {
 			// The inventory's history: what the request changed in the items is written at its end, with its author
 			// (history: api.AfterWrite).

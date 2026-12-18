@@ -68,6 +68,8 @@ func IsConstraint(err error) bool {
 type DB struct {
 	sql  *sql.DB
 	File string // as given to Open: a name inside DATA_DIR, or an absolute path
+	// writer: one request at a time writes in a workspace (WS.Locking), from its first write until its end.
+	writer sync.Mutex
 }
 
 // OpenSqlite opens a file of DATA_DIR (or an absolute path) with the server's pragmas: WAL, foreign keys, 5 seconds

@@ -16,6 +16,29 @@ type WS struct {
 	File string
 	db   *DB
 	tx   *sql.Tx
+	// Locking (the router's scope of a request): from its first write the request holds the workspace's writer
+	// until Release, after the history has been written. Node served one request at a time, so what a request
+	// changed in the items (item_dirty) was written in the history with its author; with requests in parallel another
+	// request's flush could take those items and give them its own author. Reads never wait, and a request waits
+	// only once it starts writing (an upload's body is read before).
+	Locking bool
+	holding bool
+}
+
+// hold takes the workspace's writer for the rest of the request (once).
+func (w *WS) hold() {
+	if w.Locking && !w.holding {
+		w.db.writer.Lock()
+		w.holding = true
+	}
+}
+
+// Release lets the next request write in the workspace (the router, at the very end of the request).
+func (w *WS) Release() {
+	if w != nil && w.holding {
+		w.holding = false
+		w.db.writer.Unlock()
+	}
 }
 
 // Workspace opens (and migrates, the first time) the workspace's database: withWorkspace(ws, …) in Node.
@@ -35,9 +58,13 @@ func (w *WS) runner() runner {
 	return w.db.sql
 }
 
-func (w *WS) Exec(query string, args ...any) Result { return execOn(w.runner(), query, args) }
-func (w *WS) Get(query string, args ...any) *Row    { return getOn(w.runner(), query, args) }
-func (w *WS) All(query string, args ...any) []*Row  { return allOn(w.runner(), query, args, 0) }
+func (w *WS) Exec(query string, args ...any) Result {
+	r := w.runner()
+	w.hold()
+	return execOn(r, query, args)
+}
+func (w *WS) Get(query string, args ...any) *Row   { return getOn(w.runner(), query, args) }
+func (w *WS) All(query string, args ...any) []*Row { return allOn(w.runner(), query, args, 0) }
 
 // FreshID is a number never used before in table (mail_topics, mail_threads; see v36): SQLite gives the highest
 // one again when that row is deleted. Call it inside the transaction that inserts the row with that id.
@@ -69,6 +96,7 @@ func (w *WS) Tx(fn func()) {
 	if w.tx != nil {
 		fail(errors.New("cannot start a transaction within a transaction"), "BEGIN IMMEDIATE")
 	}
+	w.hold()
 	t, err := w.db.sql.BeginTx(context.Background(), nil)
 	if err != nil {
 		fail(err, "BEGIN IMMEDIATE")
