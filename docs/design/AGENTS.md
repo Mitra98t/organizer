@@ -41,7 +41,7 @@ Stored as JSON on the agent (`users.agent_conf`, new shape). Everything not gran
   "scope":    "owner",            // owner: all its owner sees | owner-own: what the owner created | own: its own and shared with it
   "projects": null,               // null = all; [ids] = entries, notes, mail and chat limited to these projects' trees
   "tools":    null,               // null = all the MCP tools its areas allow; ["search", "task_*", …] = only these
-  "approve":  ["delete", "mail.send", "share", "item.qty"],   // actions that wait for the owner's OK in the app
+  "approve":  ["delete", "share", "item.qty"],   // actions that wait for the owner's OK in the app
   "maxPerHour": 300               // tool calls; over it → 429 with when to retry
 }
 ```
@@ -71,7 +71,7 @@ A **link** (`agent_links`): `{agent_id, peer_kind: person|agent|channel, peer_id
 - **Ceiling** per workspace, set by the admins (`workspaces.agent_rules`):
   `crossOwner: "off" | "people" | "all"` (off: agents stay among their owner's; people: agents ↔ other people but not
   other people's agents; all), `channels: bool`, `maxAgentsPerPerson`, `areasMax` (the highest level any agent may
-  have per area — e.g. mail none for everybody), `mailSend: "never" | "approval" | "allowed"`.
+  have per area — e.g. mail none for everybody).
   Lowering the ceiling suspends the links above it (they come back if it is raised again).
 - Reading is separate from talking: a link lets messages through; what the agent can *read* of the peer's things is
   still decided by the policy and by the usual sharing (`+user`, shares). The 0.34 `bot_access` grants become
@@ -123,7 +123,8 @@ so the policy filters `tools/list` and every call in one place:
 - **Messages**: `message_send` (`to`: person, agent or channel), `chat_history`.
 - **Work**: `search` (the ⌘K search), `entry_*`, `project_*`, `item_*` (incl. history, versions, releases),
   `doc_*` (list, read as text, download link, upload new revision from base64 or URL), `contact_*`, `mail_*`
-  (read; drafts; send only per `mailSend` and approval), `notification_list`.
+  (read; write drafts and hand them over: an agent never sends — the new mail is shared with a person, who sends it
+  from their mail client and the conversation becomes theirs, as in 0.35.0-rc.3), `notification_list`.
 - **Resources**: documents as text and items as JSON (`organizer://item/SCH-042`), for clients that use resources.
 
 `/.well-known/mcp.json` and Settings → Agents give ready-to-paste config snippets per client:
