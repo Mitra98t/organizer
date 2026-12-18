@@ -12,6 +12,9 @@ native/
     src/lib.rs        windows, navigation policy, permissions granted at runtime, the commands
     src/servers.rs    the known servers (servers.json), address normalization, the api/info check
     src/folders.rs    whole folders: walk (hidden files skipped like the CLI), checked reads
+    src/computer.rs   this computer's connected folders: the streams to the server, the folder dialog, the keychain
+    src/foldershare.rs  their files: the answers to the server's requests (the rules of cli/lib/foldershare.js)
+    tests/folders_e2e.rs  computer.rs against the Go server (go/bin/organizer)
     capabilities/     picker.json: what the local picker page may call
     tauri.conf.json   bundle, icons, organizer:// deep link
     Info.plist        macOS: http:// servers allowed in the web content
@@ -39,6 +42,30 @@ public/js/native.js   the UI side, on the server: used only when the UI runs ins
   them. Nothing is overwritten: a name already taken gets a number. Dropped on an item's Documents, a folder's files
   become documents side by side, because an item has no subfolders (the toast says so). The upload bar is the usual
   one. At most 5000 files per folder.
+- **This computer's connected folders** (desktop): the app is the computer's side of Connected folders, what
+  `org files run` does, with no terminal. **Settings → App → This computer shares folders → Share folders of this
+  computer**: the page makes an API token of the person's with its session (`POST /api/tokens`, named
+  `Organizer app on <host>`, for all of the person's workspaces like the CLI's) and hands it to the app, which keeps
+  it in the system's keychain (macOS Keychain, Secret Service on Linux, Windows Credential Manager) and never in a
+  file. From then on this computer is listed in **Connect a folder** (Documents → Connected folders, from any device):
+  the system's folder dialog opens here, on this screen, and the chosen folder is registered with its own name. Its
+  folders answer while the app runs: on macOS also with the window closed, until ⌘Q; on Linux and Windows while the
+  window is open. The list (`folders.json` in the app's config folder, next to `servers.json`) holds ids, names,
+  paths and the workspace, written atomically. The card shows the folders, whether they answer, what the system
+  refuses (on macOS: System Settings → Privacy & Security → Files and Folders → Organizer, *Network Volumes* for a
+  file server, or Full Disk Access) and the recent activity. **Stop sharing** closes the connections, removes the
+  token from the keychain and revokes it; the folders stay in Organizer, offline, and come back when it is turned on
+  again. The rules are those of `org files` (`go/internal/folders/PROTOCOL.md`): only what is inside the folder
+  (links checked), no hidden or system files, nothing overwritten (`name (2).ext`), nothing renamed or deleted, read
+  only when connected so, `unmounted` when a file server's share is gone. The page never gets a folder's path, only its
+  name (the **Show** button reveals it in the file manager).
+- **With `org files run` on the same computer** (the bots' agent service runs it too): both can run. They use the
+  same computer name (`os.hostname()` without `.local`), so for the server they are one computer: each folder answers
+  from the connection that came last, the other one idles, and "Connect a folder" goes to whichever connected last.
+  The card lists the folders that `org files run` has for the same server and **Move them to the app** takes them
+  over: same ids (links and shares kept), removed from the CLI's `~/.config/organizer/folders.json`, which
+  `org files run` reads again every 4 s and stops serving them. Don't use `org files disconnect` for that: it
+  disconnects the folder from Organizer.
 - **Notifications**: what the app shows as a toast also becomes a system notification while the window is not in
   view. Clicking one opens what it is about (`#/n/ID`). Web Push does not reach a WebView, so in the app they arrive
   while the app is running. On macOS, closing the window only hides it: the app stays connected until ⌘Q, and the
@@ -51,8 +78,9 @@ public/js/native.js   the UI side, on the server: used only when the UI runs ins
 
 ## Security
 
-- **What the server's UI may call**: the shell exposes `info`, `notify`, `pick_folder`, `read_file` and
-  `change_server` only to the origin of the server you chose, only in the main window. They are granted at runtime
+- **What the server's UI may call**: the shell exposes `info`, `notify`, `pick_folder`, `read_file`,
+  `change_server` and the `shares*` commands of the connected folders only to the origin of the server you chose,
+  only in the main window. They are granted at runtime
   (`grant()` in `lib.rs`, `Manager::add_capability` with `remote.urls = <origin>/*`, `local: false`) when you connect
   to that server. The app defines an app ACL manifest (`build.rs`), so even its own commands are refused unless a
   capability allows them. Popup windows and other sites get nothing. Tauri cannot take a capability back: one
@@ -65,6 +93,13 @@ public/js/native.js   the UI side, on the server: used only when the UI runs ins
   by the number `pick_folder` returned. No `..`, no absolute paths, no hidden names, no symlinks leading out (the
   canonical path must stay inside), 8 MB per call. Dropped folders never reach Rust: the page reads them through
   the browser's own drag-and-drop API.
+- **Connected folders of this computer**: the `shares*` commands act only on the current server's account, so a
+  server's page can turn on, read and change only its own. Which folder is connected is always chosen in the system's
+  dialog on this computer (asked by the server, opened here), never by the page or the server; the server only ever
+  learns a folder's id and name. Every request is checked again here on the real files (`foldershare.rs`), whatever
+  the server asks. The token is a normal API token of the person's: revoked from Settings → CLI and tokens, the card
+  says so and the folders stop answering. On macOS the keychain may ask once to let the app read it, and again after
+  an update of an ad-hoc-signed build (the signature changes).
 - **Navigation**: the window stays on the bundled pages and the current server. Other http(s) URLs are refused,
   including in frames, so an uploaded HTML document cannot embed other sites inside the app. `mailto:` and `tel:` go
   to the system. `file:` and other apps' schemes are refused. Tauri injects its IPC script only into the main frame,
@@ -87,7 +122,10 @@ app has no frontend build. Run every command in `native/src-tauri/`.
 ```bash
 cargo tauri dev                  # run it (the picker first)
 cargo clippy --all-targets -- -D warnings
-cargo test --lib                 # servers.json, address normalization, folder walk and checked reads
+cargo test --lib                 # servers.json, address normalization, folder walk and checked reads, the connected
+                                 # folders' rules (paths, links, hidden names, "name (2).ext", unmounted)
+cargo test --test folders_e2e    # the connected folders against the Go server: `make go-build` first (in the repo's
+                                 # root; ORGANIZER_SERVER_BIN for another server binary). Without it the test skips
 cargo tauri icon ../../public/icons/icon.svg -o icons   # after changing the app's icon
 ```
 
@@ -109,12 +147,14 @@ runs on newer ones). Debian/Ubuntu (22.04 or newer):
 
 ```bash
 sudo apt install build-essential curl wget file libwebkit2gtk-4.1-dev libxdo-dev libssl-dev \
-  libayatana-appindicator3-dev librsvg2-dev
+  libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev pkg-config
 cargo tauri build                     # target/release/bundle/{deb,rpm,appimage}/
 ```
 
-Fedora: `sudo dnf install webkit2gtk4.1-devel openssl-devel curl wget file libappindicator-gtk3-devel librsvg2-devel libxdo-devel`
+Fedora: `sudo dnf install webkit2gtk4.1-devel openssl-devel curl wget file libappindicator-gtk3-devel librsvg2-devel libxdo-devel dbus-devel`
 and `sudo dnf group install "c-development"`. Arch: `webkit2gtk-4.1 base-devel curl wget file openssl appmenu-gtk-module libappindicator-gtk3 librsvg xdotool`.
+The connected folders keep their token in the Secret Service (GNOME Keyring, KWallet): without one running, turning
+them on says so. Not built nor tried on Linux and Windows yet (only macOS and the Android check).
 The .deb depends on `libwebkit2gtk-4.1-0` and `libgtk-3-0`. `organizer://` is registered at the first start
 (`register_all`) for the AppImage, and by the .desktop file for deb and rpm. Notifications need a notification daemon
 (every desktop has one). A cross build from macOS is not supported: it needs a Linux sysroot with GTK and WebKitGTK.
@@ -163,8 +203,8 @@ $ANDROID_HOME/build-tools/36.0.0/apksigner sign --ks ~/keys/organizer-release.jk
 guide.) `gen/android` was created by `cargo tauri android init` and edited by hand in `app/build.gradle.kts`
 (compileSdk/targetSdk 36, cleartext http in release). Running `android init` again overwrites those edits.
 
-On Android: no folder dialog (the **Folder** button is not shown) and no menu, so the server is changed from Settings
-→ App and help. Links to other sites go to the browser through the navigation policy. Notifications need the
+On Android: no folder dialog (the **Folder** button is not shown), no connected folders of the phone, and no menu,
+so the server is changed from Settings → App and help. Links to other sites go to the browser through the navigation policy. Notifications need the
 permission the system asks for at the first one (Android 13+).
 
 ### iOS (later)
