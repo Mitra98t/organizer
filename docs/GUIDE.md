@@ -39,6 +39,7 @@ and sign in with `demo` / `demo1234` (there is also `marco` / `demo1234` to see 
 | `make tunnel` / `tunnel-off` / `tunnel-status` | access from outside with your domain via Cloudflare Tunnel, without open ports (see docs/DEPLOY.md) |
 | `make mail-helper` / `mail-helper-uninstall` | helper that opens mails in Thunderbird with the attachments |
 | `make dev` / `dev-demo` / `test` | local development without Docker (data in `./data`) |
+| `make test-go` | the same HTTP tests against the Go server (`go/bin/organizer`): see `test/README.md` |
 
 The commands that delete ask you to type "yes"; for scripts: `CONFIRM=1`.
 
@@ -395,7 +396,7 @@ public/       PWA without a build: HTML, CSS, ES modules
 cli/          the `org` CLI (standalone executable, uses only the public API)
 docs/API.md   API for CLI, bots and scripts
 CHANGELOG.md  what's new in each version
-test/         node --test
+test/         node --test; the HTTP tests are the server's contract (test/README.md)
 tools/        icon generator, Thunderbird helper (organizer-mail.sh) and its installer
 thunderbird/  Organizer extension for Thunderbird (downloaded from Settings), _locales en/it
 public/vendor/pdfjs  PDF.js 6.4.299 (Apache-2.0), only the files the viewer needs

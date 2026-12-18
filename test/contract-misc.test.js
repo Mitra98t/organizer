@@ -75,13 +75,20 @@ test('feedback: sent by anyone with screenshots, seen by whoever runs the instan
   hasKeys(file.body, ['id']);
   isError(await srv.json('POST', `/feedback/${sent.body.id}/files?name=x.txt`, undefined, { cookie: anna.cookie, raw: 'x', type: 'text/plain' }), 400, 'Images only (PNG, JPEG, GIF, WebP)');
   isError(await srv.json('POST', `/feedback/${sent.body.id}/files?name=y.png`, undefined, { raw: png, type: 'image/png' }), 403, 'You cannot add files to this feedback');
+  // At most 6 images per feedback.
+  for (let i = 2; i <= 6; i++) await srv.json('POST', `/feedback/${sent.body.id}/files?name=more-${i}.png`, undefined, { cookie: anna.cookie, raw: png, type: 'image/png' });
+  // NOTE node behaviour: this message is written in Italian in server/feedback.js, not in English through the
+  // translations like every other error (an English client gets it in Italian too).
+  isError(await srv.json('POST', `/feedback/${sent.body.id}/files?name=seventh.png`, undefined, { cookie: anna.cookie, raw: png, type: 'image/png' }), 400, 'Al massimo 6 immagini');
 
   assert.equal((await sync()).feedbackOpen, 1);
   const list = (await srv.json('GET', '/feedback')).body;
   const f = list.find(x => x.id === sent.body.id);
   hasKeys(f, ['client', 'created_at', 'files', 'id', 'page', 'resolved_at', 'status', 'text', 'user_id', 'user_name', 'username', 'version', 'workspace_id'], 'feedback[]');
   assert.deepEqual([f.text, f.page, f.version, f.client, f.status, f.username, f.user_id], ['the bell does not ring', '#/agenda', '0.0.0-test', 'test-browser', 'open', 'anna', anna.id]);
-  assert.deepEqual(f.files.map(x => [x.id, x.name, x.mime, x.size]), [[file.body.id, 'bell.png', 'image/png', png.length]]);
+  assert.equal(f.files.length, 6);
+  assert.deepEqual([f.files[0].id, f.files[0].name, f.files[0].mime, f.files[0].size], [file.body.id, 'bell.png', 'image/png', png.length]);
+  for (const x of f.files) hasKeys(x, ['id', 'mime', 'name', 'size'], 'feedback files[]');
   const img = await srv.call('GET', `/feedback/files/${file.body.id}`, undefined, { cookie: anna.cookie }); // its author sees it too
   assert.equal(img.headers.get('content-type'), 'image/png');
   assert.deepEqual(Buffer.from(await img.arrayBuffer()), png);

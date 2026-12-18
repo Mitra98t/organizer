@@ -68,6 +68,7 @@ In `/api/sync` each object has `shared_all`, and `shares` lists `{kind, obj_id, 
 - Dates: due dates are `YYYY-MM-DD`; instants are ISO 8601 UTC (`2026-10-27T14:37:49.124Z`).
 - **`today`**: where relative dates are accepted (`!tomorrow`, `"fri"`), pass today's date in your time zone (`"today": "2026-10-27"`), otherwise the server's applies.
 - Deleting moves to the **trash** (recoverable for 30 days, see below).
+- The HTTP tests (`test/contract-*.test.js` and the other tests that start a server, see `test/README.md`) are the executable version of this page: status codes, JSON shapes (the keys of every object in `/api/sync`) and error texts.
 
 ## Reading
 

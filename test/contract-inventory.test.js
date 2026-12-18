@@ -326,6 +326,10 @@ test('documents: upload, download with its name, links, revisions, move and copy
   // Deleted: to the trash, restored.
   assert.equal((await srv.json('DELETE', `/docs/${other}`)).status, 204);
   assert.ok(!(await sync()).docs.some(x => x.id === other));
+  // NOTE node behaviour: a document in the trash still downloads with GET /api/docs/:id/file (the query does not look
+  // at deleted_at), while the other document routes answer 404 for it.
+  assert.equal(await (await srv.call('GET', `/docs/${other}/file`)).text(), 'x');
+  isError(await srv.json('PATCH', `/docs/${other}`, { label: 'x' }), 404, 'Document not found');
   const t = (await srv.json('GET', '/trash')).body.docs.find(x => x.id === other);
   assert.equal(t.item_code, 'DOC-001');
   assert.equal((await srv.json('POST', `/trash/doc/${other}/restore`)).status, 204);
