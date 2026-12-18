@@ -1,0 +1,1634 @@
+{
+ "parseQuick": [
+  {
+   "text": "fix bootloader #SCH-042 @rover !fri ++marco",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "todo",
+    "kindExplicit": false,
+    "title": "fix bootloader #SCH-042",
+    "due": "2026-10-30",
+    "eventually": false,
+    "project": "rover",
+    "projects": [
+     "rover"
+    ],
+    "assignee": "marco",
+    "shares": [
+     "marco"
+    ],
+    "shareAll": false,
+    "contact": null,
+    "codes": [
+     "SCH-042"
+    ],
+    "after": []
+   }
+  },
+  {
+   "text": "review schematic +luca ++marco +Luca +all",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "todo",
+    "kindExplicit": false,
+    "title": "review schematic",
+    "project": null,
+    "projects": [],
+    "assignee": "marco",
+    "shares": [
+     "luca",
+     "marco"
+    ],
+    "shareAll": true,
+    "contact": null,
+    "codes": [],
+    "after": []
+   }
+  },
+  {
+   "text": "just for me",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "todo",
+    "kindExplicit": false,
+    "title": "just for me",
+    "project": null,
+    "projects": [],
+    "assignee": null,
+    "shares": [],
+    "shareAll": false,
+    "contact": null,
+    "codes": [],
+    "after": []
+   }
+  },
+  {
+   "text": "to everyone +tutti",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "todo",
+    "kindExplicit": false,
+    "title": "to everyone",
+    "project": null,
+    "projects": [],
+    "assignee": null,
+    "shares": [],
+    "shareAll": true,
+    "contact": null,
+    "codes": [],
+    "after": []
+   }
+  },
+  {
+   "text": "to everyone +ALL and +Tutti",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "todo",
+    "kindExplicit": false,
+    "title": "to everyone and",
+    "project": null,
+    "projects": [],
+    "assignee": null,
+    "shares": [],
+    "shareAll": true,
+    "contact": null,
+    "codes": [],
+    "after": []
+   }
+  },
+  {
+   "text": "m: quote for boards >purchasing@company.example !tomorrow",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "mail",
+    "kindExplicit": true,
+    "title": "quote for boards",
+    "due": "2026-10-28",
+    "eventually": false,
+    "project": null,
+    "projects": [],
+    "assignee": null,
+    "shares": [],
+    "shareAll": false,
+    "contact": "purchasing@company.example",
+    "codes": [],
+    "after": []
+   }
+  },
+  {
+   "text": "M : quote >anna",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "mail",
+    "kindExplicit": true,
+    "title": "quote",
+    "project": null,
+    "projects": [],
+    "assignee": null,
+    "shares": [],
+    "shareAll": false,
+    "contact": "anna",
+    "codes": [],
+    "after": []
+   }
+  },
+  {
+   "text": "n: rev B of SCH-042 needs fw >= 2.3 #SCH-042",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "note",
+    "kindExplicit": true,
+    "title": "rev B of SCH-042 needs fw >= 2.3 #SCH-042",
+    "project": null,
+    "projects": [],
+    "assignee": null,
+    "shares": [],
+    "shareAll": false,
+    "contact": null,
+    "codes": [
+     "SCH-042"
+    ],
+    "after": []
+   }
+  },
+  {
+   "text": "note: met anna !fri",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "note",
+    "kindExplicit": true,
+    "title": "met anna",
+    "due": "2026-10-23",
+    "eventually": false,
+    "project": null,
+    "projects": [],
+    "assignee": null,
+    "shares": [],
+    "shareAll": false,
+    "contact": null,
+    "codes": [],
+    "after": []
+   }
+  },
+  {
+   "text": "n: met anna !fri",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "note",
+    "kindExplicit": true,
+    "title": "met anna",
+    "due": "2026-10-23",
+    "eventually": false,
+    "project": null,
+    "projects": [],
+    "assignee": null,
+    "shares": [],
+    "shareAll": false,
+    "contact": null,
+    "codes": [],
+    "after": []
+   }
+  },
+  {
+   "text": "n: met anna !25/11",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "note",
+    "kindExplicit": true,
+    "title": "met anna",
+    "due": "2025-11-25",
+    "eventually": false,
+    "project": null,
+    "projects": [],
+    "assignee": null,
+    "shares": [],
+    "shareAll": false,
+    "contact": null,
+    "codes": [],
+    "after": []
+   }
+  },
+  {
+   "text": "n: met anna !20/10",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "note",
+    "kindExplicit": true,
+    "title": "met anna",
+    "due": "2026-10-20",
+    "eventually": false,
+    "project": null,
+    "projects": [],
+    "assignee": null,
+    "shares": [],
+    "shareAll": false,
+    "contact": null,
+    "codes": [],
+    "after": []
+   }
+  },
+  {
+   "text": "nota: stuff !eventually",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "note",
+    "kindExplicit": true,
+    "title": "stuff !eventually",
+    "project": null,
+    "projects": [],
+    "assignee": null,
+    "shares": [],
+    "shareAll": false,
+    "contact": null,
+    "codes": [],
+    "after": []
+   }
+  },
+  {
+   "text": "x: not a prefix",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "todo",
+    "kindExplicit": false,
+    "title": "x: not a prefix",
+    "project": null,
+    "projects": [],
+    "assignee": null,
+    "shares": [],
+    "shareAll": false,
+    "contact": null,
+    "codes": [],
+    "after": []
+   }
+  },
+  {
+   "text": "t:no space after the prefix",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "todo",
+    "kindExplicit": true,
+    "title": "no space after the prefix",
+    "project": null,
+    "projects": [],
+    "assignee": null,
+    "shares": [],
+    "shareAll": false,
+    "contact": null,
+    "codes": [],
+    "after": []
+   }
+  },
+  {
+   "text": "todo:   spaced",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "todo",
+    "kindExplicit": true,
+    "title": "spaced",
+    "project": null,
+    "projects": [],
+    "assignee": null,
+    "shares": [],
+    "shareAll": false,
+    "contact": null,
+    "codes": [],
+    "after": []
+   }
+  },
+  {
+   "text": "someday !eventually",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "todo",
+    "kindExplicit": false,
+    "title": "someday",
+    "due": null,
+    "eventually": true,
+    "project": null,
+    "projects": [],
+    "assignee": null,
+    "shares": [],
+    "shareAll": false,
+    "contact": null,
+    "codes": [],
+    "after": []
+   }
+  },
+  {
+   "text": "someday !primaopoi",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "todo",
+    "kindExplicit": false,
+    "title": "someday",
+    "due": null,
+    "eventually": true,
+    "project": null,
+    "projects": [],
+    "assignee": null,
+    "shares": [],
+    "shareAll": false,
+    "contact": null,
+    "codes": [],
+    "after": []
+   }
+  },
+  {
+   "text": "someday !EVENTUALLY !fri",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "todo",
+    "kindExplicit": false,
+    "title": "someday",
+    "due": "2026-10-30",
+    "eventually": false,
+    "project": null,
+    "projects": [],
+    "assignee": null,
+    "shares": [],
+    "shareAll": false,
+    "contact": null,
+    "codes": [],
+    "after": []
+   }
+  },
+  {
+   "text": "someday !fri !eventually",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "todo",
+    "kindExplicit": false,
+    "title": "someday",
+    "due": null,
+    "eventually": true,
+    "project": null,
+    "projects": [],
+    "assignee": null,
+    "shares": [],
+    "shareAll": false,
+    "contact": null,
+    "codes": [],
+    "after": []
+   }
+  },
+  {
+   "text": "someday !no",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "todo",
+    "kindExplicit": false,
+    "title": "someday",
+    "due": null,
+    "eventually": false,
+    "project": null,
+    "projects": [],
+    "assignee": null,
+    "shares": [],
+    "shareAll": false,
+    "contact": null,
+    "codes": [],
+    "after": []
+   }
+  },
+  {
+   "text": "someday !none",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "todo",
+    "kindExplicit": false,
+    "title": "someday",
+    "due": null,
+    "eventually": false,
+    "project": null,
+    "projects": [],
+    "assignee": null,
+    "shares": [],
+    "shareAll": false,
+    "contact": null,
+    "codes": [],
+    "after": []
+   }
+  },
+  {
+   "text": "what about !important things",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "todo",
+    "kindExplicit": false,
+    "title": "what about !important things",
+    "project": null,
+    "projects": [],
+    "assignee": null,
+    "shares": [],
+    "shareAll": false,
+    "contact": null,
+    "codes": [],
+    "after": []
+   }
+  },
+  {
+   "text": "!",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "todo",
+    "kindExplicit": false,
+    "title": "!",
+    "project": null,
+    "projects": [],
+    "assignee": null,
+    "shares": [],
+    "shareAll": false,
+    "contact": null,
+    "codes": [],
+    "after": []
+   }
+  },
+  {
+   "text": "@rover @Rover @mars, fix it",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "todo",
+    "kindExplicit": false,
+    "title": "fix it",
+    "project": "rover",
+    "projects": [
+     "rover",
+     "mars"
+    ],
+    "assignee": null,
+    "shares": [],
+    "shareAll": false,
+    "contact": null,
+    "codes": [],
+    "after": []
+   }
+  },
+  {
+   "text": "@rover.  fix @a-b_c @é",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "todo",
+    "kindExplicit": false,
+    "title": "fix",
+    "project": "rover",
+    "projects": [
+     "rover",
+     "a-b_c",
+     "é"
+    ],
+    "assignee": null,
+    "shares": [],
+    "shareAll": false,
+    "contact": null,
+    "codes": [],
+    "after": []
+   }
+  },
+  {
+   "text": "@-bad @_ok",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "todo",
+    "kindExplicit": false,
+    "title": "@-bad",
+    "project": "_ok",
+    "projects": [
+     "_ok"
+    ],
+    "assignee": null,
+    "shares": [],
+    "shareAll": false,
+    "contact": null,
+    "codes": [],
+    "after": []
+   }
+  },
+  {
+   "text": "^12 ^12 ^7. after ^x ^3,",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "todo",
+    "kindExplicit": false,
+    "title": "after ^x",
+    "project": null,
+    "projects": [],
+    "assignee": null,
+    "shares": [],
+    "shareAll": false,
+    "contact": null,
+    "codes": [],
+    "after": [
+     12,
+     7,
+     3
+    ]
+   }
+  },
+  {
+   "text": "wait for ^0012",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "todo",
+    "kindExplicit": false,
+    "title": "wait for",
+    "project": null,
+    "projects": [],
+    "assignee": null,
+    "shares": [],
+    "shareAll": false,
+    "contact": null,
+    "codes": [],
+    "after": [
+     12
+    ]
+   }
+  },
+  {
+   "text": "+marco ++anna +marco.rossi +1bad +é",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "todo",
+    "kindExplicit": false,
+    "title": "+1bad",
+    "project": null,
+    "projects": [],
+    "assignee": "anna",
+    "shares": [
+     "marco",
+     "anna",
+     "marco.rossi",
+     "é"
+    ],
+    "shareAll": false,
+    "contact": null,
+    "codes": [],
+    "after": []
+   }
+  },
+  {
+   "text": "++marco ++anna",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "todo",
+    "kindExplicit": false,
+    "title": "",
+    "project": null,
+    "projects": [],
+    "assignee": "anna",
+    "shares": [
+     "marco",
+     "anna"
+    ],
+    "shareAll": false,
+    "contact": null,
+    "codes": [],
+    "after": []
+   }
+  },
+  {
+   "text": ">marco >anna@x.example",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "todo",
+    "kindExplicit": false,
+    "title": "",
+    "project": null,
+    "projects": [],
+    "assignee": null,
+    "shares": [],
+    "shareAll": false,
+    "contact": "anna@x.example",
+    "codes": [],
+    "after": []
+   }
+  },
+  {
+   "text": ">-nobody",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "todo",
+    "kindExplicit": false,
+    "title": ">-nobody",
+    "project": null,
+    "projects": [],
+    "assignee": null,
+    "shares": [],
+    "shareAll": false,
+    "contact": null,
+    "codes": [],
+    "after": []
+   }
+  },
+  {
+   "text": "",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "todo",
+    "kindExplicit": false,
+    "title": "",
+    "project": null,
+    "projects": [],
+    "assignee": null,
+    "shares": [],
+    "shareAll": false,
+    "contact": null,
+    "codes": [],
+    "after": []
+   }
+  },
+  {
+   "text": "   ",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "todo",
+    "kindExplicit": false,
+    "title": "",
+    "project": null,
+    "projects": [],
+    "assignee": null,
+    "shares": [],
+    "shareAll": false,
+    "contact": null,
+    "codes": [],
+    "after": []
+   }
+  },
+  {
+   "text": "t:",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "todo",
+    "kindExplicit": true,
+    "title": "",
+    "project": null,
+    "projects": [],
+    "assignee": null,
+    "shares": [],
+    "shareAll": false,
+    "contact": null,
+    "codes": [],
+    "after": []
+   }
+  },
+  {
+   "text": "#SCH-042, #sch-042 and #SCH-042. (#R1) [#PSU-12V/B] x#NOT #-bad #ok_",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "todo",
+    "kindExplicit": false,
+    "title": "#SCH-042, #sch-042 and #SCH-042. (#R1) [#PSU-12V/B] x#NOT #-bad #ok_",
+    "project": null,
+    "projects": [],
+    "assignee": null,
+    "shares": [],
+    "shareAll": false,
+    "contact": null,
+    "codes": [
+     "SCH-042",
+     "R1",
+     "PSU-12V/B",
+     "ok_"
+    ],
+    "after": []
+   }
+  },
+  {
+   "text": "tab\tseparated words here !domani",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "todo",
+    "kindExplicit": false,
+    "title": "tab separated words here",
+    "due": "2026-10-28",
+    "eventually": false,
+    "project": null,
+    "projects": [],
+    "assignee": null,
+    "shares": [],
+    "shareAll": false,
+    "contact": null,
+    "codes": [],
+    "after": []
+   }
+  },
+  {
+   "text": "due !2026-11-25 then !31/02",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "todo",
+    "kindExplicit": false,
+    "title": "due then !31/02",
+    "due": "2026-11-25",
+    "eventually": false,
+    "project": null,
+    "projects": [],
+    "assignee": null,
+    "shares": [],
+    "shareAll": false,
+    "contact": null,
+    "codes": [],
+    "after": []
+   }
+  },
+  {
+   "text": "due !2026-02-30",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "todo",
+    "kindExplicit": false,
+    "title": "due !2026-02-30",
+    "project": null,
+    "projects": [],
+    "assignee": null,
+    "shares": [],
+    "shareAll": false,
+    "contact": null,
+    "codes": [],
+    "after": []
+   }
+  },
+  {
+   "text": "due !25.11.27 and !1-1-2030",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "todo",
+    "kindExplicit": false,
+    "title": "due and",
+    "due": "2030-01-01",
+    "eventually": false,
+    "project": null,
+    "projects": [],
+    "assignee": null,
+    "shares": [],
+    "shareAll": false,
+    "contact": null,
+    "codes": [],
+    "after": []
+   }
+  },
+  {
+   "text": "due !3/2",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "todo",
+    "kindExplicit": false,
+    "title": "due",
+    "due": "2027-02-03",
+    "eventually": false,
+    "project": null,
+    "projects": [],
+    "assignee": null,
+    "shares": [],
+    "shareAll": false,
+    "contact": null,
+    "codes": [],
+    "after": []
+   }
+  },
+  {
+   "text": "due !eom",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "todo",
+    "kindExplicit": false,
+    "title": "due",
+    "due": "2026-10-31",
+    "eventually": false,
+    "project": null,
+    "projects": [],
+    "assignee": null,
+    "shares": [],
+    "shareAll": false,
+    "contact": null,
+    "codes": [],
+    "after": []
+   }
+  },
+  {
+   "text": "due !fm",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "todo",
+    "kindExplicit": false,
+    "title": "due",
+    "due": "2026-10-31",
+    "eventually": false,
+    "project": null,
+    "projects": [],
+    "assignee": null,
+    "shares": [],
+    "shareAll": false,
+    "contact": null,
+    "codes": [],
+    "after": []
+   }
+  },
+  {
+   "text": "due !finemese",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "todo",
+    "kindExplicit": false,
+    "title": "due",
+    "due": "2026-10-31",
+    "eventually": false,
+    "project": null,
+    "projects": [],
+    "assignee": null,
+    "shares": [],
+    "shareAll": false,
+    "contact": null,
+    "codes": [],
+    "after": []
+   }
+  },
+  {
+   "text": "due !1m",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "todo",
+    "kindExplicit": false,
+    "title": "due",
+    "due": "2026-11-27",
+    "eventually": false,
+    "project": null,
+    "projects": [],
+    "assignee": null,
+    "shares": [],
+    "shareAll": false,
+    "contact": null,
+    "codes": [],
+    "after": []
+   }
+  },
+  {
+   "text": "due !12m",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "todo",
+    "kindExplicit": false,
+    "title": "due",
+    "due": "2027-10-27",
+    "eventually": false,
+    "project": null,
+    "projects": [],
+    "assignee": null,
+    "shares": [],
+    "shareAll": false,
+    "contact": null,
+    "codes": [],
+    "after": []
+   }
+  },
+  {
+   "text": "due !3d !2w !3g !2s",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "todo",
+    "kindExplicit": false,
+    "title": "due",
+    "due": "2026-11-10",
+    "eventually": false,
+    "project": null,
+    "projects": [],
+    "assignee": null,
+    "shares": [],
+    "shareAll": false,
+    "contact": null,
+    "codes": [],
+    "after": []
+   }
+  },
+  {
+   "text": "due !ven !venerdì !Venerdì !VEN",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "todo",
+    "kindExplicit": false,
+    "title": "due",
+    "due": "2026-10-30",
+    "eventually": false,
+    "project": null,
+    "projects": [],
+    "assignee": null,
+    "shares": [],
+    "shareAll": false,
+    "contact": null,
+    "codes": [],
+    "after": []
+   }
+  },
+  {
+   "text": "due !mo !mon !monday !mondays",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "todo",
+    "kindExplicit": false,
+    "title": "due !mo !mondays",
+    "due": "2026-11-02",
+    "eventually": false,
+    "project": null,
+    "projects": [],
+    "assignee": null,
+    "shares": [],
+    "shareAll": false,
+    "contact": null,
+    "codes": [],
+    "after": []
+   }
+  },
+  {
+   "text": "due !lun !mar !mer !gio !sab !dom",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "todo",
+    "kindExplicit": false,
+    "title": "due",
+    "due": "2026-11-01",
+    "eventually": false,
+    "project": null,
+    "projects": [],
+    "assignee": null,
+    "shares": [],
+    "shareAll": false,
+    "contact": null,
+    "codes": [],
+    "after": []
+   }
+  },
+  {
+   "text": "due !tmr !dmn !dopodomani !ieri !yesterday",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "todo",
+    "kindExplicit": false,
+    "title": "due",
+    "due": "2026-10-26",
+    "eventually": false,
+    "project": null,
+    "projects": [],
+    "assignee": null,
+    "shares": [],
+    "shareAll": false,
+    "contact": null,
+    "codes": [],
+    "after": []
+   }
+  },
+  {
+   "text": "a +all ++all",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "todo",
+    "kindExplicit": false,
+    "title": "a",
+    "project": null,
+    "projects": [],
+    "assignee": null,
+    "shares": [],
+    "shareAll": true,
+    "contact": null,
+    "codes": [],
+    "after": []
+   }
+  },
+  {
+   "text": "[[voce:12]] and [[mail:t206]]",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "todo",
+    "kindExplicit": false,
+    "title": "[[voce:12]] and [[mail:t206]]",
+    "project": null,
+    "projects": [],
+    "assignee": null,
+    "shares": [],
+    "shareAll": false,
+    "contact": null,
+    "codes": [],
+    "after": []
+   }
+  },
+  {
+   "text": "ciao @progetto-è-bello +José ++Zoë",
+   "today": "2026-10-27",
+   "kind": "todo",
+   "out": {
+    "kind": "todo",
+    "kindExplicit": false,
+    "title": "ciao",
+    "project": "progetto-è-bello",
+    "projects": [
+     "progetto-è-bello"
+    ],
+    "assignee": "Zoë",
+    "shares": [
+     "José",
+     "Zoë"
+    ],
+    "shareAll": false,
+    "contact": null,
+    "codes": [],
+    "after": []
+   }
+  }
+ ],
+ "parseDate": [
+  {
+   "tok": "today",
+   "base": "2026-10-27",
+   "past": false,
+   "out": "2026-10-27"
+  },
+  {
+   "tok": "tomorrow",
+   "base": "2026-10-27",
+   "past": false,
+   "out": "2026-10-28"
+  },
+  {
+   "tok": "fri",
+   "base": "2026-10-27",
+   "past": false,
+   "out": "2026-10-30"
+  },
+  {
+   "tok": "tue",
+   "base": "2026-10-27",
+   "past": false,
+   "out": "2026-11-03"
+  },
+  {
+   "tok": "friday",
+   "base": "2026-10-27",
+   "past": false,
+   "out": "2026-10-30"
+  },
+  {
+   "tok": "sun",
+   "base": "2026-10-27",
+   "past": false,
+   "out": "2026-11-01"
+  },
+  {
+   "tok": "3d",
+   "base": "2026-10-27",
+   "past": false,
+   "out": "2026-10-30"
+  },
+  {
+   "tok": "2w",
+   "base": "2026-10-27",
+   "past": false,
+   "out": "2026-11-10"
+  },
+  {
+   "tok": "1m",
+   "base": "2026-10-27",
+   "past": false,
+   "out": "2026-11-27"
+  },
+  {
+   "tok": "eom",
+   "base": "2026-10-27",
+   "past": false,
+   "out": "2026-10-31"
+  },
+  {
+   "tok": "25/11",
+   "base": "2026-10-27",
+   "past": false,
+   "out": "2026-11-25"
+  },
+  {
+   "tok": "3/2",
+   "base": "2026-10-27",
+   "past": false,
+   "out": "2027-02-03"
+  },
+  {
+   "tok": "31/12/27",
+   "base": "2026-10-27",
+   "past": false,
+   "out": "2027-12-31"
+  },
+  {
+   "tok": "2026-12-01",
+   "base": "2026-10-27",
+   "past": false,
+   "out": "2026-12-01"
+  },
+  {
+   "tok": "none",
+   "base": "2026-10-27",
+   "past": false,
+   "out": null
+  },
+  {
+   "tok": "31/02",
+   "base": "2026-10-27",
+   "past": false
+  },
+  {
+   "tok": "important",
+   "base": "2026-10-27",
+   "past": false
+  },
+  {
+   "tok": "oggi",
+   "base": "2026-10-27",
+   "past": false,
+   "out": "2026-10-27"
+  },
+  {
+   "tok": "domani",
+   "base": "2026-10-27",
+   "past": false,
+   "out": "2026-10-28"
+  },
+  {
+   "tok": "ven",
+   "base": "2026-10-27",
+   "past": false,
+   "out": "2026-10-30"
+  },
+  {
+   "tok": "mar",
+   "base": "2026-10-27",
+   "past": false,
+   "out": "2026-11-03"
+  },
+  {
+   "tok": "venerdì",
+   "base": "2026-10-27",
+   "past": false,
+   "out": "2026-10-30"
+  },
+  {
+   "tok": "dom",
+   "base": "2026-10-27",
+   "past": false,
+   "out": "2026-11-01"
+  },
+  {
+   "tok": "3g",
+   "base": "2026-10-27",
+   "past": false,
+   "out": "2026-10-30"
+  },
+  {
+   "tok": "2s",
+   "base": "2026-10-27",
+   "past": false,
+   "out": "2026-11-10"
+  },
+  {
+   "tok": "fm",
+   "base": "2026-10-27",
+   "past": false,
+   "out": "2026-10-31"
+  },
+  {
+   "tok": "no",
+   "base": "2026-10-27",
+   "past": false,
+   "out": null
+  },
+  {
+   "tok": "x",
+   "base": "2026-10-27",
+   "past": false,
+   "out": null
+  },
+  {
+   "tok": "TOMORROW",
+   "base": "2026-10-27",
+   "past": false,
+   "out": "2026-10-28"
+  },
+  {
+   "tok": "Sab",
+   "base": "2026-10-27",
+   "past": false,
+   "out": "2026-10-31"
+  },
+  {
+   "tok": "sa",
+   "base": "2026-10-27",
+   "past": false
+  },
+  {
+   "tok": "merc",
+   "base": "2026-10-27",
+   "past": false,
+   "out": "2026-10-28"
+  },
+  {
+   "tok": "mercoledì",
+   "base": "2026-10-27",
+   "past": false,
+   "out": "2026-10-28"
+  },
+  {
+   "tok": "1m",
+   "base": "2026-01-31",
+   "past": false,
+   "out": "2026-02-28"
+  },
+  {
+   "tok": "1m",
+   "base": "2024-01-31",
+   "past": false,
+   "out": "2024-02-29"
+  },
+  {
+   "tok": "13m",
+   "base": "2026-01-31",
+   "past": false,
+   "out": "2027-02-28"
+  },
+  {
+   "tok": "0d",
+   "base": "2026-10-27",
+   "past": false,
+   "out": "2026-10-27"
+  },
+  {
+   "tok": "999d",
+   "base": "2026-10-27",
+   "past": false,
+   "out": "2029-07-22"
+  },
+  {
+   "tok": "1000d",
+   "base": "2026-10-27",
+   "past": false
+  },
+  {
+   "tok": "29/02",
+   "base": "2027-03-01",
+   "past": false
+  },
+  {
+   "tok": "29/02",
+   "base": "2028-01-01",
+   "past": false,
+   "out": "2028-02-29"
+  },
+  {
+   "tok": "29/2/28",
+   "base": "2026-10-27",
+   "past": false,
+   "out": "2028-02-29"
+  },
+  {
+   "tok": "29/2/27",
+   "base": "2026-10-27",
+   "past": false
+  },
+  {
+   "tok": "1/1/0050",
+   "base": "2026-10-27",
+   "past": false
+  },
+  {
+   "tok": "1.1.2030",
+   "base": "2026-10-27",
+   "past": false,
+   "out": "2030-01-01"
+  },
+  {
+   "tok": "25-12",
+   "base": "2026-10-27",
+   "past": false,
+   "out": "2026-12-25"
+  },
+  {
+   "tok": "2026-1-01",
+   "base": "2026-10-27",
+   "past": false
+  },
+  {
+   "tok": "2026-13-01",
+   "base": "2026-10-27",
+   "past": false
+  },
+  {
+   "tok": "0000-01-01",
+   "base": "2026-10-27",
+   "past": false
+  },
+  {
+   "tok": "fri",
+   "base": "2026-10-27",
+   "past": true,
+   "out": "2026-10-23"
+  },
+  {
+   "tok": "tue",
+   "base": "2026-10-27",
+   "past": true,
+   "out": "2026-10-20"
+  },
+  {
+   "tok": "25/11",
+   "base": "2026-10-27",
+   "past": true,
+   "out": "2025-11-25"
+  },
+  {
+   "tok": "20/10",
+   "base": "2026-10-27",
+   "past": true,
+   "out": "2026-10-20"
+  },
+  {
+   "tok": "27/10",
+   "base": "2026-10-27",
+   "past": true,
+   "out": "2026-10-27"
+  },
+  {
+   "tok": "27/10",
+   "base": "2026-10-27",
+   "past": false,
+   "out": "2026-10-27"
+  },
+  {
+   "tok": "today",
+   "base": "2026-13-45",
+   "past": false,
+   "out": "2027-02-14"
+  },
+  {
+   "tok": "3d",
+   "base": "2026-02-27",
+   "past": false,
+   "out": "2026-03-02"
+  },
+  {
+   "tok": "eom",
+   "base": "2028-02-10",
+   "past": false,
+   "out": "2028-02-29"
+  },
+  {
+   "tok": "toString",
+   "base": "2026-10-27",
+   "past": false
+  }
+ ],
+ "extractCodes": [
+  {
+   "text": "#SCH-042 #sch-042 #R1",
+   "out": [
+    "sch-042",
+    "R1"
+   ]
+  },
+  {
+   "text": "no codes here",
+   "out": []
+  },
+  {
+   "text": "(#A) [#B] ,#C ;#D :#E x#F",
+   "out": [
+    "A",
+    "B",
+    "C",
+    "D",
+    "E"
+   ]
+  },
+  {
+   "text": "#A.B/C-D_ #E.",
+   "out": [
+    "A.B/C-D_",
+    "E"
+   ]
+  },
+  {
+   "text": "#-x #_y #z",
+   "out": [
+    "z"
+   ]
+  },
+  {
+   "text": "first #ab then #AB",
+   "out": [
+    "AB"
+   ]
+  },
+  {
+   "text": "line\n#NEXT",
+   "out": [
+    "NEXT"
+   ]
+  }
+ ],
+ "parseShares": [
+  {
+   "text": "look at this +marco +all",
+   "out": {
+    "text": "look at this",
+    "names": [
+     "marco"
+    ],
+    "all": true
+   }
+  },
+  {
+   "text": "+anna  please\n  check +Tutti here",
+   "out": {
+    "text": "please\n check here",
+    "names": [
+     "anna"
+    ],
+    "all": true
+   }
+  },
+  {
+   "text": "no shares",
+   "out": {
+    "text": "no shares",
+    "names": [],
+    "all": false
+   }
+  },
+  {
+   "text": "a +1x +é b",
+   "out": {
+    "text": "a +1x b",
+    "names": [
+     "é"
+    ],
+    "all": false
+   }
+  },
+  {
+   "text": "  spaced   out +x  \n next",
+   "out": {
+    "text": "spaced out\n next",
+    "names": [
+     "x"
+    ],
+    "all": false
+   }
+  },
+  {
+   "text": "++marco only",
+   "out": {
+    "text": "only",
+    "names": [
+     "marco"
+    ],
+    "all": false
+   }
+  }
+ ],
+ "parseItemLine": [
+  {
+   "text": "SCH-060 relay board /board @rover",
+   "out": {
+    "code": "SCH-060",
+    "name": "relay board",
+    "category": "board",
+    "project": "rover",
+    "valid": true
+   }
+  },
+  {
+   "text": "#SCH-061 /power_supply name",
+   "out": {
+    "code": "SCH-061",
+    "name": "name",
+    "category": "power supply",
+    "project": null,
+    "valid": true
+   }
+  },
+  {
+   "text": "",
+   "out": {
+    "code": "",
+    "name": "",
+    "category": null,
+    "project": null,
+    "valid": false
+   }
+  },
+  {
+   "text": "-bad name",
+   "out": {
+    "code": "-bad",
+    "name": "name",
+    "category": null,
+    "project": null,
+    "valid": false
+   }
+  },
+  {
+   "text": "ok /a /b @x @y rest",
+   "out": {
+    "code": "ok",
+    "name": "rest",
+    "category": "b",
+    "project": "y",
+    "valid": true
+   }
+  }
+ ],
+ "parseProjectLine": [
+  {
+   "text": "Motor firmware @rover +marco",
+   "out": {
+    "name": "Motor firmware",
+    "parent": "rover",
+    "share": [
+     "marco"
+    ]
+   }
+  },
+  {
+   "text": "Shared +all ++anna",
+   "out": {
+    "name": "Shared",
+    "parent": null,
+    "share": [
+     "all",
+     "anna"
+    ]
+   }
+  },
+  {
+   "text": "",
+   "out": {
+    "name": "",
+    "parent": null,
+    "share": []
+   }
+  },
+  {
+   "text": "a @b @c",
+   "out": {
+    "name": "a",
+    "parent": "c",
+    "share": []
+   }
+  }
+ ]
+}
