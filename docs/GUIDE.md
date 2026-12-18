@@ -144,14 +144,17 @@ Each note can be edited, marked as resolved (it disappears, you see it again wit
 
 A folder of a computer, typically a file server mounted there (SMB, NFS, a NAS), can be browsed from Organizer, and its files moved to and from the inventory's items.
 
-Organizer does not connect to the file server and does not know its address nor its password: the computer where it is mounted answers for it, through the `org` command. So it works wherever Organizer runs, as long as **that computer is on**. Each person connects their own, from their own computer. Once per computer:
+Organizer does not connect to the file server and does not know its address nor its password: the computer where it is mounted answers for it. So it works wherever Organizer runs, as long as **that computer is on**. Each person connects their own, from their own computer. Once per computer, either:
+
+- **With the desktop app** (macOS, Linux, Windows; no terminal): Settings → App → *This computer shares folders* → **Share folders of this computer**. The app makes a token of yours for it and keeps it in the system's keychain; the folders answer while the app runs (on Mac also with its window closed, until ⌘Q). The same card lists the folders of this computer, whether they answer and what the system refuses; **Stop sharing** turns it off (the folders stay, offline).
+- **With the `org` command** (also on a server without a screen):
 
 ```bash
 org login https://organizer.example.com       # as you
 make agent-on                                 # the service that stays on (also without bots); or: org files run
 ```
 
-Then **Connect a folder**, in Connected folders: it lists your computers where `org` runs, and the window to choose the folder opens **on that computer**. It is on purpose: whoever got into your account from elsewhere cannot connect a folder of yours. It works with macOS; from the terminal, on any system:
+Then **Connect a folder**, in Connected folders: it lists your computers where the app or `org` runs, and the window to choose the folder opens **on that computer**. It is on purpose: whoever got into your account from elsewhere cannot connect a folder of yours. It works with the app and with `org` on macOS; from the terminal, on any system:
 
 ```bash
 org files connect /Volumes/Archive            # --name NAME to call it otherwise, --read-only to only read
@@ -167,7 +170,9 @@ Any folder will do, not only a file server: one on the computer's disk, an exter
 - **Who sees it**: at first only whoever connected it; **Visible to** shares it with people, bots or everyone, with all it contains (and adding files, unless it was connected with `--read-only`). The areas' permissions count too: reading or writing *Documents*. Think about it before sharing a company's file server: whoever sees the folder reaches it from anywhere Organizer is reached from.
 - **Nothing there is lost**: from Organizer no file can be overwritten, renamed or deleted. A file with a name already taken becomes `name (2).ext`. Hidden and system files do not show, nor links that lead out of the folder.
 
-On macOS the first time the service reads a file server the system may ask to allow it, or refuse: System Settings → Privacy & Security → Files and Folders (or Full Disk Access) → `node`. Until then the folder says that the computer is not allowed to read it.
+On macOS the first time the app or the service reads a file server the system may ask to allow it, or refuse: System Settings → Privacy & Security → Files and Folders (*Network Volumes* for a file server; or Full Disk Access) → **Organizer** for the app, `node` for `org`. Until then the folder says that the computer is not allowed to read it.
+
+The app and `org files run` on the same computer: both can run, and for Organizer they are the same computer (same name). Each folder answers from the one that connected last, and the window of "Connect a folder" opens from it. To move from one to the other, the app's card shows the folders `org files run` has and **Move them to the app** takes them over, the same folders with their links and shares (`org files disconnect` would instead disconnect them from Organizer). If the bots' agent service is not needed, `make agent-off` stops `org` there.
 
 ## Mail
 
@@ -338,7 +343,7 @@ The step-by-step setup (domain on Cloudflare, tunnel, phone, security, moving to
 
 Installation: iPhone → Safari → Share → "Add to Home Screen". Android → Chrome → "Install app". Mac → Safari "Add to Dock" or Chrome. Linux → Chrome/Chromium.
 
-**Native app** (macOS, Linux, Windows, Android): the same interface, taken from your server at every start (it updates with it), plus whole folders uploaded with their subfolders (the **Folder** button and dropping folders, in Connected folders), system notifications while the app runs (also with its window closed on Mac), links to other sites in the browser. At the first start it asks for the server's address; **Server → Change server…** (on a phone Settings → App and help) switches between servers. How to build it: [native/README.md](../native/README.md).
+**Native app** (macOS, Linux, Windows, Android): the same interface, taken from your server at every start (it updates with it), plus whole folders uploaded with their subfolders (the **Folder** button and dropping folders, in Connected folders), the computer's own connected folders without `org` (desktop: Settings → App → *This computer shares folders*), system notifications while the app runs (also with its window closed on Mac), links to other sites in the browser. At the first start it asks for the server's address; **Server → Change server…** (on a phone Settings → App and help) switches between servers. How to build it: [native/README.md](../native/README.md).
 
 ## Hosting on a server
 

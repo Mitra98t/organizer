@@ -8,7 +8,8 @@
 //     included where the target has them (connected folders); hidden and system files skipped like `org files`
 //   - notifications: the system ones for what notifiche.js shows as a toast, while the window is not in view
 //   - links to other sites open in the system browser
-import { h, icon, api, render, toast, sendAll } from './core.js';
+//   - this computer's connected folders (desktop): the app serves them as `org files run` does (Settings → App)
+import { h, icon, api, render, toast, sendAll, S, act, askConfirm, fmtTime } from './core.js';
 import { tr, trn } from './i18n.js';
 
 const T = window.__TAURI_INTERNALS__;
@@ -178,16 +179,141 @@ export function notifyNative(fresh) {
   for (const n of list) invoke('notify', { title: n.title, body: n.body || null, id: n.id ?? null }).catch(() => {});
 }
 
-// ---------- the settings card ----------
+// ---------- the settings cards ----------
 // Settings → App: which server the app opens, and changing it (on a phone the only way: there is no menu).
 export function nativeCard(card) {
   if (!native) return null;
-  return card('set-native', tr('Organizer app'), [
+  return [card('set-native', tr('Organizer app'), [
     h('p', tr('This app opens {url}.', { url: location.origin + location.pathname.replace(/index\.html$/, '') })),
     h('div.toolbar',
       h('button.btn', { onclick: () => invoke('change_server') }, icon('server'), tr('Change server'))),
     h('p.muted', tr('App version {v}, {platform}. The interface comes from the server: it updates with it.', { v: native.version, platform: native.platform })),
-  ]);
+  ]), native.shares && sharesCard(card)];
+}
+
+// ---------- this computer's connected folders (desktop) ----------
+// "This computer shares folders": the app is the computer's side of the connected folders (native/src-tauri/src/
+// computer.rs), in place of `org files run`. Turned on, this computer appears in "Connect a folder", the window to
+// choose the folder opens here, and its folders answer while the app runs. The app acts with a token of the person's,
+// made here with the session (like "Connect a computer" for the CLI) and kept by the app in the system's keychain;
+// turned off, the app forgets it and it is revoked. The folders' paths never reach this page: only their names.
+let shares = null; // the app's last answer: { enabled, host, connected, error, folders, cli, elsewhere, log }
+const call = (cmd, args) => invoke(cmd, args).catch(e => { throw new Error(String(e?.message ?? e)); });
+const mac = () => native?.platform === 'macos';
+
+// The words of foldershare.rs, as the person can act on them.
+const PROBLEM = {
+  denied: () => (mac()
+    ? tr('macOS does not let the app read it: System Settings → Privacy & Security → Files and Folders → Organizer (for a file server "Network Volumes"; or Full Disk Access), then try again.')
+    : tr('This computer does not let the app read it (permissions of the folder).')),
+  unmounted: () => tr('Not there now: the file server is probably not mounted.'),
+  full: () => tr('There is no more space on the file server.'),
+  readonly: () => tr('The file server lets nobody write there.'),
+};
+
+async function sharesOn() {
+  // For all of the person's workspaces, like the CLI's: folders of several workspaces go through one app.
+  const t = await api('POST', '/tokens', { name: `Organizer app on ${native.host}`.slice(0, 60) });
+  try {
+    shares = await call('shares_on', { token: t.token, tokenId: t.id, user: S.me?.username || '' });
+  } catch (e) {
+    await api('DELETE', `/tokens/${t.id}`).catch(() => {}); // not kept by the app: of no use to anyone
+    throw e;
+  }
+}
+
+async function sharesOff() {
+  if (!(await askConfirm(tr('Stop sharing the folders of {host}? They stay connected in Organizer, offline until you turn this on again.', { host: native.host }), { ok: tr('Stop sharing') }))) return;
+  const id = await call('shares_off');
+  if (id) await api('DELETE', `/tokens/${id}`).catch(() => {});
+  shares = await call('shares');
+}
+
+function shareRow(f) {
+  const disconnect = async () => {
+    if (!(await askConfirm(tr('Disconnect "{name}"? Its files stay where they are; the documents that link them no longer open.', { name: f.name }), { ok: tr('Disconnect'), danger: true }))) return;
+    act(async () => { shares = await call('shares_disconnect', { id: f.id }); draw(); });
+  };
+  return [
+    h('div.invite',
+      icon('folder'),
+      h('span', f.name),
+      f.place && f.place !== f.name && h('span.muted', f.place),
+      !f.write && h('span.chip', tr('read only')),
+      h('span.muted', f.online ? tr('connected') : tr('not connected')),
+      h('span.grow'),
+      h('button.icon-btn', { title: tr('Show on this computer'), onclick: () => call('shares_reveal', { id: f.id }).catch(e => toast(e.message, { err: true })) }, icon('external')),
+      h('button.icon-btn', { title: tr('Disconnect'), onclick: disconnect }, icon('x'))),
+    f.problem && h('p.warn', PROBLEM[f.problem]?.() ?? f.problem),
+  ];
+}
+
+// The card, made once and drawn again in place when the app's state changes (asked every few seconds while it is on
+// screen). Its content goes straight under its title, like the other cards'.
+let sharesEl = null;
+let polling = null;
+let logOpen = false;
+// What h() does with its children (nested lists, false and null left out), which replaceChildren does not.
+const fill = (...kids) => sharesEl?.replaceChildren(sharesEl.querySelector('h3'), ...kids.flat(Infinity).filter(k => k != null && typeof k !== 'boolean'));
+
+function draw() {
+  const s = shares;
+  if (!s) return fill(h('p.muted', tr('Loading…')));
+  if (s.err) return fill(h('p.err', s.err));
+  const host = s.host;
+  const stays = mac()
+    ? tr('The folders answer while the app runs, also with its window closed (until you quit it with ⌘Q).')
+    : tr('The folders answer while the app is open.');
+  if (!s.enabled) {
+    return fill(
+      h('p', tr('Folders of {host} (on its disk, an external disk, a file server mounted here) reachable from Organizer while the app runs, without the terminal. Each folder is chosen here, on this computer.', { host })),
+      h('div.toolbar', h('button.btn.primary', { onclick: () => act(async () => { await sharesOn(); draw(); }) }, icon('folder'), tr('Share folders of this computer'))),
+      h('p.muted', tr('The app makes a token of yours for it ("Organizer app on {host}", in CLI and tokens) and keeps it in the system\'s keychain.', { host })),
+      s.folders.length > 0 && h('p.muted', trn(s.folders.length, '1 folder connected here before waits to be shared again.', '{n} folders connected here before wait to be shared again.')),
+      s.cli.length > 0 && h('p.muted', tr('org files run on this computer serves {names}: once this is on, they can move to the app.', { names: s.cli.join(', ') })),
+    );
+  }
+  const err = s.error && (s.error.status === 401
+    ? tr('The app\'s token no longer works (revoked?): stop sharing and turn it on again.')
+    : s.error.status === 0 ? tr('The server cannot be reached now ({why}): trying again.', { why: s.error.message }) : s.error.message);
+  fill(
+    h('p', s.connected
+      ? tr('{host} is connected: in Connected folders, "Connect a folder" opens the window to choose the folder here.', { host })
+      : tr('{host}: connecting…', { host })),
+    err && h('p.warn', err),
+    s.folders.length
+      ? s.folders.map(shareRow)
+      : h('p.muted', tr('No folder of this computer yet.'), ' ', h('a', { href: '#/cartelle' }, tr('Connect a folder'))),
+    s.cli.length > 0 && [
+      h('p', tr('org files run on this computer also serves {names}. Both work, but each folder answers from the one that connected last: move them here and org files run stops serving them.', { names: s.cli.join(', ') })),
+      h('div.toolbar', h('button.btn', { onclick: () => act(async () => { await call('shares_take_cli'); shares = await call('shares'); draw(); }) }, icon('restore'), tr('Move them to the app'))),
+    ],
+    s.elsewhere.length > 0 && h('p.muted', tr('This computer also shares folders with {servers}.', { servers: s.elsewhere.join(', ') })),
+    h('p.muted', stays),
+    s.log.length > 0 && h('details', { open: logOpen, ontoggle: ev => { logOpen = ev.target.open; } },
+      h('summary.muted', tr('Activity')),
+      h('ul.muted', s.log.slice(-15).reverse().map(l => h('li', `${fmtTime(new Date(l.at).toISOString())} ${l.text}`)))),
+    h('div.toolbar', h('button.btn.ghost', { onclick: () => act(async () => { await sharesOff(); draw(); }) }, tr('Stop sharing'))),
+  );
+}
+
+// Drawn again only when something changed: what the person is doing in the card (a button, the open activity) stays.
+async function refresh() {
+  const before = JSON.stringify(shares);
+  try { shares = await call('shares'); } catch (e) { shares = { err: e.message }; }
+  if (sharesEl?.isConnected && JSON.stringify(shares) !== before) draw();
+}
+
+function sharesCard(card) {
+  sharesEl ??= card('set-shares', tr('This computer shares folders'), []);
+  draw();
+  refresh();
+  // While the card is on screen: online or not, the folders the server says gone, the activity.
+  polling ??= setInterval(() => {
+    if (sharesEl.isConnected) refresh();
+    else { clearInterval(polling); polling = null; }
+  }, 3000);
+  return sharesEl;
 }
 
 // ---------- links ----------

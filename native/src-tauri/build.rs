@@ -12,6 +12,13 @@ const COMMANDS: &[&str] = &[
     "pick_folder",
     "read_file",
     "change_server",
+    // this computer's connected folders (desktop; refused on phones)
+    "shares",
+    "shares_on",
+    "shares_off",
+    "shares_disconnect",
+    "shares_take_cli",
+    "shares_reveal",
 ];
 
 fn main() {
