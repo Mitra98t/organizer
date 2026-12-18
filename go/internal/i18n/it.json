@@ -474,5 +474,7 @@
  "Unknown area": "Area sconosciuta",
  "Waiting for the owner's approval: repeat the request once they answer (request {id})": "In attesa del permesso di chi lo possiede: ripeti la richiesta quando ha risposto (richiesta {id})",
  "What waits for approval is a list of actions (delete, share, write…)": "Ciò che aspetta il permesso è un elenco di azioni (delete, share, write…)",
- "You have reached the agents a person may have in this workspace ({n})": "Hai raggiunto gli agenti che una persona può avere in questo spazio di lavoro ({n})"
+ "You have reached the agents a person may have in this workspace ({n})": "Hai raggiunto gli agenti che una persona può avere in questo spazio di lavoro ({n})",
+ "The folder is not connected now: {host} must be on, with the Organizer desktop app or org running": "La cartella ora non è collegata: {host} deve essere acceso, con l'app desktop di Organizer o org in esecuzione",
+ "The folder could not be connected: see the log of the Organizer desktop app or of org on {host}": "Non è stato possibile collegare la cartella: guarda il log dell'app desktop di Organizer o di org su {host}"
 }

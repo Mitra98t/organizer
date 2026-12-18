@@ -21,11 +21,14 @@ type computer struct {
 	host   string
 	pick   bool  // it can open the window to choose a folder
 	bound  int64 // the workspace its token is bound to (0 = none)
+	token  int64 // the API token it was opened with: revoking the token ends it
 }
 
 var (
-	computers     = map[string]*computer{} // "user:host" → its connection
-	computerOrder []string                 // the keys in the order they came (Node's Map: the list of the app)
+	// "user:host" → its connections, the newest last: the desktop app and org on the same computer, or a connection
+	// lost and not noticed yet. The newest live one is used; when it goes the one before it takes over.
+	computers     = map[string][]*computer{}
+	computerOrder []string // the keys in the order they came (Node's Map: the list of the app)
 )
 
 type pickReq struct {
@@ -34,7 +37,8 @@ type pickReq struct {
 	ws      int64
 	key     string
 	host    string
-	status  string // waiting | done | error
+	pc      *computer // the connection the window was asked on
+	status  string    // waiting | done | error
 	name    string
 	folder  any // the folder's id, or nil
 	message string
@@ -52,18 +56,23 @@ var (
 var PICK_PROBLEMS = map[string]string{
 	"cancelled": "No folder chosen on {host}",
 	"whole":     "Not the whole computer nor your home: choose a folder inside",
-	"failed":    "The folder could not be connected: see the log of org on {host}",
+	"failed":    "The folder could not be connected: see the log of the Organizer desktop app or of org on {host}",
 }
 
 func computerKey(userID int64, host string) string { return fmt.Sprintf("%d:%s", userID, host) }
 
-// myComputers: the user's computers that are connected, and allowed in the active workspace. Called with mu held.
+// myComputers: the user's computers that are connected, and allowed in the active workspace: per computer its
+// newest such connection. Called with mu held.
 func myComputers(user *api.User) []*computer {
 	var out []*computer
 	for _, k := range computerOrder {
-		c := computers[k]
-		if c.userID == user.ID && (c.bound == 0 || c.bound == user.WorkspaceID) && !c.s.ended() {
-			out = append(out, c)
+		cs := computers[k]
+		for i := len(cs) - 1; i >= 0; i-- {
+			c := cs[i]
+			if c.userID == user.ID && (c.bound == 0 || c.bound == user.WorkspaceID) && !c.s.ended() {
+				out = append(out, c)
+				break
+			}
 		}
 	}
 	return out
@@ -103,17 +112,30 @@ func pickRoutes() {
 			util.Fail(400, "The name is missing")
 		}
 		key := computerKey(c.User.ID, host)
-		pc := &computer{s: newStream(), userID: c.User.ID, host: host, pick: c.Query["pick"] != "", bound: c.User.Bound}
+		pc := &computer{s: newStream(), userID: c.User.ID, host: host, pick: c.Query["pick"] != "", bound: c.User.Bound, token: c.User.APIToken}
 		mu.Lock()
 		if computers[key] == nil {
 			computerOrder = append(computerOrder, key)
 		}
-		computers[key] = pc
+		computers[key] = append(computers[key], pc)
 		mu.Unlock()
 		pc.s.serve(c.W, c.R, "event: hello\ndata: {}\n\n")
 		mu.Lock()
 		defer mu.Unlock()
-		if computers[key] != pc {
+		// The window asked on this connection will not answer any more.
+		for _, p := range picks {
+			if p.pc == pc && p.status == "waiting" {
+				endPick(p, "error", "{host} is no longer connected")
+			}
+		}
+		var kept []*computer
+		for _, x := range computers[key] {
+			if x != pc {
+				kept = append(kept, x)
+			}
+		}
+		if len(kept) > 0 {
+			computers[key] = kept
 			return nil
 		}
 		delete(computers, key)
@@ -121,11 +143,6 @@ func pickRoutes() {
 			if k == key {
 				computerOrder = append(computerOrder[:i:i], computerOrder[i+1:]...)
 				break
-			}
-		}
-		for _, p := range picks {
-			if p.key == key && p.status == "waiting" {
-				endPick(p, "error", "{host} is no longer connected")
 			}
 		}
 		return nil
@@ -167,7 +184,7 @@ func pickRoutes() {
 				util.Fail(409, "The window to choose the folder is already open on {host}", map[string]any{"host": pc.host})
 			}
 		}
-		p := &pickReq{id: randomID(), userID: c.User.ID, ws: c.User.WorkspaceID, key: key, host: pc.host, status: "waiting"}
+		p := &pickReq{id: randomID(), userID: c.User.ID, ws: c.User.WorkspaceID, key: key, host: pc.host, pc: pc, status: "waiting"}
 		p.timer = time.AfterFunc(pickWait, func() {
 			mu.Lock()
 			defer mu.Unlock()
@@ -205,9 +222,7 @@ func pickRoutes() {
 		if p.status != "waiting" {
 			return nil
 		}
-		if pc := computers[p.key]; pc != nil {
-			pc.s.send("unpick", db.NewRow("id", p.id))
-		}
+		p.pc.s.send("unpick", db.NewRow("id", p.id))
 		endPick(p, "error", PICK_PROBLEMS["cancelled"])
 		return nil
 	}, api.Quiet, api.Area("documenti"))
