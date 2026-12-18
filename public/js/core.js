@@ -303,7 +303,8 @@ export async function sendAll(files, send, { at = 3 } = {}) {
 }
 
 function sendFile(url, { method, headers, body }) {
-  let x = sending.find(s => s.file === body && s.waiting);
+  // standsFor: a file read only when its turn comes (native.js) takes the row waiting in its place.
+  let x = sending.find(s => (s.file === body || s.file === body.standsFor) && s.waiting);
   if (x) x.waiting = false;
   else sending.push(x = { name: body.name || tr('File'), loaded: 0, total: body.size, done: false });
   showSending();

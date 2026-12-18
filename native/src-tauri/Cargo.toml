@@ -1,0 +1,40 @@
+[package]
+name = "organizer-app"
+version = "0.35.0"
+description = "Organizer: the native app, a thin shell around the UI of your own server"
+license = "AGPL-3.0-only"
+edition = "2021"
+rust-version = "1.80"
+
+# lib + bin: the mobile targets load the app as a library (Android: a .so), the desktop runs the binary.
+[lib]
+name = "organizer_app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-deep-link = "2"
+tauri-plugin-notification = "2"
+tauri-plugin-opener = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+url = "2"
+ureq = { version = "3", features = ["json"] }
+regex = "1"
+sys-locale = "0.3"
+base64 = "0.22"
+
+# Desktop only: no folder dialog, window state nor single instance on Android and iOS.
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-dialog = "2"
+tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+tauri-plugin-window-state = "2"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true
