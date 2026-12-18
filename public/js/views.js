@@ -1218,23 +1218,32 @@ function newRevision(d) {
   input.click();
 }
 
+const draggingFiles = ev => [...(ev.dataTransfer?.types || [])].includes('Files');
+
+// cls on el while files are dragged over it or over what is inside it: enters and leaves are counted (going over a
+// child is a leave of the parent, and Safari gives no relatedTarget). Returns the function that takes it off.
+function dragHover(el, cls) {
+  let n = 0;
+  const off = () => { n = 0; el.classList.remove(cls); };
+  el.addEventListener('dragenter', ev => { if (draggingFiles(ev)) { n++; el.classList.add(cls); } });
+  el.addEventListener('dragleave', ev => { if (draggingFiles(ev) && --n <= 0) off(); });
+  return off;
+}
+
 // A file dropped on a document (one with a file of its own) is its new revision: the row lights up while it is over it.
 // Several files dropped there are new documents, as on the rest of the section.
 function revisionDrop(row, d, it) {
-  const files = ev => [...(ev.dataTransfer?.types || [])].includes('Files');
-  const off = () => row.classList.remove('drop-on');
+  const off = dragHover(row, 'drop-on');
   row.addEventListener('dragover', ev => {
-    if (!files(ev)) return;
+    if (!draggingFiles(ev)) return;
     ev.preventDefault();
     ev.stopPropagation();
-    row.closest('.sec')?.classList.remove('drag');
     row.classList.add('drop-on');
   });
-  row.addEventListener('dragleave', ev => { if (!row.contains(ev.relatedTarget)) off(); });
+  // It goes on to the section, which sees it handled (defaultPrevented) and only takes its highlight off.
   row.addEventListener('drop', ev => {
-    if (!files(ev)) return;
+    if (!draggingFiles(ev)) return;
     ev.preventDefault();
-    ev.stopPropagation();
     off();
     const list = [...ev.dataTransfer.files];
     if (list.length === 1) reviseDoc(d, list[0]);
@@ -1267,8 +1276,9 @@ function docSection(it) {
       fileInput,
       // A link and not a button: it stays active also for those who can only read.
       files > 1 && h('a.btn.ghost.dl-all', { href: `api/items/${it.id}/docs.zip`, download: '', title: tr('The item\'s {n} files in a .zip (not the links)', { n: files }) },
-        icon('download'), tr('Download all'))),
-    h('p.muted.drop-hint', tr('Drop the files here for new documents, or on a document to replace its file (the previous one stays in the history).')), // only while dragging files
+        icon('download'), tr('Download all')),
+      // Only while dragging files, over the bar: nothing moves under the pointer.
+      h('p.drop-hint', tr('Drop the files here for new documents, or on a document to replace its file (the previous one stays in the history).'))),
     docs.map(d => (!d.url && !d.folder_id && can('documenti', 'write') ? row => revisionDrop(row, d, it) : row => row)(h('div.doc', {
       'data-drop': tr('Drop to replace the file: the previous one stays in the history'),
     },
@@ -1297,11 +1307,12 @@ function docSection(it) {
       }, icon('trash'))))),
   ];
   const sec = section(`i-docs`, tr('Documents'), body, { count: docs.length, cls: roClass(can('documenti', 'write')) });
-  sec.addEventListener('dragover', ev => { ev.preventDefault(); sec.classList.add('drag'); });
-  sec.addEventListener('dragleave', () => sec.classList.remove('drag'));
+  const off = dragHover(sec, 'drag');
+  sec.addEventListener('dragover', ev => { if (draggingFiles(ev)) ev.preventDefault(); });
   sec.addEventListener('drop', ev => {
+    off();
+    if (ev.defaultPrevented) return; // dropped on a document: its new file
     ev.preventDefault();
-    sec.classList.remove('drag');
     if (ev.dataTransfer.files.length) uploadDocs(it, [...ev.dataTransfer.files]);
   });
   return sec;

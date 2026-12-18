@@ -3,6 +3,9 @@
 What's new in each version, most recent first. Versions are the git tags (`v0.7`, `v0.6.2`…); the number in `package.json` is the same.
 Updating needs nothing by hand: the database migrates by itself at startup (the schema version is given when it changes).
 
+## 0.34.0-rc.9 — 2026-12-18
+- **Dragging a file on a document works smoothly**: the hint shows over the upload bar instead of pushing the documents down, so the one under the pointer stays there and nothing flickers (also in Safari).
+
 ## 0.34.0-rc.8 — 2026-12-18
 - **New file for a document by dragging it**: drop the file on the document (the row lights up) and it becomes its new revision, the previous file stays in the history. Dropped elsewhere in Documents, or several at once, files are new documents as before.
 - A new revision of a firmware sets the item's **Firmware** to its version also when the document is not the latest one; the document's date is the new file's.

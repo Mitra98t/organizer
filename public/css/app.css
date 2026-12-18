@@ -506,10 +506,16 @@ a.ext { color: var(--accent); text-decoration: underline; text-decoration-color:
 .comp { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: var(--sp-2) var(--sp-3); font-size: 13px; }
 .comp .item-chips { padding: 0; }
 
-.upload { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--line); }
+.upload { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--line); }
 .upload .dl-all { margin-left: auto; }
-.drop-hint { display: none; padding: var(--sp-3); margin: 0; font-size: 13px; }
-.sec.drag .drop-hint { display: block; }
+/* Over the upload bar while files are dragged: it takes no room, so the documents do not move under the pointer. */
+.drop-hint {
+  display: none; position: absolute; inset: 0; z-index: 1; margin: 0; padding: 0 var(--sp-3); align-items: center; justify-content: center;
+  text-align: center; font-size: 13px; color: var(--accent); background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--panel); pointer-events: none;
+}
+.sec.drag .drop-hint { display: flex; }
+/* Over a document the drop is its new file: the section's own highlight steps back. */
+.sec.drag:has(.doc.drop-on) .sec-b { background: none; }
 .doc { display: flex; align-items: center; gap: 10px; padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--line); }
 /* A file over a document: its new revision. */
 .doc.drop-on { position: relative; background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); border-radius: var(--radius-sm); }
