@@ -4,7 +4,7 @@ version = "0.35.0"
 description = "Organizer: the native app, a thin shell around the UI of your own server"
 license = "AGPL-3.0-only"
 edition = "2021"
-rust-version = "1.80"
+rust-version = "1.85" # io::ErrorKind::QuotaExceeded and the others of foldershare.rs
 
 # lib + bin: the mobile targets load the app as a library (Android: a .so), the desktop runs the binary.
 [lib]
@@ -32,6 +32,20 @@ base64 = "0.22"
 tauri-plugin-dialog = "2"
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 tauri-plugin-window-state = "2"
+# This computer's connected folders (computer.rs, foldershare.rs). The event streams to the server need a client
+# whose reads time out one by one (75 s of silence = a dead connection, after a sleep say), which ureq cannot do.
+# rustls with the system's certificates (rustls-platform-verifier): a company's own CA works as in the browser.
+reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
+tokio = { version = "1", features = ["fs", "io-util", "macros", "rt", "sync", "time"] }
+tokio-util = "0.7"
+# The token of the folders lives in the system's keychain (macOS Keychain, Secret Service, Windows Credential
+# Manager), never in a file.
+keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
+unicode-normalization = "0.1"
+gethostname = "1"
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 
 [profile.release]
 codegen-units = 1
