@@ -22,7 +22,11 @@ export function viewAgents(id, query = {}) {
   if (!D.canManageBots && !D.canOwnBots) return h('div.view', h('div.empty', h('p', tr('Only whoever manages the agents, or may have bots of their own.'))));
   if (ui.bots == null || Date.now() - (ui.botsAt || 0) > 30e3) loadBots(); // the agents' state, fresh enough
   const bots = ui.bots || [];
-  const b = bots.find(x => x.id === +id) || (!id && bots[0]) || null;
+  // Yours first, then the others' (who manages the agents sees them all), by owner.
+  const mine = bots.filter(x => x.owner_id === D.me.id);
+  const others = bots.filter(x => x.owner_id !== D.me.id)
+    .sort((x, y) => userName(x.owner_id).localeCompare(userName(y.owner_id)) || who(x).localeCompare(who(y)));
+  const b = bots.find(x => x.id === +id) || (!id && (mine[0] || others[0])) || null;
   const patch = (bot, fields, done) => act(async () => { await api('PATCH', `/admin/bots/${bot.id}`, fields); loadBots(); }, done && tr(done, { name: who(bot) }));
   const online = bots.filter(agentOnline);
 
@@ -36,7 +40,11 @@ export function viewAgents(id, query = {}) {
           }, bots.some(x => !x.conf.paused) ? tr('Pause all') : tr('Activate all'))),
         ui.bots == null ? h('p.muted', tr('Loading…'))
           : !bots.length ? h('div.empty', h('p', tr('No bots yet.')), h('p.muted', tr('A bot is an account for a program: mentioned in the chat, assigned an entry, it answers with its name through Claude Code, run by the agent on a computer of yours. Here you choose for each bot what it may do there; it applies from its next answer.')))
-            : h('nav.agent-items', bots.map(x => botItem(D, x, x === b))),
+            : h('nav.agent-items',
+              mine.length > 0 && others.length > 0 && h('div.agent-group', tr('Yours')),
+              mine.map(x => botItem(D, x, x === b)),
+              others.length > 0 && h('div.agent-group', { class: mine.length ? 'below' : null }, mine.length ? tr('Of the others') : tr('Of the workspace')),
+              others.map(x => botItem(D, x, x === b, true))),
         connectHint(D, online)),
       b ? botDetail(D, b, query.tab || ui.agentTab || 'tasks', patch) : h('div.agent-detail.empty', h('p.muted', tr('Choose a bot on the left.')))));
 }
@@ -48,7 +56,7 @@ function connectHint(D, online) {
       : tr('No agent connected. On your computer, with Claude Code and the Organizer CLI (Settings → CLI and tokens): npm install -g @agentclientprotocol/claude-agent-acp once, then org agent add {url} (it asks for the bot\'s token) and org agent run, which stays on while the bot answers.', { url: location.origin }));
 }
 
-function botItem(D, b, on) {
+function botItem(D, b, on, owner = false) {
   const busy = (D.botsWorking || []).some(w => w.user_id === b.id && !w.done);
   const state = b.conf.paused ? 'paused' : agentOnline(b) ? 'on' : 'off';
   const tasks = (b.tasks || []).filter(t => t.active).length;
@@ -56,7 +64,8 @@ function botItem(D, b, on) {
     h('span.agent-av', { class: [`av-${state}`, busy && 'busy'].filter(Boolean).join(' ') }, initials(b)),
     h('span.agent-item-t',
       h('b', who(b)),
-      h('span.muted', busy ? tr('answering…') : b.conf.paused ? tr('paused') : agentOnline(b) ? tr('connected on {host}', { host: b.agent.host || '?' }) : tr('agent not connected'))),
+      h('span.muted', [owner && tr('of {name}', { name: userName(b.owner_id) }),
+        busy ? tr('answering…') : b.conf.paused ? tr('paused') : agentOnline(b) ? tr('connected on {host}', { host: b.agent.host || '?' }) : tr('agent not connected')].filter(Boolean).join(' · '))),
     tasks > 0 && h('span.count', { title: trn(tasks, '1 scheduled task', '{n} scheduled tasks') }, icon('clock'), tasks));
 }
 

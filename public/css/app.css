@@ -2174,3 +2174,5 @@ details.st-block summary { cursor: pointer; font-size: 13px; }
   .hist-page .head .btn.primary { padding: 0 var(--sp-2, 8px); }
   .hist-title { font-size: 17px; }
 }
+.agent-group { padding: 4px 10px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.agent-group.below { margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--line); }

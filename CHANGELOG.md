@@ -3,6 +3,9 @@
 What's new in each version, most recent first. Versions are the git tags (`v0.7`, `v0.6.2`…); the number in `package.json` is the same.
 Updating needs nothing by hand: the database migrates by itself at startup (the schema version is given when it changes).
 
+## 0.34.0-rc.5 — 2026-12-18
+- **Agents**: your bots first, then the others' you see (who manages the agents sees them all), with whose they are.
+
 ## 0.34.0-rc.4 — 2026-12-18
 **Inventory history**
 - **Every change kept**: description, quantity, location, firmware, link, codes, status, notes, components and documents of an item, each change with **who** and **when**, by itself (nothing to save or commit). Several edits of the same field in a few minutes are one change.
