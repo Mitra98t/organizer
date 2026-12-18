@@ -4,22 +4,12 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
-import net from 'node:net';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { root, startServer } from './helpers/server.js';
 
-const root = path.resolve(import.meta.dirname, '..');
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'organizer-bots-test-'));
-let server;
+let srv;
 let url;
 let cookie;
-
-const freePort = () => new Promise(resolve => {
-  const s = net.createServer().listen(0, '127.0.0.1', () => {
-    const { port } = s.address();
-    s.close(() => resolve(port));
-  });
-});
 
 // As the person (cookie) or with a token (bearer), optionally asking for a workspace.
 async function req(method, p, body, { token, ws } = {}) {
@@ -33,27 +23,11 @@ async function req(method, p, body, { token, ws } = {}) {
 }
 
 before(async () => {
-  const port = await freePort();
-  url = `http://127.0.0.1:${port}`;
-  server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/index.js'], {
-    cwd: root, stdio: 'ignore', env: { ...process.env, DATA_DIR: path.join(dir, 'data'), PORT: String(port), HOST: '127.0.0.1' },
-  });
-  for (let i = 0; i < 50; i++) {
-    if (await fetch(`${url}/healthz`).then(r => r.ok, () => false)) break;
-    await new Promise(r => setTimeout(r, 100));
-  }
-  const r = await fetch(`${url}/api/setup`, {
-    method: 'POST', headers: { 'X-Requested-With': 'organizer', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username: 'fede', password: 'test-password' }),
-  });
-  assert.equal(r.status, 200);
-  cookie = r.headers.get('set-cookie').split(';')[0];
+  srv = await startServer();
+  ({ url, cookie } = srv);
 });
 
-after(() => {
-  server?.kill();
-  fs.rmSync(dir, { recursive: true, force: true });
-});
+after(() => srv?.stop());
 
 test('bots: one per workspace, with its own token; nothing outside it', async () => {
   const A = (await req('GET', '/me')).body.workspace.id;
@@ -215,14 +189,14 @@ test('a mail conversation shared with +person: read only, drafts for its owner t
   assert.equal((await req('PATCH', `/mail/threads/${tid}`, { archived: true }, { token: t })).status, 404);
   assert.equal((await req('POST', `/mail/threads/${tid}/links`, { kind: 'progetto', id: 1 }, { token: t })).status, 404);
 
-  // A reply prepared by the bot: shared with the owner, who is told; only the owner sends it.
+  // A reply prepared by the bot: shared with the owner, who is told; only the owner sends it (a bot never sends).
   const d = await req('POST', `/mail/messages/${msg.id}/reply`, { all: false }, { token: t });
   assert.equal(d.status, 200);
   const draft = (await req('GET', `/entries/${d.body.id}`)).body;
   assert.deepEqual([draft.thread_id, draft.created_by, draft.contact], [tid, bot, 'ada@supplier.example']);
   assert.ok((await req('GET', '/notifications?unread=1')).body.some(n => n.url === `#/t/${th.topic_id}?th=${tid}` && n.actor_id === bot));
-  assert.equal((await req('POST', `/entries/${d.body.id}/compose`, null, { token: t })).status, 409);
-  assert.equal((await req('POST', `/entries/${d.body.id}/send`, null, { token: t })).status, 409);
+  assert.equal((await req('POST', `/entries/${d.body.id}/compose`, null, { token: t })).status, 403);
+  assert.equal((await req('POST', `/entries/${d.body.id}/send`, null, { token: t })).status, 403);
   assert.equal((await req('POST', `/mail/threads/${tid}/draft`, null, { token: t })).status, 200);
 
   // Links: the bot it is shared with adds them (org mail link); taking one away is the owner's, or a bot acting for them.
@@ -248,6 +222,44 @@ test('a mail conversation shared with +person: read only, drafts for its owner t
   assert.equal((await req('DELETE', `/trash/thread/${tid}`)).status, 204);
   const r2 = await req('POST', '/mail/incoming', { message_id: '<q2@other.example>', from: 'x@other.example', subject: 'Something else entirely', body: 'new', inbox: true });
   assert.equal((await sync(t)).mailThreads.some(x => x.id === r2.body.thread), false, 'a new conversation with the same number is not shared');
+});
+
+test('a new mail written by a bot is sent by its person: the conversation becomes theirs, the bot still sees it', async () => {
+  const made = await req('POST', '/admin/bots', { username: 'scribe', name: 'Scribe' });
+  const t = made.body.token;
+  const me = (await req('GET', '/me')).body.user.id;
+  const m = await req('POST', '/entries', { text: 'm: samples of SCH-042 for the bench +fede' }, { token: t });
+  assert.equal(m.status, 200);
+  await req('PATCH', `/entries/${m.body.id}`, { contact: 'lab@supplier.example', mail_subject: 'Samples' }, { token: t });
+  const tid = (await req('GET', `/entries/${m.body.id}`)).body.thread_id;
+  assert.equal((await req('POST', `/entries/${m.body.id}/compose`, null, { token: t })).status, 403, 'a bot never sends');
+
+  // The person sends it from their Thunderbird (the extension's stream open: it is connected).
+  const ctrl = new AbortController();
+  const stream = await fetch(`${url}/api/mail/stream`, { headers: { Cookie: cookie }, signal: ctrl.signal });
+  const reader = stream.body.pipeThrough(new TextDecoderStream()).getReader();
+  assert.match((await reader.read()).value, /event: hello/);
+  try {
+    assert.equal((await req('POST', `/entries/${m.body.id}/send`)).status, 200);
+    assert.equal((await req('POST', `/entries/${m.body.id}/compose`)).status, 204);
+    const ws = (await req('GET', '/me')).body.workspace.id;
+    const out = (await req('GET', '/mail/outbox')).body.find(o => o.subject === 'Samples');
+    assert.equal((await req('POST', `/mail/outbox/${ws}/${out.id}/claim`)).status, 204);
+    assert.equal((await req('POST', '/mail/sent', { ws, outbox_id: out.id, message_id: '<s1@lab.example>', to: 'lab@supplier.example', subject: 'Samples' })).status, 204);
+  } finally {
+    ctrl.abort();
+  }
+  const th = (await req('GET', '/sync')).body.mailThreads.find(x => x.id === tid);
+  assert.equal(th.created_by, me, 'the replies arrive to the person: the conversation is theirs');
+  assert.deepEqual((await req('GET', '/mail/watch')).body.includes('s1@lab.example'), true);
+  const seen = await req('GET', `/mail/threads/${tid}`, null, { token: t });
+  assert.equal(seen.status, 200, 'the bot that wrote it still sees it');
+  assert.deepEqual(seen.body.messages.map(x => x.message_id), ['s1@lab.example']);
+
+  // Now that it went out, a new draft in it is a reply: it leaves from the person's Thunderbird only.
+  const d = await req('POST', `/mail/messages/${seen.body.messages[0].id}/reply`, { all: false }, { token: t });
+  assert.equal(d.status, 200);
+  assert.equal((await req('POST', `/entries/${d.body.id}/send`)).status, 200);
 });
 
 test('a whole mail topic shared: all its conversations, also those that join it later', async () => {

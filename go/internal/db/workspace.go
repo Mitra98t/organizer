@@ -39,6 +39,15 @@ func (w *WS) Exec(query string, args ...any) Result { return execOn(w.runner(), 
 func (w *WS) Get(query string, args ...any) *Row    { return getOn(w.runner(), query, args) }
 func (w *WS) All(query string, args ...any) []*Row  { return allOn(w.runner(), query, args, 0) }
 
+// FreshID is a number never used before in table (mail_topics, mail_threads; see v36): SQLite gives the highest
+// one again when that row is deleted. Call it inside the transaction that inserts the row with that id.
+func (w *WS) FreshID(table string) int64 {
+	n := max(w.Get("SELECT COALESCE(MAX(id), 0) AS n FROM "+table).Int("n"),
+		w.Get("SELECT n FROM id_floor WHERE tbl = ?", table).Int("n")) + 1
+	w.Exec("INSERT INTO id_floor (tbl, n) VALUES (?, ?) ON CONFLICT DO UPDATE SET n = MAX(n, excluded.n)", table, n)
+	return n
+}
+
 // DB is the workspace's database itself (the pool), e.g. to hand to code that takes a *DB.
 func (w *WS) DB() *DB {
 	if w == nil {

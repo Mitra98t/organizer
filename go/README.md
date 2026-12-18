@@ -167,6 +167,10 @@ needs pragmas outside a transaction and sets user_version itself). From now on m
 keep them additive (new tables, new nullable or defaulted columns), so the Node server can still open the files
 (it runs nothing when user_version is beyond its list).
 
+`c.WS.FreshID("mail_topics")` is db.js `freshId()` (v36): new mail topics and conversations take an explicit
+id that is never reused (maildata.js newTopic/newThread, thunderbird.js topic move); call it in the inserting
+transaction.
+
 ## /api/sync
 
 The core (`internal/core/sync.go`) answers the ETag/304 and builds an `api.SyncReq` once: `C`, `UID`, `Cutoff`,

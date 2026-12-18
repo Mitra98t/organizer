@@ -1,21 +1,21 @@
 // Web pages: the cleaning of a downloaded page and the link documents with their saved copy, against a small local
 // site (the server runs with REMOTE_ALLOW_LAN=1, otherwise it would refuse 127.0.0.1).
+// The first tests (cleanPage, checkUrl, runToken) import server/webpage.js and server/remote.js: they test Node
+// internals and are not part of the HTTP contract; the others go through the server over HTTP (see test/README.md).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
-import net from 'node:net';
 import http from 'node:http';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { startServer } from './helpers/server.js';
 
-const root = path.resolve(import.meta.dirname, '..');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'organizer-web-test-'));
 process.env.DATA_DIR = path.join(dir, 'unit');
 const { cleanPage, fixCss, absCss, decodeHtml, needsScripts, preview, runToken, readRunToken } = await import('../server/webpage.js');
 const { checkUrl } = await import('../server/remote.js');
 
-let server;
+let srv;
 let site;
 let url;
 let cookie;
@@ -27,13 +27,6 @@ const PAGE = () => `<!doctype html><html><head><title>Board X</title>
 <body onload="steal()"><h1 style="height:50vh">Board X</h1><a href="javascript:alert(1)">bad</a> <a href="/next">next</a>
 <img data-src="/i.png" src="data:image/gif;base64,R0lGOD" loading="lazy"><iframe src="/x"></iframe><object data="/y"></object>
 <p>${version}</p></body></html>`;
-
-const freePort = () => new Promise(resolve => {
-  const s = net.createServer().listen(0, '127.0.0.1', () => {
-    const { port } = s.address();
-    s.close(() => resolve(port));
-  });
-});
 
 const call = (method, p, body) => fetch(`${url}/api${p}`, {
   method,
@@ -53,23 +46,12 @@ before(async () => {
   await new Promise(r => site.listen(0, '127.0.0.1', r));
   site.url = `http://127.0.0.1:${site.address().port}`;
 
-  const port = await freePort();
-  url = `http://127.0.0.1:${port}`;
-  server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/index.js'], {
-    cwd: root, stdio: 'ignore',
-    env: { ...process.env, DATA_DIR: path.join(dir, 'data'), PORT: String(port), HOST: '127.0.0.1', REMOTE_ALLOW_LAN: '1' },
-  });
-  for (let i = 0; i < 50; i++) {
-    if (await fetch(`${url}/healthz`).then(r => r.ok, () => false)) break;
-    await new Promise(r => setTimeout(r, 100));
-  }
-  const r = await call('POST', '/setup', { username: 'fede', password: 'test-password' });
-  assert.equal(r.status, 200);
-  cookie = r.headers.get('set-cookie').split(';')[0];
+  srv = await startServer({ env: { REMOTE_ALLOW_LAN: '1' } });
+  ({ url, cookie } = srv);
 });
 
-after(() => {
-  server?.kill();
+after(async () => {
+  await srv?.stop();
   site?.close();
   fs.rmSync(dir, { recursive: true, force: true });
 });

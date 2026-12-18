@@ -1,3 +1,5 @@
+// Unit test of public/js/parse.js (the quick bar's parser, shared by the app and the Node server): it tests Node
+// internals, it is not part of the HTTP contract (test/contract-*.test.js and the other HTTP tests, see test/README.md).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseQuick, parseDate, extractCodes } from '../public/js/parse.js';

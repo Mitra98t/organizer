@@ -698,4 +698,12 @@ var MIGRATIONS = []Migration{
   `, Step: step34},
 	// v35: a note on a change of the history (why, what was tried), written afterwards by anyone.
 	{SQL: `ALTER TABLE item_history ADD COLUMN note TEXT NOT NULL DEFAULT '';`},
+	// v36: the numbers of mail topics and conversations are never given again (freshId): links like #/t/12 and the
+	// notifications must not lead to another topic after the first was deleted for good. id_floor: the highest number
+	// each table has used.
+	{SQL: `
+  CREATE TABLE id_floor (tbl TEXT PRIMARY KEY, n INTEGER NOT NULL);
+  INSERT INTO id_floor SELECT 'mail_topics', COALESCE(MAX(id), 0) FROM mail_topics;
+  INSERT INTO id_floor SELECT 'mail_threads', COALESCE(MAX(id), 0) FROM mail_threads;
+  `},
 }

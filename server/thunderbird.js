@@ -11,11 +11,11 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { db, tx, withWorkspace, UPLOAD_DIR } from './db.js';
+import { db, tx, withWorkspace, UPLOAD_DIR, freshId } from './db.js';
 import { acc, workspacesOf, workspaceById, permsIn, mailAddressesOf, defaultWorkspace } from './accounts.js';
 import { Readable } from 'node:stream';
 import { route, entryFor, updateEntry, addLog, insertId, syncEntryItems, docKind, saveUpload, addShares, CVIS_ANY, TVIS_ANY, VIS } from './api.js';
-import { newThread, ensureEntryThread, touchThread, autoLink, findThread, dropEmptyTopics, ensureTopic, relinkThread, topicFollows } from './maildata.js';
+import { newThread, ensureEntryThread, touchThread, autoLink, findThread, dropEmptyTopics, ensureTopic, relinkThread, topicFollows, handOverThread } from './maildata.js';
 import { mailParts, sendFile, ownerSends } from './mail.js';
 import { allows } from './perms.js';
 import { bump, mailExtOn, mailExtVersion, openMailExtStream, notifyMailExt } from './events.js';
@@ -193,9 +193,9 @@ route('POST', '/api/mail/topics/:id/move', async ({ params, user, body }) => {
   const moved = withWorkspace(dest.ws, () => tx(() => {
     // The people there (whoever wrote a log line or uploaded an attachment and is not in that workspace: nobody).
     const known = id => (id != null && db.prepare('SELECT 1 FROM users WHERE id = ?').get(id) ? id : null);
-    const topicId = insertRow('mail_topics', { ...omit(topic, 'id'), shared_all: 0 });
+    const topicId = insertRow('mail_topics', { ...omit(topic, 'id'), id: freshId('mail_topics'), shared_all: 0 });
     // Shared with people of this workspace: not with those over there (the shares here go with the threads).
-    const tmap = new Map(threads.map(t => [t.id, insertRow('mail_threads', { ...omit(t, 'id'), topic_id: topicId, shared_all: 0 })]));
+    const tmap = new Map(threads.map(t => [t.id, insertRow('mail_threads', { ...omit(t, 'id'), id: freshId('mail_threads'), topic_id: topicId, shared_all: 0 })]));
     const emap = new Map(ents.map(e => [e.id, insertRow('entries', {
       ...omit(e, 'id', 'project_id', 'parent_id', 'assignee_id', 'mail_thread', 'reply_to'), thread_id: tmap.get(e.thread_id),
       created_by: known(e.created_by), deleted_by: known(e.deleted_by),
@@ -574,6 +574,8 @@ route('POST', '/api/mail/sent', async ({ user, body }) => {
     const o = outboxRow(b.outbox_id, u);
     const e = entryFor(o.entry_id, u, 'write');
     tx(() => {
+      // A new mail written by someone else and sent from here: the conversation becomes this person's.
+      if (e.thread_id) handOverThread(e.thread_id, u.id);
       updateEntry(e, { done: true, awaiting: true }, u);
       const tid = ensureEntryThread(e);
       const mid = cleanId(b.message_id);

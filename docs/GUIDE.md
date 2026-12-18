@@ -39,6 +39,7 @@ and sign in with `demo` / `demo1234` (there is also `marco` / `demo1234` to see 
 | `make tunnel` / `tunnel-off` / `tunnel-status` | access from outside with your domain via Cloudflare Tunnel, without open ports (see docs/DEPLOY.md) |
 | `make mail-helper` / `mail-helper-uninstall` | helper that opens mails in Thunderbird with the attachments |
 | `make dev` / `dev-demo` / `test` | local development without Docker (data in `./data`) |
+| `make test-go` | the same HTTP tests against the Go server (`go/bin/organizer`): see `test/README.md` |
 
 The commands that delete ask you to type "yes"; for scripts: `CONFIRM=1`.
 
@@ -185,6 +186,7 @@ The **Organizer for Thunderbird** extension connects the app to your Thunderbird
 Then, with Thunderbird open:
 - **Send** opens the mail in Thunderbird with recipients, subject, text and attachments, even if you press it on your phone (it opens on the computer). Replies written in Organizer open as a reply to the original message.
 - When you send it, it becomes **sent** and **awaiting reply** by itself.
+- **A mail written by someone else**: a new mail shared with you (by a colleague, or written by your bot) you can send yourself, from your Thunderbird: the conversation becomes yours, since the replies arrive to you, and whoever wrote it keeps seeing it. A reply inside a conversation instead leaves from its owner's Thunderbird, with the address that got the mail. Bots never send: they write the draft and share it.
 - **First connection** (of each person): the extension loads the last month from all folders except spam, trash and drafts, plus the older messages they quote. All the recent conversations show up, those started earlier too, to be archived.
 - **Conversations**: each mail goes into the conversation of the mail it replies to (In-Reply-To and References); if those are missing, as many clients do, into the one with the same subject (without Re:, R:, Fwd:) and at least one person in common, within 60 days. A conversation is a tree: each reply under the one it replies to, even if it goes to different recipients.
 - **Topics**: the Mail page shows the topics as cards on several columns, each with its conversations. By default each conversation is a topic of its own; dragging it onto another topic merges them (and dragging it onto the zone that appears at the bottom makes it its own again). **Active** and **Archived**, with filters for starred, unread, to send, awaiting reply and attachments, and a coloured chip for each project: tap one or more to see only their conversations, tap again to take it away. Topics and conversations have a **star** and a **colour** (automatic until you pick one).
@@ -395,7 +397,7 @@ public/       PWA without a build: HTML, CSS, ES modules
 cli/          the `org` CLI (standalone executable, uses only the public API)
 docs/API.md   API for CLI, bots and scripts
 CHANGELOG.md  what's new in each version
-test/         node --test
+test/         node --test; the HTTP tests are the server's contract (test/README.md)
 tools/        icon generator, Thunderbird helper (organizer-mail.sh) and its installer
 thunderbird/  Organizer extension for Thunderbird (downloaded from Settings), _locales en/it
 public/vendor/pdfjs  PDF.js 6.4.299 (Apache-2.0), only the files the viewer needs

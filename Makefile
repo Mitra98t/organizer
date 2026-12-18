@@ -12,7 +12,7 @@ APP_PORT    ?= 8080
 
 .DEFAULT_GOAL := help
 .PHONY: help up down restart logs ps https wait check-data reset protect unprotect access requests agent agent-on agent-off agent-log demo seed backup backup-auto backup-schedule backup-unschedule backup-log restore \
-        users invite workspaces reset-password make-admin mail-helper mail-helper-uninstall feedback cli cli-uninstall tunnel tunnel-off tunnel-status shell info test dev dev-reset dev-demo confirm \
+        users invite workspaces reset-password make-admin mail-helper mail-helper-uninstall feedback cli cli-uninstall tunnel tunnel-off tunnel-status shell info test test-go dev dev-reset dev-demo confirm \
         go-build go-test
 
 help: ## Shows this list
@@ -194,6 +194,12 @@ info: ## Addresses the app can be reached at
 # ---------- local development (without Docker, data in ./data) ----------
 test: ## Runs the tests
 	npm test
+
+# The same HTTP tests against another implementation of the server (the Go port): see test/README.md.
+GO_SERVER ?= go/bin/organizer
+test-go: ## Runs the tests against the Go server (GO_SERVER=path, default go/bin/organizer)
+	@[ -x "$(GO_SERVER)" ] || { echo "$(GO_SERVER) is not there (or not executable): build the Go server first"; exit 1; }
+	ORGANIZER_SERVER_BIN=$(GO_SERVER) npm test
 
 dev: ## Starts locally with automatic restart (port 8080, data in ./data)
 	DATA_DIR=data PORT=$(APP_PORT) npm run dev

@@ -1,5 +1,6 @@
 // The bots' agent with ACP: the client of the Agent Client Protocol against a small fake agent, the shell commands a bot
 // may run, and Organizer's MCP server (org mcp).
+// Unit tests of the CLI's modules (cli/lib): not part of the server's HTTP contract (see test/README.md).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

@@ -9,6 +9,7 @@ import crypto from 'node:crypto';
 import { db, UPLOAD_DIR, currentWorkspace } from './db.js';
 import { route, entryFor, insertId, saveUpload, isJsonRequest } from './api.js';
 import { acc } from './accounts.js';
+import { threadHasMail } from './maildata.js';
 import { fail, now, str } from './util.js';
 
 const TOKEN_MINUTES = 15;
@@ -60,11 +61,14 @@ export function mailParts(e) {
   };
 }
 
-// A mail written in someone else's conversation (a draft prepared by whoever it is shared with) leaves from the
-// owner's Thunderbird, with their address: only they send it.
+// A reply written in someone else's conversation (a draft prepared by whoever it is shared with) leaves from the
+// owner's Thunderbird, with the address that got the mail: only they send it. A new mail (its conversation has no
+// message yet) is sent by whoever it was handed to: a bot's draft by its person, a colleague's by whoever they shared
+// it with; the conversation becomes the sender's when it goes (handOverThread). A bot never sends: it has no mailbox.
 export function ownerSends(e, user) {
+  if (user.bot) fail(403, 'A bot does not send mail: it writes the draft and shares it with whoever sends it');
   const t = e.thread_id && db.prepare('SELECT owner_id FROM mail_threads WHERE id = ?').get(e.thread_id);
-  if (t && t.owner_id !== user.id) {
+  if (t && t.owner_id !== user.id && threadHasMail(e.thread_id)) {
     const owner = acc.prepare('SELECT name, username FROM users WHERE id = ?').get(t.owner_id);
     fail(409, 'The conversation is {name}\'s: they send it, from their Thunderbird', { name: owner?.name || owner?.username || '?' });
   }
