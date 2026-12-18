@@ -75,3 +75,59 @@ func step34(q Q) {
 		q.Exec("INSERT INTO item_history (item_id, user_id, at, snapshot) VALUES (?, NULL, ?, ?)", r.Get("id"), at, util.JSON(ItemSnapshot(q, r.Int("id"))))
 	}
 }
+
+// v37: the bots of 0.34 become agents, with what this file knows (its copy of the members: bot, bot_owner). Their
+// access to their owner's things (bot_access) becomes their scope: everything the owner sees (sees anywhere),
+// what the owner created (created), else only their own. Their access to other people's things becomes a link with
+// that person, consented already (who gave it decided then; reading their things is no longer part of it). Their
+// scheduled tasks (bot_tasks) become tasks with a schedule on the owner's board, the last run a run. A bot without
+// owner gets the first admin here; accounts.db, which migrates first and opens this file (accounts
+// agentsFrom034), then sets the owner it chose for good, the policy and the links of whom it answered (callers).
+func step37(q Q) {
+	first := q.Get("SELECT id FROM users WHERE is_admin = 1 AND member = 1 AND bot = 0 ORDER BY id LIMIT 1").Int("id")
+	for _, b := range q.All("SELECT id, bot_owner FROM users WHERE bot = 1 ORDER BY id") {
+		id, owner := b.Int("id"), b.Int("bot_owner")
+		if owner == 0 {
+			owner = first
+		}
+		if owner == 0 {
+			continue
+		}
+		scope := "own"
+		for _, g := range q.All("SELECT person_id, area, scope, granted_by, granted_at FROM bot_access WHERE bot_id = ? ORDER BY person_id, area", id) {
+			person := g.Int("person_id")
+			if person == owner {
+				if g.Str("scope") == "sees" {
+					scope = "owner"
+				} else if scope == "own" {
+					scope = "owner-own"
+				}
+				continue
+			}
+			q.Exec(`INSERT OR IGNORE INTO agent_links (agent_id, peer_kind, peer_id, direction, status, created_by, created_at, consent_by, consent_at)
+        VALUES (?, 'person', ?, 'both', 'active', ?, ?, ?, ?)`, id, person, g.Get("granted_by"), g.Get("granted_at"), person, g.Get("granted_at"))
+		}
+		q.Exec("INSERT OR REPLACE INTO agent_scope (agent_id, owner_id, scope, limited) VALUES (?, ?, ?, 0)", id, owner, scope)
+		for _, t := range q.All("SELECT * FROM bot_tasks WHERE bot_id = ? ORDER BY id", id) {
+			var schedule string // in the order package agents writes it (Schedule: kind, every, at, days)
+			if t.Str("kind") == "every" {
+				schedule = util.JSON(NewRow("kind", "every", "every", t.Int("every")))
+			} else {
+				schedule = util.JSON(NewRow("kind", "daily", "at", t.Str("at"), "days", t.Str("days")))
+			}
+			tid := q.Exec(`INSERT INTO agent_tasks (owner_id, agent_id, title, description, schedule, active, channel_id, run_now, last_run_at, last_status,
+          created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				owner, id, t.Get("title"), t.Get("prompt"), schedule, t.Get("active"), t.Get("channel_id"), t.Get("run_now"), t.Get("last_run_at"),
+				t.Get("last_status"), t.Get("created_by"), t.Get("created_at"), t.Get("updated_at")).LastInsertID
+			if t.Truthy("last_run_at") {
+				// A run of 0.34 left "running" is over: its agent no longer runs.
+				status := t.Str("last_status")
+				if status != "ok" && status != "error" && status != "skipped" {
+					status = "error"
+				}
+				q.Exec("INSERT INTO agent_task_runs (task_id, agent_id, status, reason, started_at, ended_at) VALUES (?, ?, ?, 'schedule', ?, ?)",
+					tid, id, status, t.Get("last_run_at"), t.Get("last_run_at"))
+			}
+		}
+	}
+}

@@ -150,9 +150,9 @@ func TestNodeAndGoShareTheDataFolder(t *testing.T) {
 		n.stop()
 	}
 	accVersion, wsVersion := version(t, filepath.Join(nodeDir, "accounts.db")), version(t, filepath.Join(nodeDir, "ws-2.db"))
-	// accounts.db has Go-only migrations at the end (approved devices): Node's list is a prefix of Go's.
-	if accVersion > len(accounts.MIGRATIONS) || wsVersion != db.SchemaVersion {
-		t.Fatalf("Node's versions %d/%d, Go's %d/%d: the migrations differ in number", accVersion, wsVersion, len(accounts.MIGRATIONS), db.SchemaVersion)
+	// Node's migrations are the first of Go's: Go adds its own after them (agents, approved devices), Node runs nothing beyond its list.
+	if accVersion > len(accounts.MIGRATIONS) || wsVersion > db.SchemaVersion {
+		t.Fatalf("Node's versions %d/%d, Go's %d/%d: Node has migrations Go has not", accVersion, wsVersion, len(accounts.MIGRATIONS), db.SchemaVersion)
 	}
 
 	// ---------- Go opens it ----------
@@ -174,9 +174,13 @@ func TestNodeAndGoShareTheDataFolder(t *testing.T) {
 		if st != 200 || len(apitest.Path(sync, "workspaces").([]any)) != 2 {
 			t.Errorf("Node's token in Go: %d %v", st, apitest.Path(sync, "workspaces"))
 		}
-		// Nothing migrated again, only the Go-only migrations added.
+		// Only Go's own migrations ran.
 		if v := db.UserVersion(accounts.Acc); v != len(accounts.MIGRATIONS) {
 			t.Errorf("accounts.db version %d → %d", accVersion, v)
+		}
+		// Every workspace opened once (migrated to Go's latest), for the comparison of the schemas below.
+		for _, w := range accounts.Acc.All("SELECT file FROM workspaces WHERE deleted_at IS NULL") {
+			db.OpenDataDB(w.Str("file"))
 		}
 		// An instance in use: approved devices stay off until its owner turns them on.
 		if v := accounts.Acc.Get("SELECT value FROM instance_settings WHERE key = 'devices'").Str("value"); v != "off" {
@@ -251,8 +255,18 @@ process.exit(0);`)
 	if err := json.Unmarshal(out, &want); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
-	got := map[string]string{"VIS_ANY": vis.VIS_ANY, "PVIS_ANY": vis.PVIS_ANY, "CVIS_ANY": vis.CVIS_ANY, "NVIS_ANY": vis.NVIS_ANY,
-		"VIS": vis.VIS, "TVIS_ANY": vis.TVIS_ANY, "TRASH_ALONE": vis.TRASH_ALONE, "FVIS": vis.FVIS}
+	// The agents' part (agent_scope) replaces Node's bots' part (bot_access): built with Node's instead, the rest
+	// must be Node's character by character.
+	nodeBots := func(area, owner, by string, sees func(who string) string, inProjects string) string {
+		return "EXISTS (SELECT 1 FROM bot_access g WHERE g.bot_id = $uid AND g.area = " + area + `
+  AND (` + owner + " = g.person_id OR (g.scope = 'sees' AND " + sees("g.person_id") + ")))"
+	}
+	visAny, pvisAny, cvisAny, nvisAny, tvisAny := vis.Conditions(nodeBots)
+	got := map[string]string{"VIS_ANY": visAny, "PVIS_ANY": pvisAny, "CVIS_ANY": cvisAny, "NVIS_ANY": nvisAny,
+		"VIS": "e.deleted_at IS NULL AND " + visAny, "TVIS_ANY": tvisAny, "TRASH_ALONE": vis.TRASH_ALONE, "FVIS": vis.FVIS}
+	if vis.VIS != "e.deleted_at IS NULL AND "+vis.VIS_ANY {
+		t.Error("VIS is not VIS_ANY outside the trash")
+	}
 	for k, w := range want {
 		if got[k] != w {
 			t.Errorf("%s\n got %s\nwant %s", k, got[k], w)

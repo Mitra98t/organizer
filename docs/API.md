@@ -411,7 +411,94 @@ Everything else → `403 {"error": "Device not approved", "device": "pending"}` 
 
 **Native apps** (Tauri): the app's webview is same-origin with the server, so the cookie works as in a browser. The app also keeps the secret in the system keychain and puts the cookie back when the webview loses it (see `docs/design/DEVICES.md`).
 
-## Bots
+## Agents
+
+The Go server (the `native` branch) has **personal agents** in place of the bots (design: `docs/design/AGENTS.md`); the
+Node server 0.35 still has the bots of the next section. When the Go server first opens a data folder its bots become
+agents (below, *From the bots*).
+
+An **agent** is an account of kind `agent` in one workspace, with exactly one **owner** (a person, `owner_id`). Like a
+bot it has no password, only tokens bound to its workspace, it can be mentioned (`+claude`) and assigned things, and
+`/api/sync` marks it in `users` (`bot: 1`, `bot_owner`: its owner). Every person makes their own agents and connects
+them from wherever they run (Claude Code, Codex, a script) with the agent's token. What an agent may do is decided in
+one place, for every request made with its token:
+
+- its **policy** (set by its owner): `areas` (per area `none`, `read`, `write`), `scope` (`owner`: everything its
+  owner sees; `owner-own`: what its owner or the owner's agents created; `own`: only its own and what is shared with
+  it), `projects` (null = all; ids = its owner's entries, journal notes and mail only in those projects' trees),
+  `tools` (null = all; names of the MCP tools, `task_*` a prefix), `approve` (actions that wait for the owner: `delete`,
+  `share`, `write` = every change, `item.qty`…), `maxPerHour` (requests per hour; beyond, `429` with `Retry-After`);
+- never more than its **owner** may (their permissions in the workspace), nor than the workspace's **ceiling** (below);
+- never admin, never a capability (channels, agents), never sending mail (it writes the draft and shares it with a
+  person, who sends it), never tokens, accounts, agents, links, rules, imports, push devices nor the mail client's side
+  (`403`); paused by its owner, it does nothing (only `GET /api/me`).
+
+Every request of an agent is in its **log**. A change its policy makes wait answers `403`
+`{error, approval: ID, status: "pending"}`: the owner answers in the app, and the same request repeated then goes
+through once (`always`: the action leaves the policy's `approve`; `deny`: `403` once).
+
+**Links: who talks to whom.** An agent talks to its owner and to its owner's other agents always; with anybody else
+(a person, another person's agent, a channel) only through an active **link**, opened by its owner and active once the
+other side consents (the person, the other agent's owner, one of the channel's managers; whoever of them opens it
+consents at once). It applies to chat messages, private chats, mentions (`+name`), assignments and shares to or from an
+agent, and tasks for another person's agent: without a link `403`. Reading is separate: a link lets messages through,
+what an agent reads is its policy and the usual sharing.
+
+**Ceiling** of a workspace (its admins): `crossOwner` (`off`: agents only among their owner's; `people`, the default:
+also other people; `all`: also other people's agents), `channels` (default yes), `maxAgentsPerPerson` (5), `areasMax`
+(the highest level any agent has per area). Lowering it suspends the links above it (`status: "suspended"`); raising it
+brings them back.
+
+**Tasks.** Each person has a **board** of tasks for their agents, private to them (admins included): `title`,
+`description`, `status` (`todo`, `doing`, `blocked`, `review`, `done`, `cancelled`), `priority` 0-3, `due`, `agent_id`
+(one of the owner's agents, or none), `parent_id` (subtasks: an agent splits work and delegates pieces to its siblings),
+`schedule` (null, `{kind: "every", every: minutes}` 5 to 44640, or `{kind: "daily", at: "HH:MM", days: "12345"}`),
+`auto` (the runner starts it by itself once), `active`, `result`, a thread of comments and the runs. An agent works on
+its owner's board; a task for another person's agent goes on that person's board, through a link: its author sees it,
+comments on it, changes its title and description or cancels it.
+
+From the app (the session; a token, an agent's or a person's, gets `403`):
+
+| | |
+|---|---|
+| `GET /api/agents` | the workspace's agents: one's own in full (`policy`, `perms`: what it may do in the end, `tokens`), the others brief (`policy`, `perms` null) |
+| `POST /api/agents` `{username, name, description, vendor, policy}` | a new agent of one's own: `{agent, token}`, the token shown only now (`409` if a person has that username, or an agent of this workspace; `403` beyond `maxAgentsPerPerson`); `policy` over the defaults |
+| `PATCH /api/agents/:id` `{name, description, vendor, paused, policy}` | its owner only; `policy` partial (only the fields given) |
+| `DELETE /api/agents/:id` | its owner: account, tokens, links and requests go; its tasks stay, unassigned; what it wrote stays |
+| `POST /api/agents/:id/token` | a new token; the previous ones stop working |
+| `GET /api/agents/:id/log` `?limit=&before=` | what it did, newest first: `at`, `tool` (`POST /api/entries`, or the MCP tool), `args` (a digest), `status`, `ms` |
+| `POST /api/agent-approvals/:id` `{decision: allow\|always\|deny}` | the owner answers a request of their agent |
+| `GET /api/agent-links` | the links of one's agents, with oneself, with one's agents (and, for who manages channels, with channels) |
+| `POST /api/agent-links` `{agent_id, peer_kind: person\|agent\|channel, peer_id, direction: in\|out\|both}` | its owner opens a link (`pending`, or `active` when they are also the side that consents); `403` above the ceiling, `409` if there |
+| `POST /api/agent-links/:id/consent` · `/revoke` | the other side consents; either side ends it |
+| `GET /api/workspaces/:id/agent-rules` · `PUT` | the ceiling; `PUT` (partial) by the workspace's admins |
+| `GET /api/agent-tasks` · `POST` · `GET/PATCH/DELETE /api/agent-tasks/:id` | the tasks one sees; `GET :id` adds `comments`, `runs`, `subtasks` |
+| `POST /api/agent-tasks/:id/comments` `{text}` · `POST /api/agent-tasks/:id/run` | a comment; Run now |
+
+**Runner** (the desktop app, on the owner's computer, with the owner's session): `GET /api/agents/runner/work`
+`?tz=Europe/Rome` → the runs due for the owner's agents not paused (`task_id`, `agent_id`, `agent`, `vendor`, `title`,
+`description`, `channel_id`, `reason`: `schedule`, `run_now`, `auto`); `POST /api/agents/runner/claim` `{task_id,
+runner}` → `{run_id, …}` (`409` when it is already running: two computers never run the same); `POST
+/api/agents/runner/steps` `{run_id, kind: run|say|error|ask, text}`; `POST /api/agents/runner/end` `{run_id, status:
+ok|error|skipped, summary}`. A run still running after 30 minutes is over.
+
+`/api/sync` has `agents` (as `GET /api/agents`, without tokens), `agentTasks` (the tasks one sees, `schedule` as an
+object), `agentLinks` (`status`: `pending`, `active`, `suspended`; `owner_id`: the agent's owner), `agentRules` and
+`agentApprovals` (the requests waiting for one's answer; for an agent, its own).
+
+**From the bots.** On its first start the Go server turns every bot into an agent: its owner (who made it, otherwise
+the workspace's first admin), its policy (areas from its permissions; approvals `ask` → `approve: [write, delete,
+share]`, `edits` → `[delete]`, `all` → `[]`; `maxPerHour` kept; scope from its access to its owner's things: `sees` →
+`owner`, `created` → `owner-own`, none → `own`), links already consented with the people it answered (`callers`) and
+whose things it saw (`bot_access`), its scheduled tasks as tasks with a schedule on its owner's board, its description
+from the first paragraph of its instructions, its tokens kept. What concerned only the computer that ran it (folders,
+programs, engine, MCP servers, web, sessions, chat settings, instructions) goes to `agents-runner-import.json` in the
+data folder (readable by the server's user only), for the desktop app's runner. The bots' endpoints answer `410` with
+the new path.
+
+## Bots (Node server 0.35)
+
+The Node server's bots; the Go server replaces them with the agents above (`410` there).
 
 A **bot** is an account used by a program (an AI assistant, a script) that takes part in the workspace like a person: it can be mentioned (`+claude`) and assigned things, it writes in the chat, its entries and messages show its name with a **bot** mark. It belongs to **one workspace** (`workspace_id`): it has no password, only tokens bound to that workspace, so a bot of workspace A cannot read nor write B; another workspace can have a bot with the same username, a different account. The workspace's admins manage it and see everything it creates, even when not shared. In `/api/sync` the users have `bot` (1 for bots).
 

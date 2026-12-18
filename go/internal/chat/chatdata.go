@@ -20,6 +20,10 @@ import (
 // CHAT_IN_SYNC: last messages per channel in /api/sync; earlier ones with /api/chat?before=.
 const CHAT_IN_SYNC = 100
 
+// MayDirect decides who may open a private chat with whom (set by package agents: the links between people and
+// agents); nil = the rule of 0.34 (a bot only with its owner).
+var MayDirect func(w *db.WS, me, other int64) bool
+
 // CanManageChannels: who creates, renames, deletes channels and picks their people: admins and whoever has the
 // "channels" permission (canali).
 func CanManageChannels(u *api.User) bool {

@@ -56,7 +56,7 @@ func init() {
 			util.Fail(404, "Not a member of this workspace")
 		}
 		targetID := int64(target)
-		isBot := accounts.GetAccount(targetID).Str("kind") == "bot"
+		isBot := accounts.IsAgentKind(accounts.GetAccount(targetID).Str("kind"))
 		if isBot && b.Truthy("is_admin") {
 			util.Fail(400, "A bot cannot be admin")
 		}

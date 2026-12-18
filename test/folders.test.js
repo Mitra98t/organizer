@@ -9,7 +9,11 @@ import path from 'node:path';
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { orgAction } from '../cli/lib/cmd-agent.js';
-import { root, startServer } from './helpers/server.js';
+import { root, startServer, serverBin } from './helpers/server.js';
+
+// The bots are the Node server's (0.35): the Go server has personal agents instead, tested in
+// go/internal/agents/agents_test.go (TestWhatAnAgentNeverDoes, TestScopeAndProjects).
+const goServer = !!serverBin;
 
 const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'organizer-folders-test-')));
 const nas = path.join(dir, 'nas');
@@ -159,7 +163,8 @@ test('only whom it is shared with, bots included', async () => {
   assert.equal((await raw('DELETE', '/folders/1', { as: marco })).status, 403, 'seen, not managed');
   assert.equal((await raw('GET', '/folders/link?ids=1', { as: marco })).status, 404, 'nor served by someone else');
 
-  // Bots are made from the app (a session, not a token).
+  // Bots are made from the app (a session, not a token). Node only: the Go server has agents instead.
+  if (goServer) return;
   const login = await raw('POST', '/login', { as: null, body: { username: 'fede', password: 'test-password' } });
   const bot = await (await fetch(`${url}/api/admin/bots`, {
     method: 'POST', body: JSON.stringify({ username: 'robbie', name: 'Robbie' }),

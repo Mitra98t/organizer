@@ -7,7 +7,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { isDue, nextRun, lastSlot } from '../cli/lib/schedule.js';
 import { mayCall } from '../cli/lib/cmd-agent.js';
-import { root, startServer } from './helpers/server.js';
+import { root, startServer, serverBin } from './helpers/server.js';
+
+// The bots are the Node server's (0.35): the Go server has personal agents instead, tested in go/internal/agents
+// (tasks and schedules: agents_test.go TestRunner, schedule_test.go; private chats: TestLinksForMessages).
+const nodeOnly = serverBin ? 'Node only: the Go server has agents instead of bots (go/internal/agents)' : false;
 
 let srv;
 let url;
@@ -182,7 +186,7 @@ test('projects: whole trees, and the activity of their items', async () => {
   assert.ok(act.history[0].id > act.history.at(-1).id); // newest first
 });
 
-test('bots: who may call them, scheduled tasks, private chats', async () => {
+test('bots: who may call them, scheduled tasks, private chats', { skip: nodeOnly }, async () => {
   const made = (await req('POST', '/admin/bots', { username: 'claude', name: 'Claude' })).body;
   const bot = made.bot.id;
   const token = made.token;
