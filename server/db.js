@@ -726,6 +726,14 @@ const MIGRATIONS = [
   }),
   // v35: a note on a change of the history (why, what was tried), written afterwards by anyone.
   `ALTER TABLE item_history ADD COLUMN note TEXT NOT NULL DEFAULT '';`,
+  // v36: the numbers of mail topics and conversations are never given again (freshId): links like #/t/12 and the
+  // notifications must not lead to another topic after the first was deleted for good. id_floor: the highest number
+  // each table has used.
+  `
+  CREATE TABLE id_floor (tbl TEXT PRIMARY KEY, n INTEGER NOT NULL);
+  INSERT INTO id_floor SELECT 'mail_topics', COALESCE(MAX(id), 0) FROM mail_topics;
+  INSERT INTO id_floor SELECT 'mail_threads', COALESCE(MAX(id), 0) FROM mail_threads;
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
@@ -776,6 +784,14 @@ export const db = new Proxy({}, {
 export function closeAll() {
   for (const conn of opened.values()) conn.close();
   opened.clear();
+}
+
+// A number never used before in the table (see v36): SQLite gives the highest one again when that row is deleted.
+export function freshId(table) {
+  const n = Math.max(db.prepare(`SELECT COALESCE(MAX(id), 0) AS n FROM ${table}`).get().n,
+    db.prepare('SELECT n FROM id_floor WHERE tbl = ?').get(table)?.n ?? 0) + 1;
+  db.prepare('INSERT INTO id_floor (tbl, n) VALUES (?, ?) ON CONFLICT DO UPDATE SET n = MAX(n, excluded.n)').run(table, n);
+  return n;
 }
 
 export function tx(fn) {

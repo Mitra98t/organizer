@@ -86,7 +86,7 @@ In `/api/sync` each object has `shared_all`, and `shares` lists `{kind, obj_id, 
 | `GET /api/trash` | contents of the trash |
 | `GET /api/events` | real-time notifications (Server-Sent Events) |
 
-`/api/sync` returns: `me`, `users` (`member: 1` for current members), `workspace`, `workspaces`, `projects`, `entries` (open and done in the last 30 days), `logs`, `entryItems`, `entryProjects` (projects besides the main `project_id`), `items`, `itemAliases` (alternative codes: `item_id`, `code`), `itemLinks` (composition `parent_id` → `child_id`), `projectItems`, `docs`, `contacts`, `categoryColors`, `docNotes`, `attachments`, `chat` (last 100 messages), `chatReadId`, `chatUnread`, `trashCount`, `rev`. It supports `ETag`/`If-None-Match` (→ `304` if nothing changed).
+`/api/sync` returns: `me`, `users` (`member: 1` for current members), `workspace`, `workspaces`, `projects`, `entries` (open and done in the last 30 days), `logs`, `entryItems`, `entryProjects` (projects besides the main `project_id`), `items`, `itemAliases` (alternative codes: `item_id`, `code`), `itemLinks` (composition `parent_id` → `child_id`), `projectItems`, `docs`, `contacts`, `categoryColors`, `docNotes`, `attachments`, `chat` (last 100 messages), `chatChannels` (with `read_id` and `unread` each), `chatUnread`, `trashCount`, `rev`. It supports `ETag`/`If-None-Match` (→ `304` if nothing changed).
 
 `/api/events` sends a `change` event (`data: {"rev": …, "by": userId}`) on every change in the workspace and a `: ping` comment every 25 seconds. The simple way to react: on each `change`, read `/api/sync` again (with the ETag).
 
@@ -123,7 +123,8 @@ An entry has `kind` (`todo`, `mail`, `note`), `title`, `notes`, `due`, `done_at`
 | `!today` `!tomorrow` `!fri` `!3d` `!2w` `!1m` `!eom` `!25/11` `!2026-11-25` | due date (for notes: when it happened); the Italian words work too (`!oggi`, `!domani`, `!ven`, `!3g`, `!2s`, `!fm`) |
 | `@tag` | project, created if it does not exist; several `@` = several projects, the first one is the main one |
 | `#CODE` | inventory item, created if it does not exist; it stays in the text |
-| `+user` | assignee |
+| `+user` | shared with that person (`+all`: everyone) |
+| `++user` | shared and assigned to that person |
 | `>who` | the mail's recipient (an email, or a name from the address book) |
 | `^ID` | waits for entry ID (a todo or mail one can see): until it is done the app shows it under ID instead of by its date |
 | `!eventually` (`!primaopoi`) | no date, but it will happen: `eventually = 1`, `due = null` |
@@ -144,7 +145,7 @@ More:
 
 | | |
 |---|---|
-| `POST /api/entries/:id/log` `{text}` | update in the history; `!date` and `+user` in the text change the entry |
+| `POST /api/entries/:id/log` `{text}` | update in the history; `!date`, `+user` (shares) and `++user` (assigns) in the text change the entry |
 | `DELETE /api/logs/:id` | removes an update (one's own, or any if admin) |
 | `POST /api/entries/:id/projects` `{project_id}` | adds a project (if there is no main one, it becomes the main one) |
 | `DELETE /api/entries/:id/projects/:pid` | removes a project (removing the main one, the next one becomes main) |
@@ -362,8 +363,8 @@ A bridge to Telegram: follow `/api/events`, on each `change` read `/api/chat?aft
 
 | | |
 |---|---|
-| `GET /api/trash` | `{days, entries, projects, items, docs, contacts, docNotes}` |
-| `POST /api/trash/:type/:id/restore` | restores; type: `entry`, `project`, `item`, `doc`, `contact`, `docnote` |
+| `GET /api/trash` | `{days, entries, threads, projects, items, docs, contacts, docNotes}` (`threads`: your mail conversations, with `messages`) |
+| `POST /api/trash/:type/:id/restore` | restores; type: `entry`, `thread`, `project`, `item`, `doc`, `contact`, `docnote` |
 | `DELETE /api/trash/:type/:id` | deletes for good (whoever created or deleted it, or an admin) |
 
 ## Tokens

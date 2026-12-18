@@ -6,7 +6,7 @@
 //  - a conversation is the tree of its messages (in_reply_to, refs) plus the mails written in Organizer;
 //  - archiving applies to the conversation; a topic is archived when all of its conversations are.
 // PVIS_ANY comes from api.js (which imports this file): it is used only inside functions, never at load time.
-import { db } from './db.js';
+import { db, freshId } from './db.js';
 import { PVIS_ANY, TVIS_ANY } from './api.js';
 import { now } from './util.js';
 import { tr } from './i18n.js';
@@ -15,15 +15,19 @@ import { tr } from './i18n.js';
 export const cleanSubject = s => String(s || '').replace(/^\s*((re|r|fw|fwd|i|aw|sv)\s*(\[\d+\])?\s*:\s*)+/i, '').trim();
 
 export function newTopic(ownerId, title, at = now()) {
-  return Number(db.prepare('INSERT INTO mail_topics (owner_id, title, created_at) VALUES (?, ?, ?)')
-    .run(ownerId, cleanSubject(title).slice(0, 300) || tr('(no subject)'), at).lastInsertRowid);
+  const id = freshId('mail_topics');
+  db.prepare('INSERT INTO mail_topics (id, owner_id, title, created_at) VALUES (?, ?, ?, ?)')
+    .run(id, ownerId, cleanSubject(title).slice(0, 300) || tr('(no subject)'), at);
+  return id;
 }
 
 // A new conversation, in the given topic or in one of its own.
 export function newThread(ownerId, subject, at = now(), topicId = null) {
   const topic = topicId || newTopic(ownerId, subject, at);
-  return Number(db.prepare('INSERT INTO mail_threads (owner_id, topic_id, subject, last_at, created_at) VALUES (?, ?, ?, ?, ?)')
-    .run(ownerId, topic, cleanSubject(subject).slice(0, 300) || tr('(no subject)'), at, now()).lastInsertRowid);
+  const id = freshId('mail_threads');
+  db.prepare('INSERT INTO mail_threads (id, owner_id, topic_id, subject, last_at, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(id, ownerId, topic, cleanSubject(subject).slice(0, 300) || tr('(no subject)'), at, now());
+  return id;
 }
 
 // Every mail written in Organizer is in a thread: if it does not have one yet (just created) it gets one.

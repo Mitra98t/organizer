@@ -175,6 +175,7 @@ export default {
   'Write what happened': 'Scrivi cosa è successo',
   'You cannot add files to this feedback': 'Non puoi aggiungere file a questo feedback',
   'Images only (PNG, JPEG, GIF, WebP)': 'Solo immagini (PNG, JPEG, GIF, WebP)',
+  'At most {n} images': 'Al massimo {n} immagini',
   'Image too large (max {mb} MB)': 'Immagine troppo grande (max {mb} MB)',
   'File not found': 'File non trovato',
   'File missing': 'File mancante',
