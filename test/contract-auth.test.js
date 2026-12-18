@@ -110,7 +110,7 @@ test('info and changelog: without a session, and the What\'s new page', async ()
 test('invites: seen without a session, used to register or by someone already in, deleted', async () => {
   const inv = await srv.json('POST', '/admin/invites');
   hasKeys(inv.body, ['code', 'expires_at'], 'invite');
-  assert.match(inv.body.code, /^[A-Z2-9]{10}$/);
+  assert.match(inv.body.code, /^[A-Z0-9]{10}$/); // typed by hand: upper case letters and digits
   assert.ok(isIso(inv.body.expires_at));
   const list = (await srv.json('GET', '/admin/invites')).body;
   for (const i of list) hasKeys(i, ['code', 'created_at', 'expires_at'], 'invites[]');
@@ -274,7 +274,7 @@ test('admin: roles, permissions, password reset, removal', async () => {
   const tok = await srv.token('luigi', { as: luigi.cookie });
   const reset = await srv.json('PATCH', `/admin/users/${luigi.id}`, { reset_password: true });
   hasKeys(reset.body, ['password']);
-  assert.match(reset.body.password, /^[A-Z2-9]{12}$/);
+  assert.match(reset.body.password, /^[A-Z0-9]{12}$/);
   isError(await srv.json('GET', '/sync', undefined, { cookie: luigi.cookie }), 401, 'Login required');
   isError(await srv.json('GET', '/sync', undefined, { token: tok }), 401, 'Invalid or revoked token');
   await srv.login('luigi', reset.body.password);

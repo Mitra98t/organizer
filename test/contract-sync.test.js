@@ -215,9 +215,10 @@ test('sync for a member with restricted permissions: the same keys, nothing of t
   assert.equal(s.logs.length, 1);
   assert.deepEqual(s.projects, []); // projects are private: not shared with her
   assert.deepEqual(s.entryProjects, []);
+  // The objects she gets have the same keys as an admin's.
+  for (const [k, shape] of Object.entries(SHAPES)) for (const o of s[k]) hasKeys(o, shape, `${k}[] (member)`);
   // Inventory belongs to the workspace: read.
   assert.ok(s.items.some(i => i.code === 'SCH-042'));
-  for (const o of s.items) hasKeys(o, SHAPES.items, 'items[]');
   assert.ok(s.itemVersions.length && s.releases.length);
   // The notifications are hers: shared todo, chat mention (before chat was taken away).
   assert.ok(s.notifications.length >= 1);

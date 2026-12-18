@@ -144,7 +144,6 @@ export function hasKeys(o, expected, what = 'object') {
 // An ISO 8601 UTC instant, as the server writes them (2026-10-27T14:37:49.124Z).
 export const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?Z$/;
 export const isIso = v => typeof v === 'string' && ISO.test(v);
-export const YMD = /^\d{4}-\d{2}-\d{2}$/;
 
 // The error answer: the status and { error: "message" } (the message checked when given: a string or a RegExp).
 export function isError(r, status, message) {
@@ -164,10 +163,3 @@ export async function until(fn, what = 'condition', ms = 10000) {
   }
   assert.fail(`timeout: ${what}`);
 }
-
-// Today's date as the server's default (YYYY-MM-DD, local time) and a date `days` after it.
-export const ymd = (days = 0) => {
-  const d = new Date();
-  d.setDate(d.getDate() + days);
-  return d.toLocaleDateString('sv');
-};
