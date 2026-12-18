@@ -109,11 +109,11 @@ func step37(q Q) {
 		}
 		q.Exec("INSERT OR REPLACE INTO agent_scope (agent_id, owner_id, scope, limited) VALUES (?, ?, ?, 0)", id, owner, scope)
 		for _, t := range q.All("SELECT * FROM bot_tasks WHERE bot_id = ? ORDER BY id", id) {
-			var schedule string
+			var schedule string // in the order package agents writes it (Schedule: kind, every, at, days)
 			if t.Str("kind") == "every" {
-				schedule = util.JSON(map[string]any{"kind": "every", "every": t.Int("every")})
+				schedule = util.JSON(NewRow("kind", "every", "every", t.Int("every")))
 			} else {
-				schedule = util.JSON(map[string]any{"kind": "daily", "at": t.Str("at"), "days": t.Str("days")})
+				schedule = util.JSON(NewRow("kind", "daily", "at", t.Str("at"), "days", t.Str("days")))
 			}
 			tid := q.Exec(`INSERT INTO agent_tasks (owner_id, agent_id, title, description, schedule, active, channel_id, run_now, last_run_at, last_status,
           created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
