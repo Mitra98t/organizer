@@ -55,6 +55,8 @@ internal/history           history.js (+ public/js/semver.js): item history, not
 internal/transfer          transfer.js: export and import of one's data
 internal/tour              tour.js: the Organizer tour's workspace
 internal/demo              demo.js: the demo data (`organizer demo`)
+internal/agents            personal agents (docs/design/AGENTS.md), in place of bots.js and botstate.js
+internal/agents/policy     an agent's policy and a workspace's ceiling, as data (also used by the accounts migration)
 ```
 
 ### Packages for the rest
@@ -82,7 +84,7 @@ the same time can call each other by a name known in advance.
 | tour.js | `tour` | done (its sync part, `onboarded`/`tourWs`, is the core's); mail sets `tour.NewThread` (below) |
 | demo.js | `demo` | done: `organizer demo [--force] [--workspace N]` (registered in `commands` by `cmd/organizer/demo.go`); `make seed` / `make demo` / `make dev-demo` with `GO=1` |
 | backup.js, snapshot.js | `backup` | done (the download is core's). `db.Migrate(d)` brings a restored file to the latest schema; a local `saveUpload` until `documents.SaveUpload` exists (TODO(documents)); `Snapshot` is `organizer snapshot DIR`, which `scripts/backup.sh` runs when the container is the Go one (it has `/app/organizer`) |
-| bots.js, botstate.js | `bots` | |
+| bots.js, botstate.js | `agents` | not ported: replaced by the personal agents (below, *Agents*); their endpoints answer 410 |
 | appicons.js | `appicons` | done: an `api.Static`; `icons.json` comes from public/js/appicons.js (`go generate ./internal/appicons`) |
 | cli.js | subcommands of the binary | done: `cmd/organizer/cli.go` (`organizer users`, `reset-password NAME`, `make-admin NAME [WS]`, `invite [WS]`, `workspaces`, `access`, `requests`, `snapshot DIR`, `feedback-export [DIR] [--all]`); `make users GO=1` runs them in the image of `make up-go` (Dockerfile.go). A module's own subcommand goes in a file of `cmd/organizer` that registers it in `commands` from its `init` (the demo data: `commands["demo"]` in `cmd/organizer/demo.go`, run by `make seed GO=1` with `[--force]`) |
 
@@ -220,7 +222,11 @@ verbatim; the version is `PRAGMA user_version` = how many ran. Never change one 
 `db.Migration{SQL: "…"}` at the end (`Step: func(q db.Q)` for Go code in the same transaction; `Own` for one that
 needs pragmas outside a transaction and sets user_version itself). From now on migrations are added in Go only;
 keep them additive (new tables, new nullable or defaulted columns), so the Node server can still open the files
-(it runs nothing when user_version is beyond its list).
+(it runs nothing when user_version is beyond its list). The first Go-only ones are the agents' (accounts v10:
+`agentsFrom034` in `internal/accounts/agents_migrate.go`; workspaces v37: `step37`): the bots become agents, which Node
+0.35 no longer sees as bots, and Node refuses the backups of a Go server (a newer version): going back to Node means
+the data folder of before. The compatibility tests (`cmd/organizer`) check that Node's migrations are the first of
+Go's and that Go migrates Node's data as it migrates old data.
 
 `c.WS.FreshID("mail_topics")` is db.js `freshId()` (v36): new mail topics and conversations take an explicit
 id that is never reused (maildata.js newTopic/newThread, thunderbird.js topic move); call it in the inserting
@@ -254,18 +260,46 @@ joined; anything else given twice panics. The core gives `perms`, `memberPerms`,
 (`itemVersions`, `releases`, `releaseItems`, `projectTrees`), documents (`docs`, `docKinds`, `customDocKinds`,
 `docNotes`, docnote shares, trash counts of documents and notes), contacts (`contacts`, contact shares and trash),
 folders (`folders`, folder shares), mail (`mailTopics`, `topicLinks`, `mailThreads`, `mailMsgs`, `threadLinks`,
-mail/mailtopic shares, mail trash count), chat (`chatChannels`, `chat`, `chatUnread`, `canManageChannels`), bots
-(`canManageBots`, `botsWorking`, `botApprovals`, `canOwnBots`, `botAccess`). Each returns its empty values when
-the area cannot be read, as api.js did.
+mail/mailtopic shares, mail trash count), chat (`chatChannels`, `chat`, `chatUnread`, `canManageChannels`), agents
+(`agents`, `agentTasks`, `agentLinks`, `agentRules`, `agentApprovals`: Node's bots' keys are not there). Each returns
+its empty values when the area cannot be read, as api.js did.
 
 ## Other hooks
 
 - `api.AfterWrite(func(c *api.Ctx))`: after every non-GET request with a workspace, in its scope (history).
+- `api.Guard(func(w, r, route, user) (done func(status int)))`: every request with a user, before the route's own
+  checks (admin, workspace, area), which then see the user as the guard left it; `done` is called when the answer is
+  over (agents: an agent's permissions narrowed by its policy, refusals, rate limit, log).
+- `api.Before(func(c *api.Ctx) (answered bool))`: right before the handler, in the request's workspace; it may read
+  the body (kept for the handler), refuse, or answer (agents: links on messages, mentions, assignments and shares;
+  the owner's approvals).
+- `chat.MayDirect = func(w, me, other int64) bool`: who may open a private chat with whom (agents: the links).
 - `api.Startup(name, func())`: once before listening, in name order; start a goroutine for what repeats.
 - `api.Static(func(w, r, u) bool)`: answers a GET outside `/api/` before the files of `public/` (app icons).
 - `notify.SendPush = func(sub, data *db.Row) (status int, err error)`: the push package's sender.
 - `events.Bump(by, wsID)` (0 = everyone; `events.Omit` = no `by`), `events.DropUser(id, wsID)`,
   `events.OpenStream`, `events.OpenMailExtStream`, `events.NotifyMailExt`, `events.MailExtOn`.
+
+## Agents
+
+`internal/agents` (design: `docs/design/AGENTS.md`; the API: `docs/API.md`, *Agents*). An agent is a user of kind
+`agent` (`api.User.Agent`, `OwnerID`; `Bot` too, so the checks of 0.34's bots apply to it); its token goes through the
+router as anybody's, and the guard (`guard.go`) makes `user.Perms` what its policy, its owner and the ceiling allow, so
+the other modules' handlers need nothing for agents. The visibility SQL (`vis`) reads its scope from `agent_scope`.
+For the MCP server (and any module acting for an agent), with `w` the workspace and `u` the request's user:
+
+- `Load(id)`, `InWorkspace(wsID, id)`, `OfUser(u)`, `OfOwner(wsID, owner)`, `Siblings(a)`; `a.Perms()`, `a.View(full)`.
+- `Allowed(a, area, action)` (read, write, delete, share, send: never), `ToolAllowed(a, tool, area, action)` (and the
+  policy's tools), `Check(a, area, action)` (403).
+- `Approve(w, a, action, key, what) Approval{Status: ok|pending|denied, ID}`, `ApprovalOf(w, a, id)`,
+  `PendingFor(w, owner)`, `Decide(w, u, id, decision)`.
+- `Spend(w, a)` (seconds to wait, 0 = go on), `Log(w, agentID, tool, args, status, ms)`, `LogOf`.
+- `Talk(w, from, to)`, `TalkChannel(w, agent, channel)`, `HearsIn(w, agent, channel)`, `Peers(w, a)`,
+  `LinksFor(w, uid, agent, managesChannels)`, `RulesOf(wsID)`.
+- Tasks: `Board(u)`, `TasksOf(w, u)`, `TaskFor(w, u, id)`, `TaskView`, `CreateTask(w, u, b)`, `UpdateTask`,
+  `DeleteTask`, `CommentTask`, `RunNow`, `StartRun(w, u, task, runner, reason)`, `RunStep`, `EndRun`, `RunsOf`,
+  `DueWork(w, owner, now)`, `DueReason(t, now)`, `NextRun` (cli/lib/schedule.js).
+- `SyncScope(w, a)` after a change of policy or owner.
 
 ## JavaScript semantics
 
