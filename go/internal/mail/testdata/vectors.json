@@ -1,0 +1,47 @@
+{
+"bare": [
+ ["SCH-044","SCH44"],
+ ["sch44","SCH44"],
+ ["SCH.044","SCH44"],
+ ["SCH000","SCH0"],
+ ["A00B","A0B"],
+ ["0042","42"],
+ ["R-01","R1"],
+ ["x/0/0","X0"],
+ ["PSU-12V/B","PSU12VB"],
+ ["007-0","70"],
+ ["straße-01","STRASSE1"],
+ ["ﬁ-07","FI7"],
+ ["",""]
+],
+"matcher": [
+ ["Need 10 pcs of sch44 and the R1 cable",[["SCH-044",true,false],["SCH-42",false,false],["SCH-042",false,false],["R1",true,true],["Q5",false,false],["OK",false,false],["12",false,false],["R01",true,false],["PSU-12V/B",false,false],["STRASSE-1",false,false],["straße-01",false,false],["BRD-1",false,false],["BRD-10",false,false],["rover",false,false],["bench",false,false],["42-A",false,false],["AB",false,false],["Ü",false,false],["",false,false]]],
+ ["quote for SCH-042 and sch.044",[["SCH-044",true,false],["SCH-42",true,false],["SCH-042",true,true],["R1",false,false],["Q5",false,false],["OK",false,false],["12",false,false],["R01",false,false],["PSU-12V/B",false,false],["STRASSE-1",false,false],["straße-01",false,false],["BRD-1",false,false],["BRD-10",false,false],["rover",false,false],["bench",false,false],["42-A",false,false],["AB",false,false],["Ü",false,false],["",false,false]]],
+ ["board SCH-0420 only",[["SCH-044",false,false],["SCH-42",false,false],["SCH-042",false,false],["R1",false,false],["Q5",false,false],["OK",false,false],["12",false,false],["R01",false,false],["PSU-12V/B",false,false],["STRASSE-1",false,false],["straße-01",false,false],["BRD-1",false,false],["BRD-10",false,false],["rover",false,false],["bench",false,false],["42-A",false,false],["AB",false,false],["Ü",false,false],["",false,false]]],
+ ["see Q5, OK, 12 and r-01",[["SCH-044",false,false],["SCH-42",false,false],["SCH-042",false,false],["R1",true,false],["Q5",true,true],["OK",false,false],["12",false,false],["R01",true,false],["PSU-12V/B",false,false],["STRASSE-1",false,false],["straße-01",false,false],["BRD-1",false,false],["BRD-10",false,false],["rover",false,false],["bench",false,false],["42-A",false,false],["AB",false,false],["Ü",false,false],["",false,false]]],
+ ["the ok-board is fine",[["SCH-044",false,false],["SCH-42",false,false],["SCH-042",false,false],["R1",false,false],["Q5",false,false],["OK",false,false],["12",false,false],["R01",false,false],["PSU-12V/B",false,false],["STRASSE-1",false,false],["straße-01",false,false],["BRD-1",false,false],["BRD-10",false,false],["rover",false,false],["bench",false,false],["42-A",false,false],["AB",false,false],["Ü",false,false],["",false,false]]],
+ ["mixed: PSU12VB please",[["SCH-044",false,false],["SCH-42",false,false],["SCH-042",false,false],["R1",false,false],["Q5",false,false],["OK",false,false],["12",false,false],["R01",false,false],["PSU-12V/B",true,false],["STRASSE-1",false,false],["straße-01",false,false],["BRD-1",false,false],["BRD-10",false,false],["rover",false,false],["bench",false,false],["42-A",false,false],["AB",false,false],["Ü",false,false],["",false,false]]],
+ ["straße-01 delivered",[["SCH-044",false,false],["SCH-42",false,false],["SCH-042",false,false],["R1",false,false],["Q5",false,false],["OK",false,false],["12",false,false],["R01",false,false],["PSU-12V/B",false,false],["STRASSE-1",false,false],["straße-01",true,true],["BRD-1",false,false],["BRD-10",false,false],["rover",false,false],["bench",false,false],["42-A",false,false],["AB",false,false],["Ü",false,false],["",false,false]]],
+ ["BRD-1 and BRD-100",[["SCH-044",false,false],["SCH-42",false,false],["SCH-042",false,false],["R1",false,false],["Q5",false,false],["OK",false,false],["12",false,false],["R01",false,false],["PSU-12V/B",false,false],["STRASSE-1",false,false],["straße-01",false,false],["BRD-1",true,true],["BRD-10",false,false],["rover",false,false],["bench",false,false],["42-A",false,false],["AB",false,false],["Ü",false,false],["",false,false]]],
+ ["xSCH-042x",[["SCH-044",false,false],["SCH-42",false,false],["SCH-042",false,false],["R1",false,false],["Q5",false,false],["OK",false,false],["12",false,false],["R01",false,false],["PSU-12V/B",false,false],["STRASSE-1",false,false],["straße-01",false,false],["BRD-1",false,false],["BRD-10",false,false],["rover",false,false],["bench",false,false],["42-A",false,false],["AB",false,false],["Ü",false,false],["",false,false]]],
+ ["@rover and #bench",[["SCH-044",false,false],["SCH-42",false,false],["SCH-042",false,false],["R1",false,false],["Q5",false,false],["OK",false,false],["12",false,false],["R01",false,false],["PSU-12V/B",false,false],["STRASSE-1",false,false],["straße-01",false,false],["BRD-1",false,false],["BRD-10",false,false],["rover",true,true],["bench",true,true],["42-A",false,false],["AB",false,false],["Ü",false,false],["",false,false]]],
+ ["Ref: 0042-A",[["SCH-044",false,false],["SCH-42",false,false],["SCH-042",false,false],["R1",false,false],["Q5",false,false],["OK",false,false],["12",false,false],["R01",false,false],["PSU-12V/B",false,false],["STRASSE-1",false,false],["straße-01",false,false],["BRD-1",false,false],["BRD-10",false,false],["rover",false,false],["bench",false,false],["42-A",true,false],["AB",false,false],["Ü",false,false],["",false,false]]],
+ ["Ünïcode SCH-042ß",[["SCH-044",false,false],["SCH-42",true,false],["SCH-042",true,false],["R1",false,false],["Q5",false,false],["OK",false,false],["12",false,false],["R01",false,false],["PSU-12V/B",false,false],["STRASSE-1",false,false],["straße-01",false,false],["BRD-1",false,false],["BRD-10",false,false],["rover",false,false],["bench",false,false],["42-A",false,false],["AB",false,false],["Ü",false,false],["",false,false]]],
+ ["",[["SCH-044",false,false],["SCH-42",false,false],["SCH-042",false,false],["R1",false,false],["Q5",false,false],["OK",false,false],["12",false,false],["R01",false,false],["PSU-12V/B",false,false],["STRASSE-1",false,false],["straße-01",false,false],["BRD-1",false,false],["BRD-10",false,false],["rover",false,false],["bench",false,false],["42-A",false,false],["AB",false,false],["Ü",false,false],["",false,false]]]
+],
+"safeNames": [
+ [["Offerta é.pdf","a.pdf","A.pdf","a.pdf","","..hidden","tab\there,x.tar.gz","ﬁle №1.txt","emoji 😀.png","noext","noext","Ünïcode — “quoted”.doc"],["Offerta_e.pdf","a.pdf","A-2.pdf","a-3.pdf","allegato","hidden","tab_here_x.tar.gz","file_No1.txt","emoji_.png","noext","noext-2","Unicode_quoted_.doc"]],
+ [["a.b.c","a.b.c","a.b.c","a.b-2.c"],["a.b.c","a.b-2.c","a.b-3.c","a.b-2-2.c"]]
+],
+"cleanSubject": [
+ ["Re: R: Fwd: I: subject","subject"],
+ ["RE [2]: AW: sv: hi","hi"],
+ ["  re:re:  x ","x"],
+ ["Ri: no","Ri: no"],
+ ["Fw:",""],
+ ["Re: x","x"],
+ ["Réponse: y","Réponse: y"],
+ ["I: Re : fwd[3]:z","z"],
+ ["",""]
+]
+}
