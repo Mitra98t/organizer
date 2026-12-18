@@ -3,6 +3,7 @@
 // The server creates them (server/notify.js); the service worker (sw.js) shows them with the app closed too.
 import { h, icon, S, api, act, render, toast, fmtTime, switchWorkspace, popButton, popItem, popSep, load, save } from './core.js';
 import { tr } from './i18n.js';
+import { nativeReady, notifyNative } from './native.js';
 
 const KIND_ICON = { mention: 'user', mail: 'mail', chat: 'chat', security: 'shield' };
 
@@ -94,6 +95,7 @@ export function notifyNew(prev, data) {
   const seen = new Set(prev.notifications.map(n => n.id));
   const fresh = data.notifications.filter(n => !seen.has(n.id) && !n.read_at && n.url !== here);
   if (!fresh.length) return;
+  notifyNative(fresh);
   if (soundOn() && document.visibilityState === 'visible') ding();
   const n = fresh[0];
   toast(fresh.length > 1 ? tr('{title} (and {n} more)', { title: n.title, n: fresh.length - 1 }) : `${n.title}${n.body ? `: ${n.body.slice(0, 80)}` : ''}`,
@@ -105,6 +107,7 @@ const b64uToBytes = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g,
 
 // 'unsupported' (browser without push, or iPhone without the installed app), 'denied', 'on', 'off'.
 export async function pushState() {
+  if (await nativeReady) return 'native'; // the native app shows them itself (native.js), Web Push does not reach it
   if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return 'unsupported';
   if (Notification.permission === 'denied') return 'denied';
   const reg = await navigator.serviceWorker.getRegistration();
