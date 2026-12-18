@@ -168,6 +168,9 @@ async fn start(dir: &Path) -> Option<Server> {
         .env("PORT", port.to_string())
         .env("HOST", "127.0.0.1")
         .env("FOLDER_WAIT_MS", "5000")
+        // Approved devices are on for a new instance: the page's session here has no device cookie. They have their
+        // own test (devices_e2e.rs); this one is about the folders.
+        .env("DEVICES", "off")
         .stdout(Stdio::null())
         .stderr(log)
         .spawn()
