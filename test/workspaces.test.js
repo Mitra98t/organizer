@@ -1,3 +1,5 @@
+// Unit test importing server/db.js and server/accounts.js: it tests Node internals (the data of each workspace in its
+// own SQLite file), it is not part of the HTTP contract (see test/README.md).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

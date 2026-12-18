@@ -1,4 +1,6 @@
 // Names of downloaded documents: the name given in the app, always with the right extension.
+// Unit test importing server/api.js: it tests Node internals, it is not part of the HTTP contract (see test/README.md;
+// the download names are also checked over HTTP in test/contract-inventory.test.js).
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

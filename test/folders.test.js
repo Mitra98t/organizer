@@ -5,24 +5,20 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
-import net from 'node:net';
 import path from 'node:path';
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { orgAction } from '../cli/lib/cmd-agent.js';
+import { root, startServer } from './helpers/server.js';
 
-const root = path.resolve(import.meta.dirname, '..');
 const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'organizer-folders-test-')));
 const nas = path.join(dir, 'nas');
-let server;
+let srv;
 let runner;
 let url;
 let token; // fede
 let marco;
 
-const freePort = () => new Promise(resolve => {
-  const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); });
-});
 const cliEnv = (who = 'config', env = {}) => ({ ...process.env, XDG_CONFIG_HOME: path.join(dir, who), NO_COLOR: '1', ORG_LANG: 'en', ...env });
 async function org(args, { who, env } = {}) {
   const p = promisify(execFile)(process.execPath, [path.join(root, 'cli/bin/org.js'), ...args], { env: cliEnv(who, env), cwd: dir });
@@ -54,12 +50,8 @@ const app = async (method, p, body) => {
 };
 
 before(async () => {
-  const port = await freePort();
-  url = `http://127.0.0.1:${port}`;
-  server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/index.js'], {
-    cwd: root, env: { ...process.env, DATA_DIR: path.join(dir, 'data'), PORT: String(port), HOST: '127.0.0.1', FOLDER_WAIT_MS: '5000' }, stdio: 'ignore',
-  });
-  await until(() => fetch(`${url}/healthz`).then(r => r.ok, () => false), 'server');
+  srv = await startServer({ dataDir: path.join(dir, 'data'), env: { FOLDER_WAIT_MS: '5000' }, setup: false });
+  url = srv.url;
   await raw('POST', '/setup', { as: null, body: { username: 'fede', password: 'test-password' } });
   token = (await json('POST', '/auth/token', { as: null, body: { username: 'fede', password: 'test-password', name: 't' } })).body.token;
   await org(['login', url, '--token', token]);
@@ -76,9 +68,9 @@ before(async () => {
   await raw('POST', '/items', { body: { code: 'SCH-042', name: 'Relay board' } });
 });
 
-after(() => {
+after(async () => {
   runner?.kill();
-  server?.kill();
+  await srv?.stop();
   fs.rmSync(dir, { recursive: true, force: true });
 });
 

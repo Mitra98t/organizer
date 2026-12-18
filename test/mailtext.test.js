@@ -1,4 +1,5 @@
 // Text of received mails: quotes, inline replies, the quote at the bottom, forwards, signatures.
+// Unit test of public/js/mailtext.js (used by the app): not part of the HTTP contract (see test/README.md).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseMail, newText, clean } from '../public/js/mailtext.js';
