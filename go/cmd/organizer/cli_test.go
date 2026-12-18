@@ -91,6 +91,17 @@ func TestCommands(t *testing.T) {
 		t.Errorf("help in Italian: %q", out)
 	}
 
+	// make feedback: the open feedback into a folder (--all: the resolved ones too).
+	t.Setenv("ORG_LANG", "en")
+	fede.Obj("POST", "/api/feedback", map[string]any{"text": "the bell does not ring", "page": "#/agenda"})
+	export := filepath.Join(t.TempDir(), "export")
+	if code, out, errOut := run(t, "feedback-export", export, "--all"); code != 0 || out != "1 feedback exported to "+export+"\n" {
+		t.Errorf("feedback-export: %d %q %q", code, out, errOut)
+	}
+	if dirs, _ := os.ReadDir(export); len(dirs) != 1 || !strings.HasPrefix(dirs[0].Name(), "0001-") {
+		t.Errorf("feedback-export: %v", dirs)
+	}
+
 	snap := filepath.Join(t.TempDir(), "snap")
 	if code, _, errOut := run(t, "snapshot", snap); code != 0 {
 		t.Fatalf("snapshot: %s", errOut)

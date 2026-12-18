@@ -21,10 +21,15 @@ import (
 	"organizer/internal/backup"
 	"organizer/internal/config"
 	"organizer/internal/db"
-	"organizer/internal/demo"
+	"organizer/internal/feedback"
 	"organizer/internal/i18n"
 	"organizer/internal/util"
 )
+
+// commands are the subcommands that other files of this package register from their init (e.g. the demo data:
+// commands["demo"], demo.go), so that modules ported at the same time do not all edit the switch below. They run with
+// accounts.db open; args are those after the command's name.
+var commands = map[string]func(args []string, stdout, stderr io.Writer) int{}
 
 // runCommand runs a command and gives the exit code.
 func runCommand(args []string, stdout, stderr io.Writer) int {
@@ -51,6 +56,9 @@ func runCommand(args []string, stdout, stderr io.Writer) int {
 
 	accounts.Open()
 	defer accounts.Close()
+	if run, ok := commands[cmd]; ok {
+		return run(args[1:], stdout, stderr)
+	}
 	acc := accounts.Acc
 	account := func(name string) *db.Row {
 		u := acc.Get("SELECT id FROM users WHERE username = ?", name)
@@ -86,9 +94,19 @@ func runCommand(args []string, stdout, stderr io.Writer) int {
 	}
 
 	switch {
-	case cmd == "demo":
-		// demo [--force] [--workspace N]: the demo data (server/demo.js; make seed / make demo with GO=1).
-		return demo.Run(args[1:], stdout, stderr)
+	case cmd == "feedback-export":
+		// feedback-export [folder] [--all] (feedback-export.js, make feedback): the open feedback, or all of it, one
+		// folder each with feedback.md and the images.
+		out := a1
+		if out == "" {
+			out = "feedback-export"
+		}
+		msg, err := feedback.Export(out, a2 == "--all")
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+		fmt.Fprintln(stdout, msg)
 
 	case cmd == "reset-password" && a1 != "":
 		u := account(a1)
@@ -170,7 +188,7 @@ func runCommand(args []string, stdout, stderr io.Writer) int {
 	default:
 		fmt.Fprintln(stdout, say("Commands: reset-password <user> | make-admin <user> [workspace] | invite [workspace] | users | workspaces | access [N] [failed] | requests [N] [anon|token|errors]", nil))
 		fmt.Fprintln(stdout, say("Also: snapshot <folder> (a consistent copy of the data folder, for the backups); without a command the server starts", nil))
-		fmt.Fprintln(stdout, say("Also: demo [--force] [--workspace N] (the demo data: demo and marco, password demo1234)", nil))
+		fmt.Fprintln(stdout, say("feedback-export [folder] [--all] (the feedback in a folder, for make feedback); demo [--force] (the demo data, for make seed)", nil))
 	}
 	return 0
 }

@@ -48,6 +48,7 @@ internal/entries           api.js: entries, projects, inventory, shares, refs, b
 internal/documents         api.js: documents, uploads, revisions, doc kinds, notes on documents
 internal/contacts          contacts.js
 internal/trash             trash.js
+internal/folders           folders.js, folderstate.js (PROTOCOL.md: what the computer that has a folder does)
 internal/history           history.js (+ public/js/semver.js): item history, notes on changes, versions, releases, project trees
 internal/transfer          transfer.js: export and import of one's data
 internal/tour              tour.js: the Organizer tour's workspace
@@ -66,7 +67,7 @@ the same time can call each other by a name known in advance.
 | api.js (documents, uploads, doc notes, doc kinds) | `documents` | done; `SaveUpload`, `SendStored`, `DownloadName` used by mail/history; `SendLinked` hook |
 | contacts.js | `contacts` | done |
 | history.js | `history` | done; itemstate.js is `db.ItemSnapshot` / `db.StateKey`; `FlushHistory` is an `api.AfterWrite` (it also empties item_dirty) |
-| folders.js, folderstate.js | `folders` | FVIS is already `vis.FVIS` |
+| folders.js, folderstate.js | `folders` | done; sets `documents.SendLinked`; `FoldersSync(w, ws, uid)`, `Online(ws, id)`, `MimeOfName`. The computer's side (org files run) is described in `internal/folders/PROTOCOL.md` |
 | transfer.js | `transfer` | done |
 | webpage.js, remote.js | `webpage` | done. `FetchPublic` (fetchPublic) pins the checked IPs for the connection; `ParseURL`/`Abs` are JavaScript's URL class (WHATWG); `TestSameAsNode` compares the cleaning with Node's |
 | mail.js, maildata.js | `mail` | maildata's `PVIS_ANY`/`TVIS_ANY` come from `vis` (no cycle with entries) |
@@ -74,14 +75,14 @@ the same time can call each other by a name known in advance.
 | chat.js, chatdata.js | `chat` | done. `core.ReadKey` is chatdata's readKey (the sync ETag); `DirectChannel(w, a, b)` (inside `w.Tx`), `MyChannels`, `ChannelReaders`, `CanManageChannels`, `ChatSync` |
 | notifications.js | `notifications` | done (also /api/push/*); the helpers of notify.js are in `notify` |
 | push.js | `push` | done: sets `notify.SendPush`; `VapidPublic()`, `SendPush(Sub, data)`, `Encrypt`/`Decrypt` (RFC 8291), the same vapid.json as Node |
-| feedback.js, feedback-export.js | `feedback` | done; `Export(out, all)` is feedback-export.js, for the binary's subcommands (`make feedback` still runs Node) |
+| feedback.js, feedback-export.js | `feedback` | done; `Export(out, all)` is feedback-export.js: `organizer feedback-export [DIR] [--all]` (`make feedback GO=1`) |
 | trash.js | `trash` | done; cleanTrash (start-up + every 6 hours) is an `api.Startup` |
 | tour.js | `tour` | done (its sync part, `onboarded`/`tourWs`, is the core's); mail sets `tour.NewThread` (below) |
-| demo.js | `demo` | done: `organizer demo [--force] [--workspace N]`; `make seed` / `make demo` / `make dev-demo` with `GO=1` |
-| backup.js, snapshot.js | `backup` | done (the download is core's). `db.Migrate(d)` brings a restored file to the latest schema; a local `saveUpload` until `documents.SaveUpload` exists (TODO(documents)); `Snapshot` is `organizer snapshot DIR` |
+| demo.js | `demo` | done: `organizer demo [--force] [--workspace N]` (registered in `commands` by `cmd/organizer/demo.go`); `make seed` / `make demo` / `make dev-demo` with `GO=1` |
+| backup.js, snapshot.js | `backup` | done (the download is core's). `db.Migrate(d)` brings a restored file to the latest schema; a local `saveUpload` until `documents.SaveUpload` exists (TODO(documents)); `Snapshot` is `organizer snapshot DIR`, which `scripts/backup.sh` runs when the container is the Go one (it has `/app/organizer`) |
 | bots.js, botstate.js | `bots` | |
 | appicons.js | `appicons` | done: an `api.Static`; `icons.json` comes from public/js/appicons.js (`go generate ./internal/appicons`) |
-| cli.js | subcommands of the binary | done: `cmd/organizer/cli.go` (`organizer users`, `reset-password NAME`, `make-admin NAME [WS]`, `invite [WS]`, `workspaces`, `access`, `requests`, `snapshot DIR`); `make users GO=1` runs them in the image of `make up-go` (Dockerfile.go); also `demo` (demo.js) |
+| cli.js | subcommands of the binary | done: `cmd/organizer/cli.go` (`organizer users`, `reset-password NAME`, `make-admin NAME [WS]`, `invite [WS]`, `workspaces`, `access`, `requests`, `snapshot DIR`, `feedback-export [DIR] [--all]`); `make users GO=1` runs them in the image of `make up-go` (Dockerfile.go). A module's own subcommand goes in a file of `cmd/organizer` that registers it in `commands` from its `init` (the demo data: `commands["demo"]` in `cmd/organizer/demo.go`, run by `make seed GO=1` with `[--force]`) |
 
 ### Calls across modules (entries, documents, contacts, trash)
 
@@ -110,8 +111,8 @@ Hooks, because the module that has the code imports the one that needs it (Go ha
 - `mail` must set, in its `init`, `entries.EnsureEntryThread = func(w, e *db.Row) int64` (maildata ensureEntryThread:
   returns the thread id), `entries.AutoLink = func(w, threadID, uid, text)`, `entries.RelinkItem = func(w, itemID)`,
   `entries.EnsureTopic = func(w, threadID)`. Until then a mail entry has no conversation and nothing is linked.
-- `folders` must set `documents.SendLinked = func(c *api.Ctx, d *db.Row, inline bool, name string)` (folders.js
-  sendLinked); until then a document in a connected folder answers 404.
+- `folders` sets `documents.SendLinked = func(c *api.Ctx, d *db.Row, inline bool, name string)` (folders.js
+  sendLinked): without that package a document in a connected folder answers 404.
 - `mail` must also set `tour.NewThread = func(w, ownerID int64, subject, at string) int64` (maildata newThread with
   its `at`). Until then, and until `entries.EnsureEntryThread` is set, the tour's workspace has no mail
   conversations (its delivery messages and the received mail are left out, `ids.thread` is null).

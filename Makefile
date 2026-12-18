@@ -75,16 +75,15 @@ unprotect: ## Removes the locks put by make protect
 demo: reset ## Starts from scratch and loads the demo data (login demo / demo1234; GO=1 with the Go server)
 	@$(MAKE) --no-print-directory seed
 
-# The demo data: server/demo.js in the Node image, or with GO=1 the Go server's `organizer demo` (the image of make up-go).
-DEMO_CMD = $(if $(GO),/app/organizer demo,$(NODE) server/demo.js)
-
+# seed and feedback run inside the container: server/demo.js and server/feedback-export.js in the Node image, with
+# GO=1 the Go server's own subcommands (the image of make up-go has no Node).
 seed: ## Loads the demo data without deleting anything (FORCE=1 if there is data already; GO=1 with the Go server)
-	$(COMPOSE) exec -T app $(DEMO_CMD) $(if $(FORCE),--force)
+	$(COMPOSE) exec -T app $(if $(GO),/app/organizer demo,$(NODE) server/demo.js) $(if $(FORCE),--force)
 	@echo "Reload the page in the browser to see it."
 
-feedback: ## Exports the open feedback to feedback/ (ALL=1 also the resolved ones): text and screenshots
+feedback: ## Exports the open feedback to feedback/ (ALL=1 also the resolved ones; GO=1 with the Go server): text and screenshots
 	@rm -rf feedback
-	$(COMPOSE) exec -T app node --disable-warning=ExperimentalWarning server/feedback-export.js /tmp/feedback-export $(if $(ALL),--all,)
+	$(COMPOSE) exec -T app $(if $(GO),/app/organizer feedback-export,$(NODE) server/feedback-export.js) /tmp/feedback-export $(if $(ALL),--all,)
 	@$(COMPOSE) cp app:/tmp/feedback-export ./feedback >/dev/null && echo "Open feedback/ (one folder per feedback, feedback.md + images)"
 
 backup: ## Saves database and uploaded files in backups/ or ORGANIZER_BACKUPS (stops the app for a few seconds)
