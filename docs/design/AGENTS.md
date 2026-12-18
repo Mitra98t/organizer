@@ -38,7 +38,7 @@ Stored as JSON on the agent (`users.agent_conf`, new shape). Everything not gran
 {
   "areas":    { "voci": "write", "progetti": "read", "magazzino": "read", "documenti": "read",
                 "contatti": "none", "mail": "none", "chat": "write" },   // none|read|write, clamped to the owner's
-  "scope":    "owner",            // owner: sees what its owner sees | own: only what it created or was shared with it
+  "scope":    "owner",            // owner: all its owner sees | owner-own: what the owner created | own: its own and shared with it
   "projects": null,               // null = all; [ids] = entries, notes, mail and chat limited to these projects' trees
   "tools":    null,               // null = all the MCP tools its areas allow; ["search", "task_*", …] = only these
   "approve":  ["delete", "mail.send", "share", "item.qty"],   // actions that wait for the owner's OK in the app
@@ -168,10 +168,16 @@ On first start of the Go server (one migration, data dir stays readable by Node 
 `agentApprovals`. The 0.34 endpoints (`/api/admin/bots…`, `/api/bots/…`) answer `410 Gone` with the new path, after
 one release of overlap.
 
+## Decided
+
+1. An agent may act on what others shared with its owner: `scope: owner` (the default, like 0.34's "everything they
+   see") includes it — the sharer shared with the person, and the person delegates. It is a setting per agent:
+   `scope: owner` (all they see), `owner-own` (only what the owner created, not what others shared), `own` (only what
+   the agent created or was shared with it).
+2. A person's task board is private, admins included, like their entries.
+
 ## Open questions
 
-1. Can a person allow *their own* agents to act on someone else's things shared with them (scope `owner` includes
-   what others shared to the owner)? Proposed: yes, it is the owner's choice — the sharer shared with the person, and
-   the person delegates. Alternative: things shared by others need the sharer's consent too.
-2. Task boards visible to admins? Proposed: no, a person's board is private like their entries, unless shared.
-3. Should the workroom be a chat channel (free UI, search, notifications) or its own panel? Proposed: channel.
+1. The workroom (owner + their agents): a chat channel (search, notifications, mobile for free; but mixes coordination
+   chatter with people's chat) or a panel of its own next to the task board (tasks and their threads in one place;
+   more UI to build)? Undecided: to try both on paper with the first real use.
