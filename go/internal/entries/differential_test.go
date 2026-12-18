@@ -585,6 +585,28 @@ func TestSameAnswersAsNode(t *testing.T) {
 		run(i, st)
 	}
 
+	// Rows of a database of each side, blanked (the workspace's own: wsFile).
+	rows := func(s *side, file, q string) []map[string]any {
+		d := db.OpenSqlite(filepath.Join(s.dir, file))
+		defer d.Close()
+		var out []map[string]any
+		for _, r := range d.All(q) {
+			m := map[string]any{}
+			for k, v := range r.Map() {
+				if b, ok := v.([]byte); ok {
+					v = string(b)
+				}
+				m[k] = v
+			}
+			out = append(out, blank(m).(map[string]any))
+		}
+		return out
+	}
+	wsFile := func(s *side) string {
+		d := db.OpenSqlite(filepath.Join(s.dir, "accounts.db"))
+		defer d.Close()
+		return d.Get("SELECT file FROM workspaces ORDER BY id LIMIT 1").Str("file")
+	}
 	// compare checks the answers of both sides to a request made by code (not a step).
 	compare := func(what string, a, b answer, only ...string) {
 		t.Helper()
@@ -652,6 +674,56 @@ func TestSameAnswersAsNode(t *testing.T) {
 	compare("import of something else", bad[0], bad[1])
 	compare("sync after the import", after[0], after[1], append(sync, "trashCount")...)
 
+	// Export and import with mail (written straight into the tables: the Go server has no mail routes yet): marco's
+	// conversation, topic, message, attachment with its file, links, and texts that name them; into a new
+	// workspace of his on each side, where the tables must come out the same.
+	for _, s := range sides {
+		d := db.OpenSqlite(filepath.Join(s.dir, wsFile(s)))
+		uid := ids["marco_id"]
+		now := "2026-10-27T10:00:00.000Z"
+		d.Exec("INSERT INTO mail_topics (id, owner_id, title, created_at) VALUES (9001, ?, 'Offer for the boards', ?)", uid, now)
+		d.Exec("INSERT INTO mail_threads (id, owner_id, topic_id, subject, last_at, created_at) VALUES (9001, ?, 9001, 'Offer for the boards', ?, ?)", uid, now, now)
+		d.Exec(`INSERT INTO entries (id, kind, title, notes, contact, created_by, created_at, updated_at, thread_id, mail_subject)
+      VALUES (9001, 'mail', 'offer for the boards', 'as in [[mail:t9001]] and [[topic:9001]], see [[voce:9002]] and [[doc:{d1}]]', 'buyer@example.com', ?, ?, ?, 9001, 'Offer #BRD-100')`, uid, now, now)
+		d.Exec("INSERT INTO entries (id, kind, title, created_by, created_at, updated_at) VALUES (9002, 'todo', 'follow up the #offer', ?, ?, ?)", uid, now, now)
+		d.Exec(`INSERT INTO mail_messages (id, thread_id, entry_id, direction, message_id, from_addr, to_addr, subject, body, date, created_at)
+      VALUES (9001, 9001, 9001, 'out', '<offer-1@example.com>', 'marco', 'buyer@example.com', 'Offer', 'Hello', ?, ?)`, now, now)
+		d.Exec("UPDATE entries SET reply_to = 9001 WHERE id = 9002")
+		d.Exec("INSERT INTO mail_attachments (id, entry_id, doc_id, filename, mime, size, stored, created_by, created_at) VALUES (9001, 9001, NULL, 'offer.txt', 'text/plain', 9, 'feedc0de000000000000000000009001', ?, ?)", uid, now)
+		os.WriteFile(filepath.Join(s.dir, "uploads", "feedc0de000000000000000000009001"), []byte("the offer"), 0o644)
+		d.Exec("INSERT INTO mail_attachments (id, entry_id, doc_id, filename, mime, size, stored, created_by, created_at) VALUES (9002, 9001, ?, 'DS', 'application/pdf', 6, NULL, ?, ?)", ids["d1"], uid, now)
+		d.Exec("INSERT INTO mail_thread_links (thread_id, kind, target_id) VALUES (9001, 'articolo', ?), (9001, 'voce', 9002)", ids["i1"])
+		d.Exec("INSERT INTO mail_topic_links (topic_id, kind, target_id) VALUES (9001, 'progetto', ?), (9001, 'articolo', ?)", ids["p1"], ids["i1"])
+		d.Exec("INSERT INTO entry_links (entry_id, kind, target_id) VALUES (9001, 'mail', 9001), (9001, 'voce', 9002), (9002, 'articolo', ?)", ids["i1"])
+		d.Exec("UPDATE entries SET notes = replace(notes, '{d1}', ?) WHERE id = 9001", ids["d1"])
+		d.Close()
+	}
+	var mexp, mimp [2]answer
+	for i, s := range sides {
+		var data []byte
+		mexp[i], data = raw(s, "marco", "GET", "/api/export", nil, "")
+		s.call(t, "marco", "POST", "/api/workspaces", map[string]any{"name": "Mailbox"}, nil, "")
+		mimp[i], _ = raw(s, "marco", "POST", "/api/import", data, "application/zip")
+	}
+	compare("export with mail", mexp[0], mexp[1])
+	compare("import with mail", mimp[0], mimp[1])
+	for _, q := range []string{"SELECT * FROM entries ORDER BY id", "SELECT * FROM mail_topics ORDER BY id", "SELECT * FROM mail_threads ORDER BY id",
+		"SELECT * FROM mail_messages ORDER BY id", "SELECT id, entry_id, doc_id, filename, mime, size, stored IS NOT NULL AS has_file, created_by FROM mail_attachments ORDER BY id",
+		"SELECT * FROM mail_thread_links ORDER BY thread_id, kind, target_id", "SELECT * FROM mail_topic_links ORDER BY topic_id, kind, target_id",
+		"SELECT * FROM entry_links ORDER BY entry_id, kind, target_id", "SELECT * FROM items ORDER BY id", "SELECT * FROM documents ORDER BY id"} {
+		wsOf := func(s *side) string {
+			d := db.OpenSqlite(filepath.Join(s.dir, "accounts.db"))
+			defer d.Close()
+			return d.Get("SELECT file FROM workspaces WHERE name = 'Mailbox'").Str("file")
+		}
+		a, b := rows(n, wsOf(n), q), rows(g, wsOf(g), q)
+		if len(a) == 0 || !reflect.DeepEqual(a, b) {
+			na, _ := json.Marshal(a)
+			gb, _ := json.Marshal(b)
+			t.Errorf("imported with mail, %s:\n node %s\n go   %s", q, na, gb)
+		}
+	}
+
 	// The tour (tour.js) of marco, in Italian: its content, without the mail conversations (Go has no mail yet:
 	// the topic to open is null there).
 	var start, tourSync [2]answer
@@ -668,27 +740,6 @@ func TestSameAnswersAsNode(t *testing.T) {
 		"projectItems", "docs", "docNotes", "contacts", "shares", "users", "chatChannels", "chat", "itemVersions", "releases")
 
 	// What was written: the notifications (titles in the recipient's language) and the workspace's tables.
-	rows := func(s *side, file, q string) []map[string]any {
-		d := db.OpenSqlite(filepath.Join(s.dir, file))
-		defer d.Close()
-		var out []map[string]any
-		for _, r := range d.All(q) {
-			m := map[string]any{}
-			for k, v := range r.Map() {
-				if b, ok := v.([]byte); ok {
-					v = string(b)
-				}
-				m[k] = v
-			}
-			out = append(out, blank(m).(map[string]any))
-		}
-		return out
-	}
-	wsFile := func(s *side) string {
-		d := db.OpenSqlite(filepath.Join(s.dir, "accounts.db"))
-		defer d.Close()
-		return d.Get("SELECT file FROM workspaces ORDER BY id LIMIT 1").Str("file")
-	}
 	same := func(what, file, q string) {
 		fa, fb := file, file
 		if file == "" {
