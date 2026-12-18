@@ -77,9 +77,7 @@ test('feedback: sent by anyone with screenshots, seen by whoever runs the instan
   isError(await srv.json('POST', `/feedback/${sent.body.id}/files?name=y.png`, undefined, { raw: png, type: 'image/png' }), 403, 'You cannot add files to this feedback');
   // At most 6 images per feedback.
   for (let i = 2; i <= 6; i++) await srv.json('POST', `/feedback/${sent.body.id}/files?name=more-${i}.png`, undefined, { cookie: anna.cookie, raw: png, type: 'image/png' });
-  // NOTE node behaviour: this message is written in Italian in server/feedback.js, not in English through the
-  // translations like every other error (an English client gets it in Italian too).
-  isError(await srv.json('POST', `/feedback/${sent.body.id}/files?name=seventh.png`, undefined, { cookie: anna.cookie, raw: png, type: 'image/png' }), 400, 'Al massimo 6 immagini');
+  isError(await srv.json('POST', `/feedback/${sent.body.id}/files?name=seventh.png`, undefined, { cookie: anna.cookie, raw: png, type: 'image/png' }), 400, 'At most 6 images');
 
   assert.equal((await sync()).feedbackOpen, 1);
   const list = (await srv.json('GET', '/feedback')).body;

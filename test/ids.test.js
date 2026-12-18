@@ -3,56 +3,13 @@
 // speak the request's language.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import net from 'node:net';
-import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { startServer } from './helpers/server.js';
 
-const root = path.resolve(import.meta.dirname, '..');
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'organizer-ids-test-'));
-let server;
-let url;
-let cookie;
+let srv;
+const req = (method, p, body, opts) => srv.json(method, p, body, opts);
 
-const freePort = () => new Promise(resolve => {
-  const s = net.createServer().listen(0, '127.0.0.1', () => {
-    const { port } = s.address();
-    s.close(() => resolve(port));
-  });
-});
-
-async function req(method, p, body, { raw, type, lang } = {}) {
-  const headers = { 'X-Requested-With': 'organizer', Cookie: cookie, 'Content-Type': type || 'application/json' };
-  if (lang) headers['X-Lang'] = lang;
-  const r = await fetch(`${url}/api${p}`, { method, headers, body: raw ?? (body && JSON.stringify(body)) });
-  const text = await r.text();
-  let json = null;
-  try { json = text ? JSON.parse(text) : null; } catch { /* a file */ }
-  return { status: r.status, body: json };
-}
-
-before(async () => {
-  const port = await freePort();
-  url = `http://127.0.0.1:${port}`;
-  server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/index.js'], {
-    cwd: root, stdio: 'ignore', env: { ...process.env, DATA_DIR: path.join(dir, 'data'), PORT: String(port), HOST: '127.0.0.1' },
-  });
-  for (let i = 0; i < 50; i++) {
-    if (await fetch(`${url}/healthz`).then(r => r.ok, () => false)) break;
-    await new Promise(r => setTimeout(r, 100));
-  }
-  const r = await fetch(`${url}/api/setup`, {
-    method: 'POST', headers: { 'X-Requested-With': 'organizer', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username: 'fede', password: 'test-password' }),
-  });
-  cookie = r.headers.get('set-cookie').split(';')[0];
-});
-
-after(() => {
-  server?.kill();
-  fs.rmSync(dir, { recursive: true, force: true });
-});
+before(async () => { srv = await startServer(); });
+after(() => srv?.stop());
 
 test('a document in the trash is not downloaded; restored, it is again', async () => {
   const item = (await req('POST', '/items', { code: 'SCH-042', name: 'Relay board' })).body.id;
