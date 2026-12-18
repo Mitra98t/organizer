@@ -5,7 +5,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { root, startServer } from './helpers/server.js';
+import { root, serverBin, startServer } from './helpers/server.js';
+
+// The bots are the Node server's (0.35): the Go server has personal agents instead (bots become agents when it opens
+// the data), tested in go/internal/agents/agents_test.go and go/cmd/organizer/agents_migrate_test.go.
+const nodeOnly = serverBin ? 'Node only: the Go server has agents instead of bots (go/internal/agents)' : false;
 
 let srv;
 let url;
@@ -29,7 +33,7 @@ before(async () => {
 
 after(() => srv?.stop());
 
-test('bots: one per workspace, with its own token; nothing outside it', async () => {
+test('bots: one per workspace, with its own token; nothing outside it', { skip: nodeOnly }, async () => {
   const A = (await req('GET', '/me')).body.workspace.id;
   const B = (await req('POST', '/workspaces', { name: 'Lab B' })).body.id;
   await req('POST', `/workspaces/${A}/switch`);
@@ -116,7 +120,7 @@ test('bots: one per workspace, with its own token; nothing outside it', async ()
   assert.equal((await req('POST', '/admin/bots', { username: 'fede' })).status, 409);
 });
 
-test('a bot\'s folder is chosen from the app and read by its agent', async () => {
+test('a bot\'s folder is chosen from the app and read by its agent', { skip: nodeOnly }, async () => {
   const made = await req('POST', '/admin/bots', { username: 'dirbot' });
   const t = made.body.token;
   const id = made.body.bot.id;
@@ -131,7 +135,7 @@ test('a bot\'s folder is chosen from the app and read by its agent', async () =>
   assert.equal((await req('GET', '/sync')).body.users.find(u => u.id === id).name, 'Dir bot');
 });
 
-test('a bot\'s model and effort are chosen from the app and read by its agent', async () => {
+test('a bot\'s model and effort are chosen from the app and read by its agent', { skip: nodeOnly }, async () => {
   const made = await req('POST', '/admin/bots', { username: 'modelbot' });
   const t = made.body.token;
   const id = made.body.bot.id;
@@ -151,7 +155,7 @@ test('a bot\'s model and effort are chosen from the app and read by its agent', 
   assert.deepEqual([(await me()).agent_model, (await me()).agent_effort], [null, null]);
 });
 
-test('a mail conversation shared with +person: read only, drafts for its owner to send', async () => {
+test('a mail conversation shared with +person: read only, drafts for its owner to send', { skip: nodeOnly }, async () => {
   const made = await req('POST', '/admin/bots', { username: 'mailbot', name: 'Mail bot' });
   const t = made.body.token;
   const bot = made.body.bot.id;
@@ -224,7 +228,7 @@ test('a mail conversation shared with +person: read only, drafts for its owner t
   assert.equal((await sync(t)).mailThreads.some(x => x.id === r2.body.thread), false, 'a new conversation with the same number is not shared');
 });
 
-test('a new mail written by a bot is sent by its person: the conversation becomes theirs, the bot still sees it', async () => {
+test('a new mail written by a bot is sent by its person: the conversation becomes theirs, the bot still sees it', { skip: nodeOnly }, async () => {
   const made = await req('POST', '/admin/bots', { username: 'scribe', name: 'Scribe' });
   const t = made.body.token;
   const me = (await req('GET', '/me')).body.user.id;
@@ -262,7 +266,7 @@ test('a new mail written by a bot is sent by its person: the conversation become
   assert.equal((await req('POST', `/entries/${d.body.id}/send`)).status, 200);
 });
 
-test('a whole mail topic shared: all its conversations, also those that join it later', async () => {
+test('a whole mail topic shared: all its conversations, also those that join it later', { skip: nodeOnly }, async () => {
   const made = await req('POST', '/admin/bots', { username: 'topicbot' });
   const t = made.body.token;
   const bot = made.body.bot.id;
@@ -306,6 +310,12 @@ test('a whole mail topic shared: all its conversations, also those that join it 
 });
 
 test('tokens of a person can be bound to one workspace too', async () => {
+  // A second workspace (the first test makes it, but it is Node-only).
+  if ((await req('GET', '/me')).body.workspaces.length < 2) {
+    const A = (await req('GET', '/me')).body.workspace.id;
+    await req('POST', '/workspaces', { name: 'Lab B' });
+    await req('POST', `/workspaces/${A}/switch`);
+  }
   const me = (await req('GET', '/me')).body;
   const [A, B] = me.workspaces.map(w => w.id);
   const t = (await req('POST', '/tokens', { name: 'script', workspace: A })).body;
@@ -318,7 +328,7 @@ test('tokens of a person can be bound to one workspace too', async () => {
   assert.equal((await req('GET', '/sync', null, { token: free.token, ws: B })).status, 200);
 });
 
-test('org agent add keeps only bots\' tokens, readable only by the user', async () => {
+test('org agent add keeps only bots\' tokens, readable only by the user', { skip: nodeOnly }, async () => {
   const { spawnSync } = await import('node:child_process');
   const cfg = fs.mkdtempSync(path.join(os.tmpdir(), 'organizer-agent-cfg-'));
   const org = (args, input) => spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', 'cli/bin/org.js', ...args], {
@@ -341,7 +351,7 @@ test('org agent add keeps only bots\' tokens, readable only by the user', async 
   }
 });
 
-test('a bot says when it is answering: the others see it until it is done', async () => {
+test('a bot says when it is answering: the others see it until it is done', { skip: nodeOnly }, async () => {
   const t = (await req('POST', '/admin/bots', { username: 'busybot' })).body.token;
   const id = (await req('GET', '/me', null, { token: t })).body.user.id;
   assert.equal((await req('POST', '/bots/working', { working: true })).status, 403); // only bots
@@ -360,7 +370,7 @@ test('a bot says when it is answering: the others see it until it is done', asyn
   assert.deepEqual(w.map(b => [b.done, b.steps.length]), [[true, 1]]);
 });
 
-test('in agent mode the CLI keeps to Organizer: no files outside the folder, no editor, no sign-in', async () => {
+test('in agent mode the CLI keeps to Organizer: no files outside the folder, no editor, no sign-in', { skip: nodeOnly }, async () => {
   const { spawnSync } = await import('node:child_process');
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'organizer-agent-work-'));
   const token = (await req('POST', '/admin/bots', { username: 'sandboxed' })).body.token;
@@ -385,7 +395,7 @@ test('in agent mode the CLI keeps to Organizer: no files outside the folder, no 
   }
 });
 
-test('Settings → Agents: folders, programs, web, MCP, limits, paused, instructions; read by the agent with /api/me', async () => {
+test('Settings → Agents: folders, programs, web, MCP, limits, paused, instructions; read by the agent with /api/me', { skip: nodeOnly }, async () => {
   const made = await req('POST', '/admin/bots', { username: 'confbot' });
   const t = made.body.token;
   const id = made.body.bot.id;
@@ -433,7 +443,7 @@ test('Settings → Agents: folders, programs, web, MCP, limits, paused, instruct
   assert.equal((await req('GET', '/me', null, { token: t })).status, 401);
 });
 
-test('approvals and stop: the bot asks, whoever asked it answers; Always only by who manages the agents', async () => {
+test('approvals and stop: the bot asks, whoever asked it answers; Always only by who manages the agents', { skip: nodeOnly }, async () => {
   const made = await req('POST', '/admin/bots', { username: 'askbot' });
   const t = made.body.token;
   const id = made.body.bot.id;
@@ -468,7 +478,7 @@ test('approvals and stop: the bot asks, whoever asked it answers; Always only by
   assert.deepEqual([conf.approvals, conf.always], ['ask', []]);
 });
 
-test('managing the agents: admins, and the members given the permission (never a bot)', async () => {
+test('managing the agents: admins, and the members given the permission (never a bot)', { skip: nodeOnly }, async () => {
   const code = (await req('POST', '/admin/invites')).body.code;
   const r = await fetch(`${url}/api/register`, {
     method: 'POST', headers: { 'X-Requested-With': 'organizer', 'Content-Type': 'application/json' },
@@ -497,7 +507,7 @@ test('managing the agents: admins, and the members given the permission (never a
   assert.equal((await req('GET', '/admin/bots', null, { token: made.body.token })).status, 403);
 });
 
-test('access of bots to people\'s things: per person and area, what they create or all they see; bots of one\'s own', async () => {
+test('access of bots to people\'s things: per person and area, what they create or all they see; bots of one\'s own', { skip: nodeOnly }, async () => {
   const member = async username => {
     const code = (await req('POST', '/admin/invites')).body.code;
     const r = await fetch(`${url}/api/register`, {
