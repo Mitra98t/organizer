@@ -596,7 +596,9 @@ preferences, what a script of yours does) add it there briefly, and remove what 
 Links between things are written [[kind:N]] in the texts (in the messages above they are already explained, with \
 the command that opens them): voce = an entry (org show N), mail = a conversation (org mail thread tN), topic = a whole mail \
 topic with its conversations (org mail topic N --full), doc = a document (org doc get N), progetto = a project, contatto = a \
-contact, nota = a note on a document. What you can read and change in Organizer is decided by your account's permissions: if the server refuses something, say so. To read a \
+contact, nota = a note on a document. To link something in what you write use the same form with the bare number: \
+a mail conversation the CLI calls t206 is [[mail:206]], entry 12 is [[voce:12]], document 41 is [[doc:41]]. The app shows a link as a \
+chip with its current name: do not write the name again next to it. What you can read and change in Organizer is decided by your account's permissions: if the server refuses something, say so. To read a \
 document of the inventory (a datasheet PDF, a photo, notes): org doc CODE lists them, org doc get ID downloads it here, then read the file \
 with the Read tool; quote the values you find (and the page). Documents that are only a link cannot be opened. Mail: org mail threads lists \
 the conversations shared with you (t + number), org mail thread t148 reads one (its messages have an m + number), org mail reply t148 --body \
@@ -646,7 +648,7 @@ ${text}
 
 // The [[kind:N]] links in what people write, for Claude: the name and the command that opens it (the bare token says
 // nothing: a topic looked like an entry and the bot looked for it with org show). What the bot cannot see is said so.
-const REF_TOKEN = /\[\[(doc|voce|contatto|progetto|mail|topic|nota):(\d+)\]\]/g;
+const REF_TOKEN = /\[\[(doc|voce|contatto|progetto|mail|topic|nota):t?(\d+)\]\]/g;
 export function explainRefs(D, text) {
   return String(text ?? '').replace(REF_TOKEN, (_, kind, n) => {
     const id = +n;

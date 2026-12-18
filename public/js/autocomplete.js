@@ -182,7 +182,7 @@ const refSuggestions = (ql, opts) => findAll(ql, opts);
 export function findAll(ql, { bare = false, self = null, limit = 12 } = {}) {
   const D = S.data;
   const words = ql.split(/\s+/).filter(Boolean);
-  const plain = t => plainRefs(t).replace(/(^|\s)#/g, '$1').replace(/\[\[\w+:\d+\]\]/g, '…'); // links with their name
+  const plain = t => plainRefs(t).replace(/(^|\s)#/g, '$1').replace(/\[\[\w+:t?\d+\]\]/g, '…'); // links with their name
   const entryState = e => (e.done_at ? (e.kind === 'mail' ? tr('sent') : e.kind === 'todo' ? tr('done') : '') : e.kind === 'mail' ? tr('to send') : '');
   const names = list => String(list || '').split(',').map(a => (a.match(/<([^>]+)>/)?.[1] || a).trim().toLowerCase()).filter(Boolean)
     .map(a => D.contactByEmail.get(a)?.name || '').join(' ');
@@ -278,7 +278,7 @@ export function fitPills(list) {
 // Second line of the suggestions: the context (which item it belongs to, where it is, whose it is…), pieces separated by ·.
 const line = (...parts) => parts.filter(x => x && String(x).trim()).join(' · ');
 const snippet = (t, n = 70) => {
-  const s = String(t || '').replace(/\[\[\w+:\d+\]\]/g, '…').replace(/\s+/g, ' ').trim();
+  const s = String(t || '').replace(/\[\[\w+:t?\d+\]\]/g, '…').replace(/\s+/g, ' ').trim();
   return s.length > n ? `${s.slice(0, n)}…` : s;
 };
 

@@ -11,7 +11,7 @@ import {
   addMember, createWorkspace, removeMember, syncMirror, createSession, destroySession, defaultWorkspace, setSessionWorkspace,
   revokeApiTokens, permsIn, setPerms, mailAddressesOf, mailIgnoreOf, openFeedback, tourInfo, isOwner,
 } from './accounts.js';
-import { HttpError, fail, now, bool, str, sendJson, clientIp } from './util.js';
+import { HttpError, fail, now, bool, str, sendJson, clientIp, canonRefs } from './util.js';
 import { rev, openStream, dropUser, mailExtOn, mailExtVersion } from './events.js';
 import { chatSync, readKey } from './chatdata.js';
 import { botsWorking, canManageBots, canOwnBots, botApprovals } from './botstate.js';
@@ -111,7 +111,7 @@ const findUser = name => db.prepare('SELECT id FROM users WHERE member = 1 AND (
 const ASSIGNED = { todo: '{actor} assigned you a todo', note: '{actor} assigned you a note', mail: '{actor} assigned you a mail' };
 const SHARED = { todo: '{actor} shared a todo with you', note: '{actor} shared a note with you', mail: '{actor} shared a mail with you' };
 const actorName = user => user.name || user.username;
-const plain = t => String(t || '').replace(/\[\[(\w+):\d+\]\]/g, '…').replace(/(^|\s)#/g, '$1');
+const plain = t => String(t || '').replace(/\[\[(\w+):t?\d+\]\]/g, '…').replace(/(^|\s)#/g, '$1');
 
 // To whoever receives an entry (shared with +person or from the panel, assigned with ++person or from the menu).
 function notifyEntry(user, e, ids, assigned = null) {
@@ -243,7 +243,7 @@ export function syncEntryItems(entryId, user) {
 // topic = a whole mail topic (mail_topics): seen by whoever sees one of its conversations (its owner, or shared).
 // nota = a note on a document (doc_notes): private to whoever writes it, unless shared.
 export const LINK_KINDS = ['doc', 'voce', 'contatto', 'progetto', 'mail', 'topic', 'nota'];
-const REF_RE = /\[\[(doc|voce|contatto|progetto|mail|topic|nota):(\d+)\]\]/g;
+const REF_RE = /\[\[(doc|voce|contatto|progetto|mail|topic|nota):t?(\d+)\]\]/g;
 const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // The other links (for backlinks): [[kind:ID]] anywhere in the entry's text and, in mails, inventory codes written
@@ -273,7 +273,7 @@ export function backfillLinks() {
 
 export function addLog(entryId, userId, text, system = false) {
   db.prepare('INSERT INTO entry_log (entry_id, user_id, text, system, created_at) VALUES (?, ?, ?, ?, ?)')
-    .run(entryId, userId, text, bool(system), now());
+    .run(entryId, userId, canonRefs(text), bool(system), now());
 }
 
 function setFields(table, id, f) {
@@ -581,7 +581,7 @@ export function createEntry(b, user) {
   const seen = clientId && db.prepare('SELECT id FROM entries WHERE created_by = ? AND client_id = ?').get(user.id, clientId);
   if (seen) return seen.id;
   const base = isYmd(b.today) ? b.today : today();
-  const p = parseQuick(str(b.text, 1000), { today: base, kind: KINDS.includes(b.kind) ? b.kind : 'todo' });
+  const p = parseQuick(canonRefs(str(b.text, 1000)), { today: base, kind: KINDS.includes(b.kind) ? b.kind : 'todo' });
   if (!p.title) fail(400, 'Write at least a few words');
 
   let parent = b.parent_id ? getEntry(b.parent_id, user.id) : null;
@@ -613,7 +613,7 @@ export function createEntry(b, user) {
   const id = insertId(db.prepare(`INSERT INTO entries
     (kind, title, notes, contact, due, eventually, project_id, parent_id, assignee_id, created_by, created_at, updated_at, client_id, done_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .run(kind, title, b.notes ? str(b.notes, 20000) : '', contact, p.due ?? null, kind !== 'note' && p.eventually ? 1 : 0, projectId, parent?.id ?? null, assigneeId, user.id, t, t, clientId, kind === 'note' ? null : doneAt));
+    .run(kind, title, b.notes ? canonRefs(str(b.notes, 20000)) : '', contact, p.due ?? null, kind !== 'note' && p.eventually ? 1 : 0, projectId, parent?.id ?? null, assigneeId, user.id, t, t, clientId, kind === 'note' ? null : doneAt));
   addShares('entry', id, sh.ids.filter(x => x !== user.id), p.shareAll || bool(b.shared_all));
   notifyEntry(user, { id, kind, title }, sh.ids, assigneeId);
   for (const pid of projectIds.slice(1)) addEntryProject(id, pid);
@@ -632,7 +632,7 @@ export function updateEntry(e, b, user) {
   const base = isYmd(b.today) ? b.today : today();
   if (b.title !== undefined) {
     // The title accepts the same tokens as the quick line: "!fri" while editing moves the due date.
-    const p = parseQuick(str(b.title, 1000), { today: base, kind: e.kind });
+    const p = parseQuick(canonRefs(str(b.title, 1000)), { today: base, kind: e.kind });
     if (!p.title) fail(400, 'The title cannot be empty');
     f.title = p.title;
     if (p.kindExplicit) f.kind = p.kind;
@@ -660,7 +660,7 @@ export function updateEntry(e, b, user) {
       notifyEntry(user, { ...e, title: f.title ?? e.title }, sh.ids.filter(x => !had.has(x)));
     }
   }
-  if (b.notes !== undefined) f.notes = str(b.notes, 20000);
+  if (b.notes !== undefined) f.notes = canonRefs(str(b.notes, 20000));
   if (b.kind !== undefined) {
     if (!KINDS.includes(b.kind)) fail(400, 'Invalid kind');
     f.kind = b.kind;

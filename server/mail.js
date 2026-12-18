@@ -38,7 +38,7 @@ const REF_NAME = {
 };
 
 function plainRefs(text) {
-  return String(text || '').replace(/\[\[(doc|voce|contatto|progetto|mail|topic|nota):(\d+)\]\]/g, (m, kind, id) => {
+  return String(text || '').replace(/\[\[(doc|voce|contatto|progetto|mail|topic|nota):t?(\d+)\]\]/g, (m, kind, id) => {
     const name = db.prepare(REF_NAME[kind]).get(+id)?.n;
     return name ? name.replace(/(^|\s)#/g, '$1') : m;
   });

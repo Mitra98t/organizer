@@ -12,6 +12,8 @@ export const fail = (status, message, vars) => { throw new HttpError(status, mes
 export const now = () => new Date().toISOString();
 export const bool = v => (v ? 1 : 0);
 export const str = (v, max = 2000) => (v == null ? '' : String(v).trim().slice(0, max));
+// Links as they are stored: [[mail:206]], also when written with the CLI's name of the conversation ([[mail:t206]]).
+export const canonRefs = s => String(s ?? '').replace(/\[\[(\w+):t(\d+)\]\]/g, '[[$1:$2]]');
 
 // Compressed (gzip) when the client accepts it and it is worth it: behind the tunnel every answer crosses the home
 // line, and JSON shrinks 5-8 times (the full sync from hundreds of KB to tens).

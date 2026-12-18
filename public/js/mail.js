@@ -176,7 +176,7 @@ export function outAttachments(e) {
 }
 
 // Forward links: items (#code) and [[…]] written in the mail.
-export const REF_RE = /\[\[(doc|voce|contatto|progetto|mail|topic|nota):(\d+)\]\]/g;
+export const REF_RE = /\[\[(doc|voce|contatto|progetto|mail|topic|nota):t?(\d+)\]\]/g;
 function linksBlock(itemIds, text) {
   const D = S.data;
   const items = [...new Set(itemIds)].map(id => D.itemById.get(id)).filter(Boolean);

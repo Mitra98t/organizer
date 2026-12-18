@@ -520,4 +520,5 @@ export default {
   component: 'componente',
   document: 'documento',
   'new file for {name}': 'nuovo file per {name}',
+  'To link it in a text: [[mail:{id}]]': 'Per collegarla in un testo: [[mail:{id}]]',
 };

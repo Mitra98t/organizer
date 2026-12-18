@@ -206,6 +206,10 @@ test('bots: who may call them, scheduled tasks, private chats', async () => {
   assert.equal((await req('POST', '/chat/direct', { user_id: me.id })).status, 400);
   assert.equal((await req('POST', '/chat/direct', { user_id: me.id }, { token })).body.id, dm.id); // the bot, with its owner
   assert.equal((await req('POST', '/chat', { channel: dm.name, text: 'done' }, { token })).status, 200);
+  // A link written with the CLI's name of a conversation (t206) is stored as the app's ([[mail:206]]).
+  await req('POST', '/chat', { channel: dm.name, text: 'see [[mail:t206]] and [[voce:3]]' }, { token });
+  const said = (await req('GET', `/chat?channel=${dm.id}`)).body.at(-1).text;
+  assert.equal(said, 'see [[mail:206]] and [[voce:3]]');
   await req('DELETE', `/admin/bot-tasks/${t}`);
   assert.equal((await req('GET', '/bots/tasks', null, { token })).body.length, 0);
 });

@@ -35,7 +35,7 @@ export function refName(D, kind, id) {
     const d = D.docById.get(id);
     return d ? `${d.label || d.filename || d.url} (${D.itemById.get(d.item_id)?.code ?? '?'})` : tr('deleted document');
   }
-  if (kind === 'voce') return D.entryById.get(id)?.title.replace(/(^|\s)#/g, '$1').replace(/\[\[\w+:\d+\]\]/g, '…') ?? tr('entry {id}', { id });
+  if (kind === 'voce') return D.entryById.get(id)?.title.replace(/(^|\s)#/g, '$1').replace(/\[\[\w+:t?\d+\]\]/g, '…') ?? tr('entry {id}', { id });
   if (kind === 'progetto') return D.projectById.get(id)?.name ?? tr('deleted project');
   if (kind === 'mail') return D.mailThreads?.find(t => t.id === id)?.subject ?? tr('mail conversation');
   if (kind === 'topic') return D.mailTopics?.find(t => t.id === id)?.title ?? tr('mail topic');
@@ -48,7 +48,7 @@ export function refName(D, kind, id) {
 }
 
 export const linkRefs = (D, text, color = s => s) =>
-  String(text ?? '').replace(/\[\[(doc|voce|contatto|progetto|mail|topic|nota):(\d+)\]\]/g, (_, kind, id) => color(`«${refName(D, kind, +id)}»`));
+  String(text ?? '').replace(/\[\[(doc|voce|contatto|progetto|mail|topic|nota):t?(\d+)\]\]/g, (_, kind, id) => color(`«${refName(D, kind, +id)}»`));
 
 export const userName = (D, id) => {
   const u = D.userById.get(id);

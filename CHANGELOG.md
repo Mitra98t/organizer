@@ -5,6 +5,7 @@ Updating needs nothing by hand: the database migrates by itself at startup (the 
 
 ## 0.34.0-rc.6 — 2026-12-18
 - **Chat messages with a light Markdown**: new lines, `**bold**`, `*italic*`, `~~struck~~`, `` `code` `` and code blocks, `-` and `1.` lists; links (`@project`, `#CODE`, `+person`, `[[…]]`) keep working inside. The bots know they can use it.
+- **Links to mail conversations written as the CLI names them** (`[[mail:t206]]`) work like `[[mail:206]]`, also in the messages already written, and are saved in the app's form. The bots are told the exact form, and not to repeat a link's name next to it.
 
 ## 0.34.0-rc.5 — 2026-12-18
 - **Agents**: your bots first, then the others' you see (who manages the agents sees them all), with whose they are.

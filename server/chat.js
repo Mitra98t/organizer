@@ -8,7 +8,7 @@ import { myChannels, canManageChannels, channelReaders, directChannel } from './
 import { acc, permsIn } from './accounts.js';
 import { allows } from './perms.js';
 import { notify, mentionedIn } from './notify.js';
-import { fail, now, str, bool } from './util.js';
+import { fail, now, str, bool, canonRefs } from './util.js';
 
 const MAX_TEXT = 4000;
 const COLS = 'id, channel_id, user_id, text, created_at, edited_at';
@@ -44,7 +44,7 @@ route('GET', '/api/chat', ({ query, user }) => {
 route('POST', '/api/chat', async ({ user, body }) => {
   const b = await body();
   const c = channelFor(user, b.channel, true);
-  const text = str(b.text, MAX_TEXT) || fail(400, 'Write something');
+  const text = canonRefs(str(b.text, MAX_TEXT)) || fail(400, 'Write something');
   const id = insertId(db.prepare('INSERT INTO chat_messages (channel_id, user_id, text, created_at) VALUES (?, ?, ?, ?)').run(c.id, user.id, text, now()));
   markRead(c.id, user.id, id); // whoever writes has read everything up to their own message
   notifyMessage(user, c, text);
@@ -54,7 +54,7 @@ route('POST', '/api/chat', async ({ user, body }) => {
 route('PATCH', '/api/chat/:id', async ({ params, user, body }) => {
   const m = getMessage(params.id, user);
   if (m.user_id !== user.id) fail(403, 'You can only edit your own messages');
-  const text = str((await body()).text, MAX_TEXT) || fail(400, 'The message cannot be empty');
+  const text = canonRefs(str((await body()).text, MAX_TEXT)) || fail(400, 'The message cannot be empty');
   db.prepare('UPDATE chat_messages SET text = ?, edited_at = ? WHERE id = ?').run(text, now(), m.id);
 }, { area: 'chat' });
 
@@ -75,7 +75,7 @@ function notifyMessage(user, c, text) {
   const readers = channelReaders(c.id).filter(r => r.id !== user.id && allows(permsIn(ws, r.id), 'chat'));
   const members = db.prepare('SELECT id, username, name FROM users WHERE member = 1').all().filter(u => readers.some(r => r.id === u.id));
   const cited = new Set(mentionedIn(text, members));
-  const plain = String(text).replace(/\[\[(\w+):\d+\]\]/g, '…');
+  const plain = String(text).replace(/\[\[(\w+):t?\d+\]\]/g, '…');
   const who = user.name || user.username;
   const base = { ws: currentWorkspace(), body: plain, url: chatUrl(c), actor: user.id, tag: `chat-${currentWorkspace()}-${c.id}` };
   // A private chat: the other one is told like a mention (a message there is always for them).

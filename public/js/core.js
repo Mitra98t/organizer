@@ -1105,7 +1105,7 @@ export function richField({ fk, value, placeholder, cls, rows = 2, attrs = {}, o
 // personal, whoever does not receive it sees "not enough permissions"), [[topic:]] (a whole mail topic, with its
 // conversations: seen by whoever sees one of them) and [[nota:]] (a note on a document, also
 // on a piece of a PDF's text: private unless shared).
-const REF_RE = /\[\[(doc|voce|contatto|progetto|mail|topic|nota):(\d+)\]\]/g;
+const REF_RE = /\[\[(doc|voce|contatto|progetto|mail|topic|nota):t?(\d+)\]\]/g;
 const ENTRY_ICON = { todo: 'check', mail: 'mail', note: 'diary' };
 const plainTitle = t => t.replace(/(^|\s)#/g, '$1');
 

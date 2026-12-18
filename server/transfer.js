@@ -21,7 +21,7 @@ import { ensureTopic } from './maildata.js';
 import { fail, now } from './util.js';
 
 const FORMAT = 'organizer-export';
-const REF_RE = /\[\[(doc|voce|contatto|progetto|mail|topic|nota):(\d+)\]\]/g;
+const REF_RE = /\[\[(doc|voce|contatto|progetto|mail|topic|nota):t?(\d+)\]\]/g;
 const REF_NAME = {
   doc: "SELECT COALESCE(NULLIF(label, ''), filename, url) AS n FROM documents WHERE id = ?",
   voce: 'SELECT title AS n FROM entries WHERE id = ?',
@@ -304,7 +304,7 @@ function importAll(meta, files, user) {
     const field = table === 'doc_notes' ? 'text' : 'notes';
     for (const row of T[table] || []) {
       const id = map.get(row.id);
-      if (id && row[field] && /\[\[\w+:\d+\]\]/.test(row[field])) db.prepare(`UPDATE ${table} SET ${field} = ? WHERE id = ? AND ${field} = ?`).run(fixRefs(row[field]), id, row[field]);
+      if (id && row[field] && /\[\[\w+:t?\d+\]\]/.test(row[field])) db.prepare(`UPDATE ${table} SET ${field} = ? WHERE id = ? AND ${field} = ?`).run(fixRefs(row[field]), id, row[field]);
     }
   }
   return n;

@@ -65,7 +65,7 @@ function linksOf(D, threadId) {
 // A link's target on the command line: an item code (with or without #), @project, or a [[kind:N]] token.
 function linkTarget(D, ref) {
   const r = String(ref).trim();
-  const tok = r.match(/^\[\[(doc|voce|contatto|progetto|mail):(\d+)\]\]$/);
+  const tok = r.match(/^\[\[(doc|voce|contatto|progetto|mail):t?(\d+)\]\]$/);
   if (tok) return { kind: tok[1], id: +tok[2], label: r };
   if (r.startsWith('@')) {
     const p = projectRef(D, r);
@@ -205,6 +205,7 @@ export default {
       printThread(t);
       const links = linksOf(await ctx.data(), t.id);
       if (links.length) console.log(`\n${c.dim(tr('Linked to: {list}', { list: links.join(', ') }))}`);
+      console.log(c.dim(tr('To link it in a text: [[mail:{id}]]', { id: t.id })));
     },
   },
 
