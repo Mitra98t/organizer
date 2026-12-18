@@ -71,14 +71,14 @@ the same time can call each other by a name known in advance.
 | chat.js, chatdata.js | `chat` | done. `core.ReadKey` is chatdata's readKey (the sync ETag); `DirectChannel(w, a, b)` (inside `w.Tx`), `MyChannels`, `ChannelReaders`, `CanManageChannels`, `ChatSync` |
 | notifications.js | `notifications` | done (also /api/push/*); the helpers of notify.js are in `notify` |
 | push.js | `push` | done: sets `notify.SendPush`; `VapidPublic()`, `SendPush(Sub, data)`, `Encrypt`/`Decrypt` (RFC 8291), the same vapid.json as Node |
-| feedback.js, feedback-export.js | `feedback` | done; `Export(out, all)` is feedback-export.js, for the binary's subcommands (`make feedback` still runs Node) |
+| feedback.js, feedback-export.js | `feedback` | done; `Export(out, all)` is feedback-export.js: `organizer feedback-export [DIR] [--all]` (`make feedback GO=1`) |
 | trash.js | `trash` | done; cleanTrash (start-up + every 6 hours) is an `api.Startup` |
 | tour.js | `tour` | |
 | demo.js | `demo` | |
-| backup.js, snapshot.js | `backup` | done (the download is core's). `db.Migrate(d)` brings a restored file to the latest schema; a local `saveUpload` until `documents.SaveUpload` exists (TODO(documents)); `Snapshot` is `organizer snapshot DIR` |
+| backup.js, snapshot.js | `backup` | done (the download is core's). `db.Migrate(d)` brings a restored file to the latest schema; a local `saveUpload` until `documents.SaveUpload` exists (TODO(documents)); `Snapshot` is `organizer snapshot DIR`, which `scripts/backup.sh` runs when the container is the Go one (it has `/app/organizer`) |
 | bots.js, botstate.js | `bots` | |
 | appicons.js | `appicons` | done: an `api.Static`; `icons.json` comes from public/js/appicons.js (`go generate ./internal/appicons`) |
-| cli.js | subcommands of the binary | done: `cmd/organizer/cli.go` (`organizer users`, `reset-password NAME`, `make-admin NAME [WS]`, `invite [WS]`, `workspaces`, `access`, `requests`, `snapshot DIR`); `make users GO=1` runs them in the image of `make up-go` (Dockerfile.go) |
+| cli.js | subcommands of the binary | done: `cmd/organizer/cli.go` (`organizer users`, `reset-password NAME`, `make-admin NAME [WS]`, `invite [WS]`, `workspaces`, `access`, `requests`, `snapshot DIR`, `feedback-export [DIR] [--all]`); `make users GO=1` runs them in the image of `make up-go` (Dockerfile.go). A module's own subcommand goes in a file of `cmd/organizer` that registers it in `commands` from its `init` (the demo data: `commands["demo"]`, run by `make seed GO=1` with `[--force]`; until then `organizer demo` says to use the Node image) |
 
 ### Calls across modules (entries, documents, contacts, trash)
 
