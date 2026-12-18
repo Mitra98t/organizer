@@ -111,7 +111,7 @@ func Mine(c *api.Ctx) []*db.Row { return rows(c, "d.user_id = ?", c.User.ID) }
 // the feature on they cannot sign in until a device of theirs is approved (by an admin, with a code).
 func withoutDevice(wsID int64) []*db.Row {
 	return accounts.Acc.All(`SELECT u.id, u.username, u.name FROM users u
-    WHERE u.kind != 'bot' AND (? = 0 OR u.id IN (SELECT user_id FROM memberships WHERE workspace_id = ?))
+    WHERE u.kind NOT IN ('bot', 'agent') AND (? = 0 OR u.id IN (SELECT user_id FROM memberships WHERE workspace_id = ?))
       AND NOT EXISTS (SELECT 1 FROM devices d WHERE d.user_id = u.id AND d.status = 'approved')
     ORDER BY u.name COLLATE NOCASE`, wsID, wsID)
 }
@@ -158,9 +158,9 @@ func reload(d *Device) *Device {
 func personID(v any) int64 {
 	var u *db.Row
 	if n := util.JSNumber(v); n == n && n > 0 {
-		u = accounts.Acc.Get("SELECT id FROM users WHERE id = ? AND kind != 'bot'", n)
+		u = accounts.Acc.Get("SELECT id FROM users WHERE id = ? AND kind NOT IN ('bot', 'agent')", n)
 	} else {
-		u = accounts.Acc.Get("SELECT id FROM users WHERE username = ? AND kind != 'bot'", util.Str(v, 32))
+		u = accounts.Acc.Get("SELECT id FROM users WHERE username = ? AND kind NOT IN ('bot', 'agent')", util.Str(v, 32))
 	}
 	if u == nil {
 		util.Fail(404, "User not found")

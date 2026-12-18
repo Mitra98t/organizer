@@ -5,6 +5,8 @@
 import { h, icon, S, ui, api, act, render, fmtTime, userName, askConfirm, toast } from './core.js';
 import { loadBots, addBot, agentOnline, botRows } from './views.js';
 import { nextRun } from './schedule.js';
+import { scheduleLabel } from './agenttasks.js';
+import { hasAgents, viewMyAgents } from './myagents.js';
 import { tr, trn, LOCALE } from './i18n.js';
 
 const TABS = [['tasks', 'Tasks'], ['behaviour', 'Behaviour'], ['tools', 'Tools'], ['perms', 'Permissions'], ['token', 'Token']];
@@ -19,6 +21,8 @@ const initials = b => who(b).split(/[\s._-]+/).filter(Boolean).slice(0, 2).map(w
 
 export function viewAgents(id, query = {}) {
   const D = S.data;
+  // The Go server has personal agents in place of the bots (myagents.js); the Node server still the bots, below.
+  if (hasAgents(D)) return viewMyAgents(id, query);
   if (!D.canManageBots && !D.canOwnBots) return h('div.view', h('div.empty', h('p', tr('Only whoever manages the agents, or may have bots of their own.'))));
   if (ui.bots == null || Date.now() - (ui.botsAt || 0) > 30e3) loadBots(); // the agents' state, fresh enough
   const bots = ui.bots || [];
@@ -95,18 +99,6 @@ function botDetail(D, b, tab, patch) {
 // ---------- scheduled tasks ----------
 const DAY_NAMES = () => Array.from({ length: 7 }, (_, i) => new Date(2024, 0, 1 + i).toLocaleDateString(LOCALE, { weekday: 'short' }));
 const UNITS = [[1, 'minutes'], [60, 'hours'], [1440, 'days']];
-
-export function scheduleLabel(t) {
-  if (t.kind === 'every') {
-    const [u, name] = [...UNITS].reverse().find(([m]) => t.every % m === 0);
-    const n = t.every / u;
-    return { minutes: trn(n, 'Every minute', 'Every {n} minutes'), hours: trn(n, 'Every hour', 'Every {n} hours'), days: trn(n, 'Every day', 'Every {n} days') }[name];
-  }
-  const days = String(t.days);
-  const names = DAY_NAMES();
-  const which = days === '1234567' ? tr('Every day') : days === '12345' ? tr('Monday to Friday') : days === '67' ? tr('At the weekend') : [...days].map(d => names[+d - 1]).join(', ');
-  return tr('{days} at {time}', { days: which, time: t.at });
-}
 
 const whenText = d => {
   if (!d) return '—';

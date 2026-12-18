@@ -28,6 +28,7 @@ import {
 } from './views.js';
 import { viewHistory, viewRelease } from './history.js';
 import { viewAgents } from './agents.js';
+import { hasAgents, agentAsks, consentAsks, approvalsForMe, consentsForMe, waitingCount, agentById, agentName } from './myagents.js';
 import { tr, trn } from './i18n.js';
 
 const root = document.getElementById('root');
@@ -74,7 +75,7 @@ const PAGE_AREA = {
   agenda: () => can('voci') || can('mail'), diario: () => can('voci'), mail: () => can('mail'), t: () => can('mail'), allegato: () => can('mail'),
   progetti: () => can('progetti'), p: () => can('progetti'),
   magazzino: () => can('magazzino'), i: () => can('magazzino'), storia: () => can('magazzino'), rilascio: () => can('magazzino'),
-  agenti: () => !!(S.data?.canManageBots || S.data?.canOwnBots),
+  agenti: () => !!(hasAgents(S.data) || S.data?.canManageBots || S.data?.canOwnBots),
   documenti: () => can('documenti'), d: () => can('documenti'), review: () => can('documenti'), cartelle: () => can('documenti'),
   contatti: () => can('contatti'), chat: () => can('chat'),
 };
@@ -335,9 +336,23 @@ const whereOf = b => (b.entry ? (S.data.entryById.get(b.entry)?.title || tr('ent
 
 // The steps of the answers in progress: the commands the bot runs and what it writes, as they arrive (only to whoever
 // asked and to whoever is responsible for the bot; the others see who is answering and where).
+// The agents (Go server): what waits for my answer and the tasks of mine running now.
+const agentRuns = D => (hasAgents(D) ? (D.agentTasks || []).filter(t => t.last_status === 'running' && t.owner_id === D.me.id) : []);
+function agentsPanel(D) {
+  const asks = approvalsForMe(D);
+  const consents = consentsForMe(D);
+  const runs = agentRuns(D);
+  return [
+    (asks.length > 0 || consents.length > 0) && [popSep(tr('Waiting for your answer')), agentAsks(asks), consentAsks(consents)],
+    runs.length > 0 && [popSep(tr('Working now')), runs.map(t => h('a.pop-i', { href: `#/agenti/task/${t.id}`, onclick: () => closePop() },
+      h('span.bot-live-dot'), h('span.pop-l', h('b', agentName(agentById(D, t.agent_id))), ' ', t.title)))],
+  ];
+}
+
 function botsPanel() {
   const list = S.data?.botsWorking || [];
   const asks = S.data?.botApprovals || [];
+  if (S.data && waitingCount(S.data) + agentRuns(S.data).length > 0) return h('div.bot-panel', agentsPanel(S.data));
   if (!list.length && !asks.length) return h('div.bot-panel', h('p.muted.pop-note', tr('No bot is answering now.')));
   return h('div.bot-panel', asks.length > 0 && [popSep(tr('Waiting for your approval')), botAsks(asks)], list.map(b => [
     popSep(`${userName(b.user_id)} · ${whereOf(b)} · ${b.done ? tr('answer finished') : elapsed(b.started)}`),
@@ -354,7 +369,7 @@ function botsPanel() {
 
 function toggleBotsPanel() {
   if (popOpen('bots')) return closePop();
-  if (!S.data?.botsWorking?.length && !S.data?.botApprovals?.length) return;
+  if (!S.data?.botsWorking?.length && !S.data?.botApprovals?.length && !(S.data && waitingCount(S.data) + agentRuns(S.data).length)) return;
   const r = statusDot.getBoundingClientRect();
   popAt(r.left, r.bottom + 6, botsPanel, 'bots', statusDot);
   const p = document.querySelector('.popmenu');
@@ -425,6 +440,12 @@ function updateStatus() {
   }));
   // A bot waiting for an approval this person may give: the dot turns amber.
   const asks = (S.data?.botApprovals || []).map(a => tr('{bot} asks for your approval: {what}', { bot: userName(a.bot), what: a.what }));
+  // The agents (Go server): their requests and the links to accept turn it amber too; a task running, the ring.
+  if (S.data && hasAgents(S.data)) {
+    asks.push(...approvalsForMe(S.data).map(a => tr('{bot} asks for your approval: {what}', { bot: agentName(agentById(S.data, a.agent_id)), what: a.what })));
+    if (consentsForMe(S.data).length) asks.push(trn(consentsForMe(S.data).length, '1 link waits for you to accept it', '{n} links wait for you to accept them'));
+    busy.push(...agentRuns(S.data).map(t => tr('{agent} is working on "{title}"', { agent: agentName(agentById(S.data, t.agent_id)), title: t.title })));
+  }
   statusDot.className = `status ${cls}${busy.length ? ' busy' : ''}${asks.length ? ' ask' : ''}`;
   if (busy.length || asks.length) title = [title, ...asks, ...busy, tr('Click to see what it is doing')].join('\n');
   statusDot.tabIndex = busy.length || asks.length ? 0 : -1;
@@ -463,7 +484,10 @@ function updateBadges() {
   const unread = D.chatUnread > 99 ? '99+' : D.chatUnread || '';
   navLinks.get('chat').badge.textContent = unread;
   navLinks.get('cestino').badge.classList.add('muted-badge');
-  tabBadges = { agenda: urgent || '', mail: mails || '', chat: unread, novita: hasNews() ? tr('new') : '' };
+  // Agents: what waits for my answer (approvals of my agents, links to accept).
+  const waiting = hasAgents(D) ? waitingCount(D) : 0;
+  navLinks.get('agenti').badge.textContent = waiting || '';
+  tabBadges = { agenda: urgent || '', mail: mails || '', chat: unread, agenti: waiting || '', novita: hasNews() ? tr('new') : '' };
 }
 
 // ---------- workspace ----------

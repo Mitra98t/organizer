@@ -149,8 +149,12 @@ It polls `GET /api/agents/runner/work` (owner's session) for **runs due** (sched
 messages to an agent set *answer while I'm away*), claims one (`POST …/claim`, so two computers never run the same),
 starts the command, streams its steps to the server (the "working" ring of 0.34), ends the run. The agent token is
 written to a 0600 file and passed by path, never in the prompt or the environment the model can read.
-`make agent` and `org agent run` go away; a headless `organizer runner` (Go, same binary as the CLI) covers servers
-without a desktop.
+`make agent` and `org agent run` go away, and so does the whole Node CLI (`org`): the agents reach Organizer through
+MCP, the folders through the desktop app.
+
+Scheduled tasks belong to whoever uses the client: they run only while the owner's desktop app is running. With the
+computer off nothing starts, and a missed time is not made up later: the run is recorded as `skipped` (the next one
+comes at its time). There is no server-side or headless runner on purpose.
 
 ## Migration from 0.34
 

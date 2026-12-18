@@ -190,6 +190,7 @@ const ICONS = {
   bot: '<rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01M9.5 16.5h5"/>',
   shield: '<path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
   phone: '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>',
+  laptop: '<rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/>',
   keyboard: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/>',
   bug: '<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v9a1.5 1.5 0 0 1-1.5 1.5H10l-5 4v-4h.5A1.5 1.5 0 0 1 4 14.5z"/><path d="M12 7v4M12 13.5v.5"/>',
   logout: '<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 8l-4 4 4 4M6 12h10"/>',
@@ -247,8 +248,31 @@ export async function api(method, url, body) {
     S.me = null;
     render();
   }
-  if (!r.ok) throw Object.assign(new Error(data?.error || tr('Error {status}', { status: r.status })), { status: r.status });
+  if (r.status === 403 && data?.device) deviceRefused();
+  // data: the whole answer, for errors that say more than their text (e.g. {password: "required"}).
+  if (!r.ok) throw Object.assign(new Error(data?.error || tr('Error {status}', { status: r.status })), { status: r.status, data });
   return data;
+}
+
+// Approved devices (Go server, docs/design/DEVICES.md): this device is waiting for approval or was revoked, so the
+// server answers nothing but the pairing page, which it serves at ./ in place of the app. Go there (once: the
+// requests already on their way would try again).
+let leaving = false;
+export function deviceRefused() {
+  if (leaving) return;
+  leaving = true;
+  disconnectLive();
+  location.replace('./');
+}
+
+// The event stream does not say why it failed: when it drops and the server still answers, ask whether this device
+// is still approved (the Node server has no such endpoint: 404, nothing to do).
+function checkDevice() {
+  if (!S.me) return;
+  fetch('api/devices/state', { cache: 'no-store', credentials: 'same-origin' })
+    .then(r => (r.ok ? r.json() : null))
+    .then(st => { if (st?.required && st.status !== 'approved') deviceRefused(); })
+    .catch(() => {});
 }
 
 // ---------- files being sent ----------
@@ -535,8 +559,9 @@ export function connectLive() {
   es.onerror = () => {
     S.live = false;
     renderStatus();
-    // Real time dropped: does the server still answer? If not we are offline (read-only pages).
-    reachable().then(setOnline);
+    // Real time dropped: does the server still answer? If not we are offline (read-only pages). If it does, the
+    // device may have been revoked (a revoked device's streams are closed by the server).
+    reachable().then(up => { setOnline(up); if (up) checkDevice(); });
   };
 }
 export const liveClosed = () => !es || es.readyState === EventSource.CLOSED;
