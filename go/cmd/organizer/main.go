@@ -19,6 +19,7 @@ import (
 	"organizer/internal/config"
 	"organizer/internal/db"
 	"organizer/internal/events"
+	"organizer/internal/folders"
 	"organizer/internal/server"
 )
 
@@ -51,6 +52,7 @@ func main() {
 		IdleTimeout:       5 * time.Minute,
 	}
 	srv.RegisterOnShutdown(events.CloseAll)
+	srv.RegisterOnShutdown(folders.CloseAll)
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		log.Fatal(err)

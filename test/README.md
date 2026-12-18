@@ -37,7 +37,7 @@ GO_SERVER=path/to/organizer make test-go
 ORGANIZER_SERVER_BIN=go/bin/organizer node --test test/contract-sync.test.js   # one file
 ```
 
-It is stopped with SIGTERM. The only thing skipped with another server is the feedback export (`make feedback`), a Node tool that reads the data folder directly.
+It is stopped with SIGTERM. With the Go server the feedback export is its `organizer feedback-export` command (`make feedback GO=1`); the test of the Node tool that reads the data folder directly runs only with the Node server.
 
 ## Writing a test
 

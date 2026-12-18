@@ -50,6 +50,7 @@ internal/contacts          contacts.js
 internal/trash             trash.js
 internal/mail              mail.js, maildata.js: mails written in the app, conversations and topics (data, links, sync)
 internal/thunderbird       thunderbird.js: the conversations' routes and the Thunderbird extension's side
+internal/folders           folders.js, folderstate.js (PROTOCOL.md: what the computer that has a folder does)
 ```
 
 ### Packages for the rest
@@ -64,7 +65,7 @@ the same time can call each other by a name known in advance.
 | api.js (documents, uploads, doc notes, doc kinds) | `documents` | done; `SaveUpload`, `SendStored`, `DownloadName` used by mail/history; `SendLinked` hook |
 | contacts.js | `contacts` | done |
 | history.js | `history` | itemstate.js is already `db.ItemSnapshot` / `db.StateKey`; flushHistory is an `api.AfterWrite` |
-| folders.js, folderstate.js | `folders` | FVIS is already `vis.FVIS` |
+| folders.js, folderstate.js | `folders` | done; sets `documents.SendLinked`; `FoldersSync(w, ws, uid)`, `Online(ws, id)`, `MimeOfName`. The computer's side (org files run) is described in `internal/folders/PROTOCOL.md` |
 | transfer.js | `transfer` | |
 | webpage.js, remote.js | `webpage` | done. `FetchPublic` (fetchPublic) pins the checked IPs for the connection; `ParseURL`/`Abs` are JavaScript's URL class (WHATWG); `TestSameAsNode` compares the cleaning with Node's |
 | mail.js, maildata.js | `mail` | done; sets the entries hooks (below); `MailParts`, `OwnerSends`, `SendFile`, `NewThread`, `TouchThread`, `HandOverThread`, `FindThread`, `AutoLink`, `RelinkThread`, `ThreadsSync`…; the text functions are checked against Node's own (`testdata/vectors.mjs`) |
@@ -72,14 +73,14 @@ the same time can call each other by a name known in advance.
 | chat.js, chatdata.js | `chat` | done. `core.ReadKey` is chatdata's readKey (the sync ETag); `DirectChannel(w, a, b)` (inside `w.Tx`), `MyChannels`, `ChannelReaders`, `CanManageChannels`, `ChatSync` |
 | notifications.js | `notifications` | done (also /api/push/*); the helpers of notify.js are in `notify` |
 | push.js | `push` | done: sets `notify.SendPush`; `VapidPublic()`, `SendPush(Sub, data)`, `Encrypt`/`Decrypt` (RFC 8291), the same vapid.json as Node |
-| feedback.js, feedback-export.js | `feedback` | done; `Export(out, all)` is feedback-export.js, for the binary's subcommands (`make feedback` still runs Node) |
+| feedback.js, feedback-export.js | `feedback` | done; `Export(out, all)` is feedback-export.js: `organizer feedback-export [DIR] [--all]` (`make feedback GO=1`) |
 | trash.js | `trash` | done; cleanTrash (start-up + every 6 hours) is an `api.Startup` |
 | tour.js | `tour` | |
 | demo.js | `demo` | |
-| backup.js, snapshot.js | `backup` | done (the download is core's). `db.Migrate(d)` brings a restored file to the latest schema; a local `saveUpload` until `documents.SaveUpload` exists (TODO(documents)); `Snapshot` is `organizer snapshot DIR` |
+| backup.js, snapshot.js | `backup` | done (the download is core's). `db.Migrate(d)` brings a restored file to the latest schema; a local `saveUpload` until `documents.SaveUpload` exists (TODO(documents)); `Snapshot` is `organizer snapshot DIR`, which `scripts/backup.sh` runs when the container is the Go one (it has `/app/organizer`) |
 | bots.js, botstate.js | `bots` | |
 | appicons.js | `appicons` | done: an `api.Static`; `icons.json` comes from public/js/appicons.js (`go generate ./internal/appicons`) |
-| cli.js | subcommands of the binary | done: `cmd/organizer/cli.go` (`organizer users`, `reset-password NAME`, `make-admin NAME [WS]`, `invite [WS]`, `workspaces`, `access`, `requests`, `snapshot DIR`); `make users GO=1` runs them in the image of `make up-go` (Dockerfile.go) |
+| cli.js | subcommands of the binary | done: `cmd/organizer/cli.go` (`organizer users`, `reset-password NAME`, `make-admin NAME [WS]`, `invite [WS]`, `workspaces`, `access`, `requests`, `snapshot DIR`, `feedback-export [DIR] [--all]`); `make users GO=1` runs them in the image of `make up-go` (Dockerfile.go). A module's own subcommand goes in a file of `cmd/organizer` that registers it in `commands` from its `init` (the demo data: `commands["demo"]`, run by `make seed GO=1` with `[--force]`; until then `organizer demo` says to use the Node image) |
 
 ### Calls across modules (entries, documents, contacts, trash)
 
@@ -107,8 +108,8 @@ Hooks, because the module that has the code imports the one that needs it (Go ha
   conversation and nothing linked. The hooks have no request: a topic they create without subject is "(no subject)"
   in its owner's language (users.lang, which the router keeps from X-Lang), where Node used the request's.
   (`public/js/mailtext.js`, the quoting of received mails, is the app's only: the server never imported it.)
-- `folders` must set `documents.SendLinked = func(c *api.Ctx, d *db.Row, inline bool, name string)` (folders.js
-  sendLinked); until then a document in a connected folder answers 404.
+- `folders` sets `documents.SendLinked = func(c *api.Ctx, d *db.Row, inline bool, name string)` (folders.js
+  sendLinked): without that package a document in a connected folder answers 404.
 
 `internal/entries/differential_test.go` sends the same requests to the Node server and to this one and compares the
 answers, the notifications and the tables: extend it when porting something that changes entries or documents.
