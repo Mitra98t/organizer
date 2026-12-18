@@ -95,6 +95,11 @@ func TestOldDataMigratesAsInNode(t *testing.T) {
 
 	n := startNode(t, nodeCopy) // migrates accounts.db and, at start-up, every workspace
 	n.stop()
+	// accounts.db has Go-only migrations after Node's (approved devices): Node's result plus those is what Go
+	// makes.
+	nodeAcc := db.OpenSqlite(filepath.Join(nodeCopy, "accounts.db"))
+	db.RunMigrations(nodeAcc, accounts.MIGRATIONS)
+	nodeAcc.Close()
 
 	t.Setenv("DATA_DIR", goCopy)
 	config.Load()

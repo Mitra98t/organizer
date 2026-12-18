@@ -244,4 +244,42 @@ var MIGRATIONS = []db.Migration{
 	{SQL: `
   ALTER TABLE users ADD COLUMN agent_conf TEXT;
   `},
+	// v10 (Go only): approved devices (package devices, docs/design/DEVICES.md). A device is a browser or an app
+	// install, known by the sha256 of its secret (the `dev` cookie); user_id is NULL while nobody has claimed it.
+	// The pairing code is never stored: code_hash finds the device, and the device itself recomputes the code from
+	// its secret and code_nonce (see devices.codeOf). Sessions and API tokens remember the device they were made on
+	// and die with it. instance_settings: the instance's own switches (key → value), here `devices` (on/off) and
+	// `devices_admin_ok` (every new device also needs an admin's OK).
+	{SQL: `
+  CREATE TABLE devices (
+    id INTEGER PRIMARY KEY,
+    secret_hash TEXT NOT NULL UNIQUE,
+    user_id INTEGER REFERENCES users ON DELETE CASCADE,
+    name TEXT NOT NULL DEFAULT '',
+    platform TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'revoked')),
+    code_hash TEXT,
+    code_nonce TEXT,
+    code_expires TEXT,
+    approved_by INTEGER REFERENCES users ON DELETE SET NULL,
+    approved_at TEXT,
+    created_at TEXT NOT NULL,
+    last_seen TEXT,
+    last_ip TEXT NOT NULL DEFAULT '',
+    last_country TEXT NOT NULL DEFAULT ''
+  );
+  CREATE INDEX devices_user ON devices(user_id);
+  CREATE INDEX devices_code ON devices(code_hash);
+  ALTER TABLE sessions ADD COLUMN device_id INTEGER REFERENCES devices ON DELETE CASCADE;
+  ALTER TABLE api_tokens ADD COLUMN device_id INTEGER REFERENCES devices ON DELETE CASCADE;
+  CREATE TABLE IF NOT EXISTS instance_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+  `, Step: func(q db.Q) {
+		// On for a new instance (nobody to lock out yet), off for one already in use until its owner turns it on from
+		// the app (their people would otherwise be locked out without warning).
+		v := "off"
+		if q.Get("SELECT COUNT(*) AS n FROM users").Int("n") == 0 {
+			v = "on"
+		}
+		q.Exec("INSERT OR IGNORE INTO instance_settings (key, value) VALUES ('devices', ?)", v)
+	}},
 }
