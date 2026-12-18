@@ -24,6 +24,8 @@ import { startTour, deleteTour, tourState } from './tour.js';
 import { tr, trn, LANG, LANGS, setLang } from './i18n.js';
 import { itemHeadVersion, histPanel, versionBadge, projectStrip, projectTreesSection, projectActivitySection } from './history.js';
 import { folderDrop, flatFiles, nativeCard } from './native.js';
+import { devicesHere, devicesSummary, devicesPane } from './devices.js';
+import { hasAgents, myAgents, waitingCount } from './myagents.js';
 
 const KIND_LABEL = { todo: tr('Todo'), mail: tr('Mail'), note: tr('Note') };
 const KIND_PILL = { todo: 'todo', mail: 'mail', note: 'nota' };
@@ -1903,6 +1905,13 @@ const BOT_APPROVALS = [
 const AGENT_ONLINE_MS = 150e3; // two heartbeats missed: not connected
 
 export const agentOnline = b => b?.agent && Date.now() - Date.parse(b.agent.at) < AGENT_ONLINE_MS;
+// The personal agents (Go server): how many, and what waits for one's answer.
+function agentsSummary(D) {
+  const n = myAgents(D).length;
+  const w = waitingCount(D);
+  return [n ? trn(n, '1 agent of yours', '{n} agents of yours') : tr('Your AI assistants and scripts'), w && trn(w, '1 waits for you', '{n} wait for you')].filter(Boolean).join(' · ');
+}
+
 export function botsSummary(D) {
   // Who manages the agents: all the workspace's bots; the others: their own.
   const bots = D.members.filter(u => u.bot && (D.canManageBots || u.bot_owner === D.me.id));
@@ -2138,7 +2147,8 @@ function settingsCategories(D) {
     ['mail', tr('Mail and Thunderbird'), 'mail', D.mailExt ? tr('Thunderbird connected') : tr('Extension for Thunderbird')],
     ['workspace', tr('Workspace and people'), 'users', `${D.workspace.name} · ${trn(D.members.length, '1 person', '{n} people')}`],
     me.is_admin && ['permessi', tr('Permissions'), 'lock', tr('What each person can do, chat channels')],
-    (D.canManageBots || D.canOwnBots) && ['agenti', tr('Agents'), 'bot', botsSummary(D)],
+    (hasAgents(D) || D.canManageBots || D.canOwnBots) && ['agenti', tr('Agents'), 'bot', hasAgents(D) ? agentsSummary(D) : botsSummary(D)],
+    devicesHere(D) && ['dispositivi', tr('Devices'), 'laptop', devicesSummary(D)],
     ['token', tr('CLI and tokens'), 'key', tr('Terminal, bots and scripts')],
     ['barra', tr('Quick bar'), 'keyboard', tr('Syntax and shortcuts')],
     ['app', tr('App and help'), 'phone', `${tr('Installation, language, what\'s new, feedback')}${S.version ? ` · v${S.version}` : ''}`],
@@ -2227,8 +2237,9 @@ function settingsPane(sec, D) {
     case 'workspace': return [workspaceSection(D), peopleCard(D)];
     case 'permessi': return me.is_admin ? [permsSection(D)] : null;
     case 'agenti': // the agents have a page of their own now
-      if (D.canManageBots || D.canOwnBots) setTimeout(() => { location.replace('#/agenti'); });
+      if (hasAgents(D) || D.canManageBots || D.canOwnBots) setTimeout(() => { location.replace('#/agenti'); });
       return null;
+    case 'dispositivi': return devicesHere(D) ? devicesPane(D, card) : null;
     case 'token': return [cliSection(), tokensSection()];
     case 'barra': return [card('set-syntax', tr('Quick bar syntax'), [
       h('table.syntax', h('tbody',
