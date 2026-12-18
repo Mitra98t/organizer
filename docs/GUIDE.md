@@ -345,6 +345,8 @@ Installation: iPhone → Safari → Share → "Add to Home Screen". Android → 
 
 **Native app** (macOS, Linux, Windows, Android): the same interface, taken from your server at every start (it updates with it), plus whole folders uploaded with their subfolders (the **Folder** button and dropping folders, in Connected folders), the computer's own connected folders without `org` (desktop: Settings → App → *This computer shares folders*), system notifications while the app runs (also with its window closed on Mac), links to other sites in the browser. At the first start it asks for the server's address; **Server → Change server…** (on a phone Settings → App and help) switches between servers. How to build it: [native/README.md](../native/README.md).
 
+Download it from the repository's **Releases** page (macOS: the `.dmg`, the first time right click → Open; Linux: the AppImage, `.deb` or `.rpm`; Windows: the `-setup.exe`; Android: the `.apk`). It updates itself: when a new version is out a window inside the app shows what's new, with **Update** (it downloads, checks and restarts; on Android the system installer asks to confirm) or **Later**. Settings → App → **Updates**: *stable* (the default) or *preview* (the release candidates too), and **Check now**. If the server needs a newer app it says *update required*. On a server with approved devices the app is a device like a browser: the first time it shows a code to approve from Settings → Devices on another device of yours (or `organizer devices approve CODE USER` on the server); the approval is kept in the system's keychain.
+
 ## Hosting on a server
 
 On a VPS with a domain pointing to the server:
