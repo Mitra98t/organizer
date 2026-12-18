@@ -2383,7 +2383,7 @@ details.st-block summary { cursor: pointer; font-size: 13px; }
 .tb-row.st-cancelled .tb-row-t { text-decoration: line-through; }
 .tb-row-m { flex: 0 1 auto; font-size: 12px; text-align: right; }
 .tb-row .due { font-size: 12px; flex: none; }
-.tb-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+.tb-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
 .tb-fields select[class*="st-"] { border-left: 3px solid var(--st); }
 .tb-sched { align-items: center; }
 .tb-sched > .f { flex-direction: row; }
