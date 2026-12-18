@@ -13,7 +13,7 @@ APP_PORT    ?= 8080
 .DEFAULT_GOAL := help
 .PHONY: help up down restart logs ps https wait check-data reset protect unprotect access requests agent agent-on agent-off agent-log demo seed backup backup-auto backup-schedule backup-unschedule backup-log restore \
         users invite workspaces reset-password make-admin mail-helper mail-helper-uninstall feedback cli cli-uninstall tunnel tunnel-off tunnel-status shell info test test-go dev dev-reset dev-demo confirm \
-        go-build go-test
+        go-build go-test up-go
 
 help: ## Shows this list
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[36m%-22s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -23,6 +23,11 @@ up: check-data ## Builds and starts the app (http://localhost:8080)
 	$(COMPOSE) up -d --build app
 	@$(MAKE) --no-print-directory wait
 	@echo "Organizer ready at http://localhost:$(APP_PORT)"
+
+up-go: check-data ## Builds and starts the Go server instead of the Node one (same data, port and settings; make up goes back)
+	$(COMPOSE) -f docker-compose.yml -f docker-compose.go.yml up -d --build app
+	@$(MAKE) --no-print-directory wait
+	@echo "Organizer (Go server) ready at http://localhost:$(APP_PORT)"
 
 down: ## Stops all the containers, tunnel included (the data stays)
 	$(COMPOSE) --profile https --profile tunnel down
@@ -110,20 +115,24 @@ restore: confirm ## Restores a backup: make restore FILE=backups/organizer-....t
 	@$(MAKE) --no-print-directory wait
 
 # ---------- users ----------
-users: ## Lists the users
-	$(COMPOSE) exec -T app $(NODE) server/cli.js users
+# The maintenance commands: server/cli.js in the Node image, or with GO=1 the Go server's own subcommands (the image of
+# make up-go), e.g. make users GO=1.
+SERVER_CLI = $(if $(GO),/app/organizer,$(NODE) server/cli.js)
+
+users: ## Lists the users (GO=1 with the Go server, also for the commands below)
+	$(COMPOSE) exec -T app $(SERVER_CLI) users
 
 invite: ## Invite code (7 days) for a workspace: make invite [WS=2] (default: the first one)
-	$(COMPOSE) exec -T app $(NODE) server/cli.js invite $(WS)
+	$(COMPOSE) exec -T app $(SERVER_CLI) invite $(WS)
 
 workspaces: ## Lists the workspaces
-	$(COMPOSE) exec -T app $(NODE) server/cli.js workspaces
+	$(COMPOSE) exec -T app $(SERVER_CLI) workspaces
 
 access: ## Access log: logins and attempts (make access [N=200] [FAILED=1] for only the failed ones)
-	$(COMPOSE) exec -T app $(NODE) server/cli.js access $(or $(N),50) $(if $(FAILED),failed,)
+	$(COMPOSE) exec -T app $(SERVER_CLI) access $(or $(N),50) $(if $(FAILED),failed,)
 
 requests: ## API requests with a token or without login (make requests [N=200] [ONLY=anon|token|errors])
-	$(COMPOSE) exec -T app $(NODE) server/cli.js requests $(or $(N),50) $(ONLY)
+	$(COMPOSE) exec -T app $(SERVER_CLI) requests $(or $(N),50) $(ONLY)
 
 # ---------- bots ----------
 # The bots' agent: answers per hour, and the Claude model and effort of the bots without one chosen in the app.
@@ -144,11 +153,11 @@ agent-log: ## The last lines of the bots' agent log
 
 reset-password: ## New password for a user: make reset-password NAME=marco
 	@test -n "$(NAME)" || { echo "Usage: make reset-password NAME=username"; exit 1; }
-	$(COMPOSE) exec -T app $(NODE) server/cli.js reset-password $(NAME)
+	$(COMPOSE) exec -T app $(SERVER_CLI) reset-password $(NAME)
 
 make-admin: ## Makes someone admin of a workspace: make make-admin NAME=marco [WS=2]
 	@test -n "$(NAME)" || { echo "Usage: make make-admin NAME=username [WS=id]"; exit 1; }
-	$(COMPOSE) exec -T app $(NODE) server/cli.js make-admin $(NAME) $(WS)
+	$(COMPOSE) exec -T app $(SERVER_CLI) make-admin $(NAME) $(WS)
 
 # ---------- access from outside (Cloudflare Tunnel, no open ports) ----------
 tunnel: ## Access from the internet with your domain via Cloudflare Tunnel (token in .env, see docs/DEPLOY.md)

@@ -1,0 +1,10 @@
+# The Go server instead of the Node one, over docker-compose.yml: the same service (app), data volume or folder,
+# port and settings; only the image changes. `make up-go`, i.e.
+#   docker compose -f docker-compose.yml -f docker-compose.go.yml up -d --build app
+# `make up` goes back to the Node image on the same data.
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile.go
+    image: organizer-go:latest
