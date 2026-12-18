@@ -17,6 +17,7 @@ import (
 	_ "organizer/internal/folders"       // folders.js, folderstate.js
 	_ "organizer/internal/history"       // history.js (itemstate.js is db.ItemSnapshot)
 	_ "organizer/internal/mail"          // mail.js, maildata.js
+	_ "organizer/internal/mcp"           // Go only: the MCP server (/mcp) for agents and assistants
 	_ "organizer/internal/notifications" // notifications.js
 	_ "organizer/internal/push"          // push.js
 	_ "organizer/internal/thunderbird"   // thunderbird.js
