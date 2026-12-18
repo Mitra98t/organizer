@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"organizer/internal/accounts"
+	_ "organizer/internal/agents"
 	"organizer/internal/apitest"
 	_ "organizer/internal/core"
 	"organizer/internal/devices"
@@ -452,6 +453,10 @@ func TestTurningItOnForAnInstanceInUse(t *testing.T) {
 	}
 	anna := s.Register(invite(t, fede), "anna", pw)
 	_, tok := fede.Obj("POST", "/api/tokens", map[string]any{"name": "old script"})
+	// An agent is not a person: it has no device to approve and is never in the warning.
+	if st, _ := fede.Obj("POST", "/api/agents", map[string]any{"username": "scribe", "name": "Scribe"}); st != 200 {
+		t.Fatalf("agent: %d", st)
+	}
 	if st, _ := anna.Obj("PATCH", "/api/admin/devices/settings", map[string]any{"enabled": true}); st != 403 {
 		t.Errorf("a member turning it on: %d", st)
 	}
