@@ -108,6 +108,7 @@ func before(c *api.Ctx) bool {
 	if c.R.Method == "GET" || c.User == nil || c.WS == nil {
 		return false
 	}
+	sharing := false // the request shares or assigns something to someone (+name, ++name, assignee, shares)
 	switch c.Route.Method + " " + c.Route.Pattern {
 	case "POST /api/chat":
 		checkChat(c, channelRef(c, c.Body().Get("channel")), c.Body().Str("text", 4000))
@@ -128,15 +129,17 @@ func before(c *api.Ctx) bool {
 			}
 		}
 		checkTargets(c, ids)
+		sharing = len(ids) > 0
 	case "PUT /api/shares/:kind/:id":
 		var ids []int64
 		for _, v := range c.Body().Array("users") {
 			ids = append(ids, int64(util.JSNumber(v)))
 		}
 		checkTargets(c, ids)
+		sharing = len(ids) > 0
 	}
 	if c.User.Agent {
-		return approve(c)
+		return approve(c, sharing)
 	}
 	return false
 }
@@ -242,12 +245,15 @@ func isJSON(c *api.Ctx) bool {
 
 // approve: a change of an agent that waits for its owner (policy approve). The request is answered 403 with the
 // request's id (approval) until the owner answers; repeated after an allow, it goes through once.
-func approve(c *api.Ctx) bool {
+func approve(c *api.Ctx, sharing bool) bool {
 	a := Load(c.User.ID)
 	if a == nil {
 		return false
 	}
 	action := actionOf(c)
+	if sharing && action == "write" {
+		action = "share"
+	}
 	if !a.Policy.NeedsApproval(action) {
 		return false
 	}

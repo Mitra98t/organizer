@@ -598,7 +598,7 @@ func init() {
 	// Links picked by hand: items, documents, projects, contacts, entries (like the [[…]] and the #codes).
 	// Adding one: whoever sees the conversation (or the topic) and may write in the mail area — its owner, and
 	// those it is shared with, bots included (org mail link). Taking one away hides it for the owner too: only the
-	// owner, or a bot acting for them (given access to their mail, bot_access).
+	// owner, or one of the owner's agents that sees their things (actsFor).
 	api.Route("POST", "/api/mail/threads/:id/links", func(c *api.Ctx) any {
 		w := c.WS
 		b := c.Body()

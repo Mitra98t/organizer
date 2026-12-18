@@ -627,6 +627,13 @@ func TestApprovals(t *testing.T) {
 	}
 	_, e3 := bot.Obj("POST", "/api/entries", map[string]any{"text": "a third one"})
 	expect(t, "delete without asking now", status(t, bot, "DELETE", fmt.Sprintf("/api/entries/%v", e3["id"]), nil), 204)
+	// Sharing waits too, also written in the text (+fede shares with its owner).
+	if st, v := bot.Obj("POST", "/api/entries", map[string]any{"text": "for you +fede"}); st != 403 || v["status"] != "pending" {
+		t.Errorf("sharing in the text: %d %v", st, v)
+	}
+	if st, v := bot.Obj("PUT", fmt.Sprintf("/api/shares/entry/%v", e2["id"]), map[string]any{"users": []any{w.fedeID}}); st != 403 || v["status"] != "pending" {
+		t.Errorf("sharing: %d %v", st, v)
+	}
 
 	// The MCP server's way: Approve for an action, the decision used once.
 	a := agents.Load(botID)
