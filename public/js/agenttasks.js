@@ -329,7 +329,7 @@ function comments(D, t, fullc) {
   ];
 }
 
-const REASON = { schedule: 'scheduled', run_now: 'Run now', auto: 'by itself', manual: 'by the agent' };
+const REASON = { schedule: 'scheduled', run_now: 'Run now', auto: 'by itself', manual: 'started by hand' };
 function runs(D, t, fullc) {
   const list = fullc?.data?.runs;
   if (list == null) return h('p.muted', tr('Loading…'));

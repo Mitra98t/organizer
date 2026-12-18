@@ -94,7 +94,7 @@ export function agentAsks(list) {
 
 // A link someone asks me to accept: whose agent, with whom (me, my agent, a channel), in which direction.
 function peerLabel(D, l) {
-  if (l.peer_kind === 'person') return l.peer_id === D.me.id ? tr('you') : userName(l.peer_id);
+  if (l.peer_kind === 'person') return l.peer_id === D.me.id ? tr('you||object') : userName(l.peer_id);
   if (l.peer_kind === 'agent') {
     const a = agentById(D, l.peer_id);
     return a ? (a.owner_id === D.me.id ? tr('your agent {agent}', { agent: agentName(a) }) : tr('{agent} of {owner}', { agent: agentName(a), owner: userName(a.owner_id) })) : userName(l.peer_id);
@@ -167,7 +167,7 @@ function leftColumn(D, mine, on) {
       h('a.agent-item', { href: '#/agenti/board', class: on === 'board' ? 'on' : null, 'aria-current': on === 'board' ? 'page' : null },
         h('span.agent-av.ag-board', icon('cols')),
         h('span.agent-item-t', h('b', tr('All my tasks')),
-          h('span.muted', [trn(counts.open, '1 open', '{n} open'), counts.review && trn(counts.review, '1 to review', '{n} to review'), counts.blocked && trn(counts.blocked, '1 blocked', '{n} blocked')].filter(Boolean).join(' · ')))),
+          h('span.muted', [trn(counts.open, '1 open||tasks', '{n} open||tasks'), counts.review && trn(counts.review, '1 to review', '{n} to review'), counts.blocked && trn(counts.blocked, '1 blocked', '{n} blocked')].filter(Boolean).join(' · ')))),
       mine.length > 0 && h('div.agent-group.below', tr('Your agents')),
       mine.map(a => agentItem(D, a, a.id === on)),
       !mine.length && h('div.empty.ag-empty',
@@ -223,7 +223,7 @@ function detailHead(D, a) {
     h('span.grow'),
     h('div.ag-head-a',
       h('button.chip', { class: a.paused ? null : 'on', 'aria-pressed': String(!a.paused), onclick: () => patch({ paused: !a.paused }, a.paused ? tr('{name} active', { name: agentName(a) }) : tr('{name} paused', { name: agentName(a) })) },
-        icon(a.paused ? 'pause' : 'check'), a.paused ? tr('Paused') : tr('Active')),
+        icon(a.paused ? 'pause' : 'check'), a.paused ? tr('Paused') : tr('Active||agent')),
       h('button.icon-btn', { title: tr('Change name, description, where it runs'), 'aria-label': tr('Change'), onclick: edit }, icon('edit')),
       h('button.icon-btn', { title: tr('Delete the agent'), 'aria-label': tr('Delete'), onclick: del }, icon('trash'))));
 }
@@ -483,7 +483,7 @@ function linksPane(D, a) {
           : f.kind === 'agent' ? tr('Its owner is asked; until they accept nothing goes through.') : tr('The person is asked; until they accept nothing goes through.')),
         h('div.toolbar', h('span.grow'),
           h('button.btn.ghost', { onclick: () => { ui.linkForm = null; render(); } }, tr('Cancel')),
-          h('button.btn.primary', { onclick: openLink }, tr('Open the link')))),
+          h('button.btn.primary', { onclick: openLink }, tr('Open the link||agent')))),
   ];
 }
 
@@ -494,12 +494,12 @@ const mcpUrl = () => new URL('mcp', location.href.split('#')[0].replace(/index\.
 // Built here when the server has no GET /api/agents/:id/connect (or an older one): the same shapes the design gives.
 function localSnippets(url, token) {
   const auth = `Bearer ${token}`;
-  const json = file => `// ${file}\n${JSON.stringify({ mcpServers: { organizer: { httpUrl: url, headers: { Authorization: auth } } } }, null, 2)}`;
+  const json = JSON.stringify({ mcpServers: { organizer: { httpUrl: url, headers: { Authorization: auth } } } }, null, 2);
   return {
     claude: `claude mcp add --transport http organizer ${url} --header "Authorization: ${auth}"`,
     codex: `# ~/.codex/config.toml\n[mcp_servers.organizer]\nurl = "${url}"\nhttp_headers = { "Authorization" = "${auth}" }`,
-    qwen: json('~/.qwen/settings.json'),
-    gemini: json('~/.gemini/settings.json'),
+    qwen: json,
+    gemini: json,
     other: `URL:    ${url}  (MCP, Streamable HTTP)\nHeader: Authorization: ${auth}`,
   };
 }
@@ -571,7 +571,7 @@ function connectPane(D, a) {
       h('p.muted', { 'data-src': server ? 'server' : 'local' }, client === 'claude' ? tr('In a terminal, in the folder where you run Claude Code.')
         : client === 'codex' ? tr('In Codex\'s config file; then codex sees the organizer tools.')
           : client === 'other' ? tr('Any MCP client with Streamable HTTP and a header; a script can also call the REST API with the same token (docs/API.md).')
-            : tr('Merge it into the settings file (mcpServers).'))),
+            : tr('Merge it into {file} (its mcpServers), or the same file in the project\'s folder.', { file: client === 'qwen' ? '~/.qwen/settings.json' : '~/.gemini/settings.json' }))),
     h('section.ag-sec',
       h('h3', tr('When nobody is typing')),
       h('p.muted', tr('Scheduled tasks and Run now are started by the runner of the Organizer desktop app on your computer, with this agent\'s program; or by the agent itself when it asks for its tasks (inbox, task_list).'))),
@@ -591,7 +591,7 @@ function loadLog(a, more = false) {
   }).catch(() => { st.rows ??= []; st.more = false; }).finally(() => { st.loading = false; render(); });
 }
 
-const OUTCOME = s => (s >= 200 && s < 300 ? ['ok', tr('done')] : s === 403 ? ['refused', tr('refused')] : s === 429 ? ['limit', tr('over its pace')] : s === 401 ? ['refused', tr('not signed in')] : ['err', tr('error {status}', { status: s })]);
+const OUTCOME = s => (s >= 200 && s < 300 ? ['ok', tr('done||outcome')] : s === 403 ? ['refused', tr('refused||request')] : s === 429 ? ['limit', tr('over its pace')] : s === 401 ? ['refused', tr('not signed in')] : ['err', tr('error {status}', { status: s })]);
 
 function logPane(D, a) {
   const st = ui.agentLog?.[a.id];
