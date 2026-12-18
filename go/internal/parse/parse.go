@@ -54,7 +54,7 @@ var words = map[string]int{
 	"today": 0, "oggi": 0,
 	"tomorrow": 1, "tmr": 1, "domani": 1, "dmn": 1,
 	"dopodomani": 2,
-	"yesterday": -1, "ieri": -1,
+	"yesterday":  -1, "ieri": -1,
 }
 
 const sp = util.JSSpace

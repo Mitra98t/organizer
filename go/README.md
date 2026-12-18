@@ -40,6 +40,11 @@ internal/workspaces        workspaces.js
 internal/tokens            tokens.js (+ /api/info, /api/changelog)
 internal/accessapi         access-api.js
 internal/apitest           test server and clients
+internal/parse             public/js/parse.js, the quick bar's parser (vectors shared with the JS one: test/parse-vectors.json)
+internal/entries           api.js: entries, projects, inventory, shares, refs, backlinks, archive, categories
+internal/documents         api.js: documents, uploads, revisions, doc kinds, notes on documents
+internal/contacts          contacts.js
+internal/trash             trash.js
 ```
 
 ### Packages for the rest
@@ -50,9 +55,9 @@ the same time can call each other by a name known in advance.
 
 | Node | Go package | notes |
 |---|---|---|
-| api.js (entries, projects, items, shares, refs, backlinks, archive, categories) | `entries` | `api.Sync("entries", …)` |
-| api.js (documents, uploads, doc notes, doc kinds) | `documents` | `SaveUpload`, `SendStored`, `DownloadName` used by mail/history |
-| contacts.js | `contacts` | |
+| api.js (entries, projects, items, shares, refs, backlinks, archive, categories) | `entries` | ported; `api.Sync("entries", …)`; mail hooks below |
+| api.js (documents, uploads, doc notes, doc kinds) | `documents` | ported; `SaveUpload`, `SendStored`, `DownloadName` used by mail/history; `SendLinked` hook |
+| contacts.js | `contacts` | ported |
 | history.js | `history` | itemstate.js is already `db.ItemSnapshot` / `db.StateKey`; flushHistory is an `api.AfterWrite` |
 | folders.js, folderstate.js | `folders` | FVIS is already `vis.FVIS` |
 | transfer.js | `transfer` | |
@@ -63,13 +68,42 @@ the same time can call each other by a name known in advance.
 | notifications.js | `notifications` | the helpers of notify.js are in `notify` |
 | push.js | `push` | sets `notify.SendPush` |
 | feedback.js, feedback-export.js | `feedback` | |
-| trash.js | `trash` | cleanTrash (start-up + every 6 hours) is an `api.Startup` |
+| trash.js | `trash` | ported; cleanTrash (start-up + every 6 hours) is an `api.Startup` |
 | tour.js | `tour` | |
 | demo.js | `demo` | |
 | backup.js, snapshot.js | `backup` | `db.Migrate(d)` brings a restored file to the latest schema |
 | bots.js, botstate.js | `bots` | |
 | appicons.js | `appicons` | an `api.Static` |
 | cli.js | subcommands of the binary | |
+
+### Calls across modules (entries, documents, contacts, trash)
+
+The functions take the workspace (`*db.WS`, inside the caller's transaction when it opened one) and who acts
+(`*api.User`; texts written in the data, such as "reply received", are in `user.Lang`, the request's language: a
+module that acts for someone else, like the tour, builds a `User` with the request's `Lang`). Bodies are `util.Obj`.
+
+- `entries`: `GetEntry(w, id, uid)`, `EntryFor(w, id, user, level…)` (default "write"), `GetProject`, `GetItem`,
+  `CreateEntry(w, b, user) int64`, `UpdateEntry(w, e, b, user)`, `AddLog(w, entryID, userID, text, system)`,
+  `SyncEntryItems(w, entryID, user)`, `SyncEntryLinks(w, entryID)`, `BackfillLinks(w)`, `ShareTargets(w, names)
+  Targets{IDs, All, Unknown}`, `AddShares(w, kind, id, ids, all)`, `InsertId(res)`, `ActorName(user)`, `Plain(text)`
+  (a text for a notification), `CleanSubject`, `SHARE_TABLES`, `LINK_KINDS`, `KINDS`, `ARCHIVE_DAYS`.
+- `documents`: `SaveUpload(r) Upload{Stored, Size, Sha256, Mime}`, `SendStored(w, d, inline)`, `DownloadName(d)`,
+  `Disposition(name, inline)`, `DocKind(w, k)`, `DocKinds(w)`, `IsJsonRequest(c)`, `INLINE_OK`, `MIME_EXT`,
+  `Extname` (Node's path.extname), `RandomName()`, `FileOf(stored)`, `MaxUpload()`.
+- `trash`: `Purge(w, cond, only)`, `PurgeExpired(w)`, `FileKept(w, stored)` (history.js fileKept, needed here).
+- `parse`: `ParseQuick`, `ParseDate`, `ExtractCodes`, `ParseShares`, `ShareToken`, `IsYmd`, `Today`, `AddDays`,
+  `CODE_OK`, `ALL`, `EVENTUALLY`.
+
+Hooks, because the module that has the code imports the one that needs it (Go has no import cycles):
+
+- `mail` must set, in its `init`, `entries.EnsureEntryThread = func(w, e *db.Row) int64` (maildata ensureEntryThread:
+  returns the thread id), `entries.AutoLink = func(w, threadID, uid, text)`, `entries.RelinkItem = func(w, itemID)`,
+  `entries.EnsureTopic = func(w, threadID)`. Until then a mail entry has no conversation and nothing is linked.
+- `folders` must set `documents.SendLinked = func(c *api.Ctx, d *db.Row, inline bool, name string)` (folders.js
+  sendLinked); until then a document in a connected folder answers 404.
+
+`internal/entries/differential_test.go` sends the same requests to the Node server and to this one and compares the
+answers, the notifications and the tables: extend it when porting something that changes entries or documents.
 
 `cmd/organizer/testdata/node-routes.txt` lists every Node route with its file; `go test -v -run TestRoutesAsInNode
 ./cmd/organizer` prints those still to port. `TestRoutesAreNotAmbiguous` fails if two routes of one method can
