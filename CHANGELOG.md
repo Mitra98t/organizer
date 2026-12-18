@@ -3,6 +3,9 @@
 What's new in each version, most recent first. Versions are the git tags (`v0.7`, `v0.6.2`…); the number in `package.json` is the same.
 Updating needs nothing by hand: the database migrates by itself at startup (the schema version is given when it changes).
 
+## 0.35.0-rc.5 — 2026-12-18
+- **Connected folders don't vanish for a moment**: the CLI writes its settings and its list of folders whole (a new file renamed over the old one), so `org files run` never reads a half-written list while `org files connect` saves it and takes it for "no folders".
+
 ## 0.35.0-rc.4 — 2026-12-18
 - **The trash keeps its documents**: a document in the trash can no longer be downloaded through its link; restored, it can again.
 - **Mail topics keep their number**: a topic or conversation deleted for good no longer gives its number to a new one, so a link like `#/t/12` or an old notification never leads to another topic. Schema version 36.

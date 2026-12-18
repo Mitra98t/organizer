@@ -15,10 +15,18 @@ export function loadConfig() {
   }
 }
 
+// Written whole or not at all: a new file next to it, then renamed over it. Whoever reads it at that moment (org files
+// run reads folders.json while org files connect writes it) finds the old one or the new one, never half of one.
+export function writeAtomic(file, text) {
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, text, { mode: 0o600 });
+  fs.chmodSync(tmp, 0o600);
+  fs.renameSync(tmp, file);
+}
+
 export function saveConfig(cfg) {
   fs.mkdirSync(DIR, { recursive: true, mode: 0o700 });
-  fs.writeFileSync(CONFIG_FILE, `${JSON.stringify(cfg, null, 2)}\n`, { mode: 0o600 });
-  fs.chmodSync(CONFIG_FILE, 0o600);
+  writeAtomic(CONFIG_FILE, `${JSON.stringify(cfg, null, 2)}\n`);
 }
 
 export const removeConfig = () => fs.rmSync(CONFIG_FILE, { force: true });
