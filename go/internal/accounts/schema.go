@@ -244,4 +244,20 @@ var MIGRATIONS = []db.Migration{
 	{SQL: `
   ALTER TABLE users ADD COLUMN agent_conf TEXT;
   `},
+	// v10: personal agents (package agents, docs/design/AGENTS.md). kind 'agent' (the bots of 0.34, converted by
+	// agentsFrom034), always with an owner; description (what it is for, shown to its owner's other agents), vendor
+	// (claude, codex, qwen…: a label), policy (JSON, package agents/policy: what it may do), paused. The agents'
+	// usernames are unique per workspace like the bots' were. workspaces.agent_rules: the ceiling its admins set for
+	// every agent (JSON; NULL = the defaults). agent_conf stays, unread, for a rollback to 0.35.
+	{SQL: `
+  ALTER TABLE users ADD COLUMN description TEXT NOT NULL DEFAULT '';
+  ALTER TABLE users ADD COLUMN vendor TEXT NOT NULL DEFAULT '';
+  ALTER TABLE users ADD COLUMN policy TEXT;
+  ALTER TABLE users ADD COLUMN paused INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE workspaces ADD COLUMN agent_rules TEXT;
+  DROP INDEX users_person_name;
+  DROP INDEX users_bot_name;
+  CREATE UNIQUE INDEX users_person_name ON users(username COLLATE NOCASE) WHERE kind NOT IN ('bot', 'agent');
+  CREATE UNIQUE INDEX users_agent_name ON users(username COLLATE NOCASE, workspace_id) WHERE kind IN ('bot', 'agent');
+  `, Step: agentsFrom034},
 }

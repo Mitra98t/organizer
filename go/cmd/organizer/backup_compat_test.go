@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"organizer/internal/accounts"
@@ -91,6 +92,14 @@ func TestBackupsBetweenNodeAndGo(t *testing.T) {
 	var out map[string]any
 	json.Unmarshal(data, &out)
 	n.stop()
+	// Go's schema ahead of Node's (Go's own migrations, the agents): Node refuses Go's backups as any of a newer
+	// version, the way back to Node is the data folder of before (see go/README.md, Migrations).
+	if v := version(t, filepath.Join(dir, "organizer.db")); v < db.SchemaVersion {
+		if st != 400 || !strings.Contains(string(data), "newer version") {
+			t.Fatalf("node restore of go's newer backup: %d %s", st, data)
+		}
+		return
+	}
 	if st != 200 || out["users"] != 1.0 {
 		t.Fatalf("node restore of go's backup: %d %s", st, data)
 	}
