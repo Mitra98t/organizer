@@ -15,6 +15,7 @@ import (
 	"organizer/internal/config"
 	"organizer/internal/core"
 	"organizer/internal/db"
+	"organizer/internal/devices"
 	"organizer/internal/util"
 )
 
@@ -87,7 +88,8 @@ func init() {
 		if name == "" {
 			util.Fail(400, `Give the token a name (e.g. "telegram bot")`)
 		}
-		t := accounts.CreateAPIToken(c.User.ID, name, wsID)
+		// Listed under the device it is made from, and dies with it (with approved devices: only from one).
+		t := accounts.CreateAPITokenOn(c.User.ID, name, wsID, devices.ForToken(c))
 		access.Log(c.R, "token_created", access.Who{UserID: c.User.ID, Username: c.User.Username})
 		return t
 	}, api.NoWS)
@@ -96,11 +98,14 @@ func init() {
 	api.Route("POST", "/api/auth/token", func(c *api.Ctx) any {
 		b := c.Body()
 		u := core.CheckLogin(c.R, b)
+		// With approved devices the program must be one (hello, then paired from the app: its `dev` cookie), like a
+		// browser signing in.
+		dev := devices.ForLogin(c, u.Int("id"))
 		name := b.Str("name", 60)
 		if name == "" {
 			name = "cli"
 		}
-		t := accounts.CreateAPIToken(u.Int("id"), name, 0)
+		t := accounts.CreateAPITokenOn(u.Int("id"), name, 0, dev)
 		access.Log(c.R, "login", access.Who{UserID: u.Int("id"), Username: b.Get("username")})
 		access.Log(c.R, "token_created", access.Who{UserID: u.Int("id"), Username: b.Get("username")})
 		return t.Clone().Set("user", accounts.GetAccount(u.Get("id")))

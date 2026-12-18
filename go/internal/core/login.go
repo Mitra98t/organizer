@@ -12,6 +12,7 @@ import (
 	"organizer/internal/api"
 	"organizer/internal/auth"
 	"organizer/internal/db"
+	"organizer/internal/devices"
 	"organizer/internal/events"
 	"organizer/internal/util"
 )
@@ -94,12 +95,12 @@ func CheckLogin(r *http.Request, b util.Obj) *db.Row {
 }
 
 // login opens a new session: the active workspace is the last one used (or the one given, e.g. after an invite;
-// -1 = the default).
-func login(c *api.Ctx, userID, wsID int64) any {
+// -1 = the default). deviceID: the device the session is bound to (0 = none, see devices).
+func login(c *api.Ctx, userID, wsID, deviceID int64) any {
 	if wsID < 0 {
 		wsID = accounts.DefaultWorkspace(userID)
 	}
-	c.W.Header().Add("Set-Cookie", auth.SessionCookie(c.R, accounts.CreateSession(userID, wsID)))
+	c.W.Header().Add("Set-Cookie", auth.SessionCookie(c.R, accounts.CreateSessionOn(userID, wsID, deviceID)))
 	if wsID != 0 {
 		accounts.Acc.Exec("UPDATE users SET last_workspace_id = ? WHERE id = ?", wsID, userID)
 	}
@@ -223,12 +224,15 @@ func init() {
 		}
 		ws := accounts.CreateWorkspace(name, id)
 		access.Log(c.R, "setup", access.Who{UserID: id, Username: u.username})
-		return login(c, id, ws.Int("id"))
+		// The device that creates the first account is approved for it.
+		return login(c, id, ws.Int("id"), devices.AtSetup(c, id))
 	}, api.AuthNone)
 
 	api.Route("POST", "/api/login", func(c *api.Ctx) any {
 		b := c.Body()
 		u := CheckLogin(c.R, b)
+		// With approved devices: only on a device approved for this account (a password alone is not enough).
+		dev := devices.ForLogin(c, u.Int("id"))
 		// Logging in with an invite code: whoever already has an account also joins the new workspace.
 		var inv *db.Row
 		if b.Truthy("code") {
@@ -242,7 +246,7 @@ func init() {
 		if inv != nil {
 			wsID = acceptInvite(inv, u.Int("id")).Int("id")
 		}
-		return login(c, u.Int("id"), wsID)
+		return login(c, u.Int("id"), wsID, dev)
 	}, api.AuthNone)
 
 	api.Route("GET", "/api/invites/:code", func(c *api.Ctx) any {
@@ -262,6 +266,7 @@ func init() {
 			NoteFailure(key)
 			util.Fail(400, "Invalid or expired invite")
 		}
+		devices.CheckRegister(c)
 		u := newAccount(b)
 		var id int64
 		accounts.Atx(func(q db.Q) { id = insertAccount(q, u) })
@@ -270,7 +275,9 @@ func init() {
 			util.Fail(400, "Invalid or expired invite")
 		}
 		access.Log(c.R, "register", access.Who{UserID: id, Username: u.username})
-		return login(c, id, acceptInvite(inv, id).Int("id"))
+		ws := acceptInvite(inv, id).Int("id")
+		// The invite is the trust: the device that registers with it is approved for the new account.
+		return login(c, id, ws, devices.AtRegister(c, id, inv.Int("created_by")))
 	}, api.AuthNone)
 
 	// Invite opened by someone who is already in the app.
