@@ -126,6 +126,7 @@ cargo test --lib                 # servers.json, address normalization, folder w
                                  # folders' rules (paths, links, hidden names, "name (2).ext", unmounted)
 cargo test --test folders_e2e    # the connected folders against the Go server: `make go-build` first (in the repo's
                                  # root; ORGANIZER_SERVER_BIN for another server binary). Without it the test skips
+cargo test --lib -- --ignored keychain   # the system keychain itself (a test entry, removed at the end)
 cargo tauri icon ../../public/icons/icon.svg -o icons   # after changing the app's icon
 ```
 
