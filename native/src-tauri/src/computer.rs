@@ -199,13 +199,13 @@ struct Stream {
 /// An account being served: its token and its connections.
 struct Live {
     token: String,
-    stop: CancellationToken, // the parent of all its connections
+    stop: CancellationToken,       // the parent of all its connections
     streams: HashMap<i64, Stream>, // workspace → its stream
     connected: bool,
     error: Option<StreamError>,
     problems: HashMap<i64, &'static str>, // folder → the last refusal
-    picking: Option<PickJob>, // the latest "pick": a new one replaces it, "unpick" drops it
-    dialog: bool,            // the folder dialog is open
+    picking: Option<PickJob>,             // the latest "pick": a new one replaces it, "unpick" drops it
+    dialog: bool,                         // the folder dialog is open
 }
 
 struct Inner {
@@ -244,7 +244,10 @@ struct ApiError {
 
 impl Api {
     fn req(&self, method: Method, path: &str, ws: Option<i64>) -> RequestBuilder {
-        let url = self.base.join(&format!("api/{path}")).unwrap_or_else(|_| self.base.clone());
+        let url = self
+            .base
+            .join(&format!("api/{path}"))
+            .unwrap_or_else(|_| self.base.clone());
         let r = self
             .http
             .request(method, url)
@@ -264,13 +267,26 @@ impl Api {
         }
         let res = match timeout(CALL_TIME, r.send()).await {
             Ok(Ok(res)) => res,
-            Ok(Err(e)) => return Err(ApiError { status: 0, message: e.to_string() }),
-            Err(_) => return Err(ApiError { status: 0, message: "The server does not answer".into() }),
+            Ok(Err(e)) => {
+                return Err(ApiError {
+                    status: 0,
+                    message: e.to_string(),
+                })
+            }
+            Err(_) => {
+                return Err(ApiError {
+                    status: 0,
+                    message: "The server does not answer".into(),
+                })
+            }
         };
         if !res.status().is_success() {
             return Err(error_of(res).await);
         }
-        let text = res.text().await.map_err(|e| ApiError { status: 0, message: e.to_string() })?;
+        let text = res.text().await.map_err(|e| ApiError {
+            status: 0,
+            message: e.to_string(),
+        })?;
         Ok(serde_json::from_str(&text).unwrap_or(Value::Null))
     }
 }
@@ -320,7 +336,10 @@ async fn listen(
     let mut wait = FIRST_WAIT;
     while !stop.is_cancelled() {
         let Some(p) = path() else { return };
-        let send = api.req(Method::GET, &p, ws).header(header::ACCEPT, "text/event-stream").send();
+        let send = api
+            .req(Method::GET, &p, ws)
+            .header(header::ACCEPT, "text/event-stream")
+            .send();
         let res = tokio::select! {
             r = timeout(SILENCE, send) => r,
             _ = stop.cancelled() => return,
@@ -355,7 +374,11 @@ async fn listen(
 
 /// The events of one connection: true when it is lost (to open it again), false when it is over (stop, or on_event
 /// said so).
-async fn read_events(mut r: Response, stop: &CancellationToken, on_event: &mut impl FnMut(&str, Value) -> bool) -> bool {
+async fn read_events(
+    mut r: Response,
+    stop: &CancellationToken,
+    on_event: &mut impl FnMut(&str, Value) -> bool,
+) -> bool {
     let mut buf: Vec<u8> = vec![];
     loop {
         let chunk = tokio::select! {
@@ -422,10 +445,6 @@ impl Sharing {
         Arc::new(s)
     }
 
-    pub fn host(&self) -> &str {
-        &self.host
-    }
-
     fn log(&self, text: impl Into<String>) {
         let text = text.into();
         eprintln!("[folders] {text}");
@@ -456,11 +475,23 @@ impl Sharing {
     /// The servers whose folders are served when the app starts (their tokens are in the keychain).
     pub fn enabled_servers(&self) -> Vec<String> {
         let inner = self.inner.lock().unwrap();
-        inner.config.accounts.iter().filter(|a| a.enabled).map(|a| a.server.clone()).collect()
+        inner
+            .config
+            .accounts
+            .iter()
+            .filter(|a| a.enabled)
+            .map(|a| a.server.clone())
+            .collect()
     }
 
     /// Sharing turned on: remembered, and started with this token.
-    pub fn enable(self: &Arc<Self>, server: &str, user: &str, token: String, token_id: Option<i64>) -> Result<(), String> {
+    pub fn enable(
+        self: &Arc<Self>,
+        server: &str,
+        user: &str,
+        token: String,
+        token_id: Option<i64>,
+    ) -> Result<(), String> {
         {
             let mut inner = self.inner.lock().unwrap();
             if inner.config.account(server).is_none() {
@@ -486,7 +517,9 @@ impl Sharing {
         if let Some(live) = inner.live.remove(server) {
             live.stop.cancel();
         }
-        let Some(a) = inner.config.account_mut(server) else { return Ok(None) };
+        let Some(a) = inner.config.account_mut(server) else {
+            return Ok(None);
+        };
         a.enabled = false;
         let id = a.token_id.take();
         inner.config.save(&self.file)?;
@@ -551,7 +584,12 @@ impl Sharing {
     fn sync_streams(self: &Arc<Self>, server: &str) {
         let mut inner = self.inner.lock().unwrap();
         let mut groups: BTreeMap<i64, Vec<i64>> = BTreeMap::new();
-        for f in inner.config.account(server).map(|a| a.folders.as_slice()).unwrap_or_default() {
+        for f in inner
+            .config
+            .account(server)
+            .map(|a| a.folders.as_slice())
+            .unwrap_or_default()
+        {
             groups.entry(f.workspace).or_default().push(f.id);
         }
         inner.generation += 1;
@@ -568,7 +606,11 @@ impl Sharing {
             keep
         });
         for (ws, ids) in groups {
-            if live.streams.get(&ws).is_some_and(|s| ids.iter().all(|i| s.ids.contains(i))) {
+            if live
+                .streams
+                .get(&ws)
+                .is_some_and(|s| ids.iter().all(|i| s.ids.contains(i)))
+            {
                 continue;
             }
             if let Some(old) = live.streams.remove(&ws) {
@@ -586,7 +628,8 @@ impl Sharing {
                 },
             );
             let (me, server) = (self.clone(), server.to_string());
-            self.rt.spawn(async move { me.serve(server, ws, generation, stop).await });
+            self.rt
+                .spawn(async move { me.serve(server, ws, generation, stop).await });
         }
     }
 
@@ -598,7 +641,8 @@ impl Sharing {
         let folders: Vec<Folder> = {
             let inner = self.inner.lock().unwrap();
             let a = inner.config.account(&server);
-            a.map(|a| a.folders.iter().filter(|f| f.workspace == ws).cloned().collect()).unwrap_or_default()
+            a.map(|a| a.folders.iter().filter(|f| f.workspace == ws).cloned().collect())
+                .unwrap_or_default()
         };
         for f in folders {
             let me = self.clone();
@@ -623,18 +667,31 @@ impl Sharing {
         let names = || {
             let inner = self.inner.lock().unwrap();
             let a = inner.config.account(&server);
-            a.map(|a| a.folders.iter().filter(|f| f.workspace == ws).map(|f| f.name.clone()).collect::<Vec<_>>().join(", "))
-                .unwrap_or_default()
+            a.map(|a| {
+                a.folders
+                    .iter()
+                    .filter(|f| f.workspace == ws)
+                    .map(|f| f.name.clone())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            })
+            .unwrap_or_default()
         };
         let on_state = |c: Conn| {
             let text = match &c {
                 Conn::Up => format!("{} connected", names()),
-                Conn::Down(why) => format!("{}: connection lost, trying again{}", names(), why.as_ref().map(|w| format!(" ({w})")).unwrap_or_default()),
+                Conn::Down(why) => format!(
+                    "{}: connection lost, trying again{}",
+                    names(),
+                    why.as_ref().map(|w| format!(" ({w})")).unwrap_or_default()
+                ),
                 Conn::Refused(status, msg) => format!("{}: refused ({status}): {msg}", names()),
             };
             self.log(text);
             let mut inner = self.inner.lock().unwrap();
-            let Some(live) = inner.live.get_mut(&server) else { return };
+            let Some(live) = inner.live.get_mut(&server) else {
+                return;
+            };
             let up = matches!(c, Conn::Up);
             match c {
                 Conn::Up => live.error = None,
@@ -648,9 +705,17 @@ impl Sharing {
         let on_event = |kind: &str, data: Value| -> bool {
             match kind {
                 "hello" => {
-                    let ids: HashSet<i64> = data["ids"].as_array().map(|a| a.iter().filter_map(Value::as_i64).collect()).unwrap_or_default();
+                    let ids: HashSet<i64> = data["ids"]
+                        .as_array()
+                        .map(|a| a.iter().filter_map(Value::as_i64).collect())
+                        .unwrap_or_default();
                     let mut inner = self.inner.lock().unwrap();
-                    if let Some(s) = inner.live.get_mut(&server).and_then(|l| l.streams.get_mut(&ws)).filter(|s| s.generation == generation) {
+                    if let Some(s) = inner
+                        .live
+                        .get_mut(&server)
+                        .and_then(|l| l.streams.get_mut(&ws))
+                        .filter(|s| s.generation == generation)
+                    {
                         s.served = ids;
                     }
                     true
@@ -669,7 +734,10 @@ impl Sharing {
                             name = Some(a.folders.remove(i).name);
                         }
                     }
-                    let left = inner.config.account(&server).is_some_and(|a| a.folders.iter().any(|f| f.workspace == ws));
+                    let left = inner
+                        .config
+                        .account(&server)
+                        .is_some_and(|a| a.folders.iter().any(|f| f.workspace == ws));
                     self.save(&inner);
                     drop(inner);
                     if let Some(n) = name {
@@ -706,13 +774,21 @@ impl Sharing {
 
     fn folder(&self, server: &str, ws: i64, id: i64) -> Option<Folder> {
         let inner = self.inner.lock().unwrap();
-        inner.config.account(server)?.folders.iter().find(|f| f.id == id && f.workspace == ws).cloned()
+        inner
+            .config
+            .account(server)?
+            .folders
+            .iter()
+            .find(|f| f.id == id && f.workspace == ws)
+            .cloned()
     }
 
     /// A request: answered off the stream (a slow file server never holds the others up).
     fn on_job(self: &Arc<Self>, server: &str, ws: i64, job: Value) {
         let Some(api) = self.api(server) else { return };
-        let Some(id) = job["id"].as_str().map(String::from) else { return };
+        let Some(id) = job["id"].as_str().map(String::from) else {
+            return;
+        };
         let folder = job["folder"].as_i64().and_then(|f| self.folder(server, ws, f));
         let stop = {
             let inner = self.inner.lock().unwrap();
@@ -731,13 +807,19 @@ impl Sharing {
                         .unwrap_or_else(|_| Err(problem("failed")))
                 }
             };
-            let name = folder.as_ref().map(|f| f.name.clone()).unwrap_or_else(|| job["folder"].to_string());
+            let name = folder
+                .as_ref()
+                .map(|f| f.name.clone())
+                .unwrap_or_else(|| job["folder"].to_string());
             match &out {
                 Ok(Answer::Json(v)) if op == "write" || op == "mkdir" => {
                     me.log(format!("+ {name}/{}", v["path"].as_str().unwrap_or("")));
                 }
                 Err(p) if p.code == "failed" || p.code == "denied" => {
-                    me.log(format!("{name}: {op}: {}", if p.detail.is_empty() { p.code } else { &p.detail }));
+                    me.log(format!(
+                        "{name}: {op}: {}",
+                        if p.detail.is_empty() { p.code } else { &p.detail }
+                    ));
                 }
                 _ => {}
             }
@@ -749,7 +831,7 @@ impl Sharing {
                     Ok(_) => me.note(&server, f.id, None),
                 }
             }
-            reply(&api, ws, &id, out, &me).await;
+            reply(&api, ws, &id, out, &me, &server).await;
         });
     }
 
@@ -764,7 +846,9 @@ impl Sharing {
         );
         let on_state = |c: Conn| {
             let mut inner = self.inner.lock().unwrap();
-            let Some(live) = inner.live.get_mut(&server) else { return };
+            let Some(live) = inner.live.get_mut(&server) else {
+                return;
+            };
             live.connected = matches!(c, Conn::Up);
             match c {
                 Conn::Up => live.error = None,
@@ -819,7 +903,9 @@ impl Sharing {
         loop {
             let first = {
                 let mut inner = self.inner.lock().unwrap();
-                let Some(live) = inner.live.get_mut(&server) else { return };
+                let Some(live) = inner.live.get_mut(&server) else {
+                    return;
+                };
                 match live.picking.clone() {
                     Some(p) => p,
                     None => {
@@ -843,7 +929,10 @@ impl Sharing {
                         write: first.write,
                     };
                     let picker = self.picker.clone().unwrap();
-                    Ok(tokio::task::spawn_blocking(move || picker(&prompt)).await.ok().flatten())
+                    Ok(tokio::task::spawn_blocking(move || picker(&prompt))
+                        .await
+                        .ok()
+                        .flatten())
                 }
                 Err(e) => Err(e.message),
             };
@@ -851,7 +940,9 @@ impl Sharing {
             // person gave up in the app, or 5 minutes passed): then the choice goes nowhere.
             let job = {
                 let mut inner = self.inner.lock().unwrap();
-                let Some(live) = inner.live.get_mut(&server) else { return };
+                let Some(live) = inner.live.get_mut(&server) else {
+                    return;
+                };
                 live.picking.take()
             };
             let Some(job) = job else { continue };
@@ -871,7 +962,10 @@ impl Sharing {
                     }
                 },
             };
-            if let Err(e) = api.call(Method::POST, &format!("folders/pick/{}", job.id), None, Some(answer)).await {
+            if let Err(e) = api
+                .call(Method::POST, &format!("folders/pick/{}", job.id), None, Some(answer))
+                .await
+            {
                 if e.status != 404 {
                     self.log(format!("Connect a folder: {}", e.message)); // 404: too late
                 }
@@ -881,27 +975,43 @@ impl Sharing {
 
     /// The folder chosen in the window: registered in the workspace with its own name ("name (2)" when the person
     /// has one so called already; the same folder connected again keeps its name).
-    async fn choose(self: &Arc<Self>, api: &Api, server: &str, job: &PickJob, dir: PathBuf) -> Result<Value, (&'static str, String)> {
+    async fn choose(
+        self: &Arc<Self>,
+        api: &Api,
+        server: &str,
+        job: &PickJob,
+        dir: PathBuf,
+    ) -> Result<Value, (&'static str, String)> {
         let failed = |e: String| ("failed", e);
         let real = fs::canonicalize(&dir).map_err(|e| failed(e.to_string()))?;
         if foldershare::too_much(&real) {
             return Err(("whole", String::new()));
         }
         let ws = Some(job.workspace);
-        let me = api.call(Method::GET, "me", ws, None).await.map_err(|e| failed(e.message))?;
+        let me = api
+            .call(Method::GET, "me", ws, None)
+            .await
+            .map_err(|e| failed(e.message))?;
         let uid = me["user"]["id"].as_i64();
         let here = {
             let inner = self.inner.lock().unwrap();
             inner
                 .config
                 .account(server)
-                .and_then(|a| a.folders.iter().find(|f| f.workspace == job.workspace && f.path == real))
+                .and_then(|a| {
+                    a.folders
+                        .iter()
+                        .find(|f| f.workspace == job.workspace && f.path == real)
+                })
                 .map(|f| f.name.clone())
         };
         let name = match here {
             Some(n) => n,
             None => {
-                let list = api.call(Method::GET, "folders", ws, None).await.map_err(|e| failed(e.message))?;
+                let list = api
+                    .call(Method::GET, "folders", ws, None)
+                    .await
+                    .map_err(|e| failed(e.message))?;
                 let taken: HashSet<String> = list
                     .as_array()
                     .map(|l| {
@@ -911,7 +1021,10 @@ impl Sharing {
                             .collect()
                     })
                     .unwrap_or_default();
-                let base = real.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "Folder".into());
+                let base = real
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| "Folder".into());
                 (1..)
                     .map(|n| if n == 1 { base.clone() } else { format!("{base} ({n})") })
                     .find(|x| !taken.contains(&x.to_lowercase()))
@@ -919,7 +1032,12 @@ impl Sharing {
             }
         };
         let r = api
-            .call(Method::POST, "folders", ws, Some(json!({ "name": name, "host": self.host, "write": job.write })))
+            .call(
+                Method::POST,
+                "folders",
+                ws,
+                Some(json!({ "name": name, "host": self.host, "write": job.write })),
+            )
             .await
             .map_err(|e| failed(e.message))?;
         let (Some(id), Some(name)) = (r["id"].as_i64(), r["name"].as_str()) else {
@@ -927,11 +1045,15 @@ impl Sharing {
         };
         let mounted = {
             let r = real.clone();
-            tokio::task::spawn_blocking(move || foldershare::is_mounted(&r)).await.unwrap_or(false)
+            tokio::task::spawn_blocking(move || foldershare::is_mounted(&r))
+                .await
+                .unwrap_or(false)
         };
         {
             let mut inner = self.inner.lock().unwrap();
-            let Some(a) = inner.config.account_mut(server) else { return Err(failed("sharing turned off".into())) };
+            let Some(a) = inner.config.account_mut(server) else {
+                return Err(failed("sharing turned off".into()));
+            };
             a.folders.retain(|f| !(f.id == id && f.workspace == job.workspace));
             a.folders.push(Folder {
                 id,
@@ -956,7 +1078,11 @@ impl Sharing {
         let ws = {
             let inner = self.inner.lock().unwrap();
             let a = inner.config.account(server).ok_or("Not shared")?;
-            a.folders.iter().find(|f| f.id == id).map(|f| f.workspace).ok_or("Folder not found")?
+            a.folders
+                .iter()
+                .find(|f| f.id == id)
+                .map(|f| f.workspace)
+                .ok_or("Folder not found")?
         };
         if let Some(api) = self.api(server) {
             if let Err(e) = api.call(Method::DELETE, &format!("folders/{id}"), Some(ws), None).await {
@@ -1003,7 +1129,10 @@ impl Sharing {
             inner.config.save(&self.file)?;
         }
         // The CLI's file as the CLI writes it (atomic, readable only by its owner).
-        let text = format!("{}\n", serde_json::to_string_pretty(&json!({ "folders": rest })).unwrap());
+        let text = format!(
+            "{}\n",
+            serde_json::to_string_pretty(&json!({ "folders": rest })).unwrap()
+        );
         let tmp = file.with_extension(format!("json.{}.tmp", std::process::id()));
         fs::write(&tmp, text).map_err(|e| e.to_string())?;
         #[cfg(unix)]
@@ -1024,7 +1153,13 @@ impl Sharing {
     /// page.
     pub fn path_of(&self, server: &str, id: i64) -> Option<PathBuf> {
         let inner = self.inner.lock().unwrap();
-        inner.config.account(server)?.folders.iter().find(|f| f.id == id).map(|f| f.path.clone())
+        inner
+            .config
+            .account(server)?
+            .folders
+            .iter()
+            .find(|f| f.id == id)
+            .map(|f| f.path.clone())
     }
 
     pub fn status(&self, server: &str) -> Status {
@@ -1039,7 +1174,11 @@ impl Sharing {
                     .map(|f| FolderStatus {
                         id: f.id,
                         name: f.name.clone(),
-                        place: f.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
+                        place: f
+                            .path
+                            .file_name()
+                            .map(|n| n.to_string_lossy().into_owned())
+                            .unwrap_or_default(),
                         write: f.write,
                         workspace: f.workspace,
                         online: live
@@ -1076,14 +1215,24 @@ impl Sharing {
 
 /// A write: the new file made here first (never over another one), then its bytes from the server. Anything short of
 /// the whole file removes it: only the file made here, nobody else's.
-async fn write(api: &Api, ws: i64, id: &str, f: &Folder, job: &Value, stop: &CancellationToken) -> Result<Answer, Problem> {
+async fn write(
+    api: &Api,
+    ws: i64,
+    id: &str,
+    f: &Folder,
+    job: &Value,
+    stop: &CancellationToken,
+) -> Result<Answer, Problem> {
     let (f, job2) = (f.clone(), job.clone());
     let (file, disk, rel, size) = tokio::task::spawn_blocking(move || foldershare::prepare_write(&f, &job2))
         .await
         .unwrap_or_else(|_| Err(problem("failed")))?;
     let mut out = tokio::fs::File::from_std(file);
     let work = async {
-        let failed = |e: String| Problem { code: "failed", detail: e };
+        let failed = |e: String| Problem {
+            code: "failed",
+            detail: e,
+        };
         let mut res = api
             .req(Method::GET, &format!("folders/jobs/{id}/data"), Some(ws))
             .send()
@@ -1126,8 +1275,9 @@ async fn write(api: &Api, ws: i64, id: &str, f: &Folder, job: &Value, stop: &Can
 }
 
 /// The answer to a request: an object, the bytes of a piece, or the word of what went wrong. 404: the server gave up
-/// (time limit, or the person left): dropped.
-async fn reply(api: &Api, ws: i64, id: &str, out: Result<Answer, Problem>, sharing: &Sharing) {
+/// (time limit, or the person left): dropped. 401: the token was revoked while its stream stayed open (the server
+/// checks it only when a stream opens): the card says so.
+async fn reply(api: &Api, ws: i64, id: &str, out: Result<Answer, Problem>, sharing: &Sharing, server: &str) {
     let req = api.req(Method::POST, &format!("folders/jobs/{id}"), Some(ws));
     let req = match out {
         Ok(Answer::Bytes(b)) => req.header(header::CONTENT_TYPE, "application/octet-stream").body(b),
@@ -1138,7 +1288,19 @@ async fn reply(api: &Api, ws: i64, id: &str, out: Result<Answer, Problem>, shari
     };
     match timeout(CALL_TIME, req.send()).await {
         Ok(Ok(r)) if r.status().is_success() || r.status().as_u16() == 404 => {}
-        Ok(Ok(r)) => sharing.log(format!("answer refused: {}", error_of(r).await.message)),
+        Ok(Ok(r)) => {
+            let e = error_of(r).await;
+            sharing.log(format!("answer refused: {}", e.message));
+            if e.status == 401 {
+                let mut inner = sharing.inner.lock().unwrap();
+                if let Some(live) = inner.live.get_mut(server) {
+                    live.error = Some(StreamError {
+                        status: 401,
+                        message: e.message,
+                    });
+                }
+            }
+        }
         Ok(Err(e)) => sharing.log(format!("answer not sent: {e}")),
         Err(_) => sharing.log("answer not sent: the server does not answer"),
     }
@@ -1201,20 +1363,32 @@ mod tests {
         let back = Config::load(&file);
         assert_eq!(back.accounts[0].folders, c.accounts[0].folders);
         assert_eq!(back.accounts[0].token_id, Some(7));
-        assert!(!fs::read_to_string(&file).unwrap().contains("org_"), "no token in the file");
+        assert!(
+            !fs::read_to_string(&file).unwrap().contains("org_"),
+            "no token in the file"
+        );
         assert_eq!(fs::read_dir(&dir).unwrap().count(), 1, "no temporary file left");
         fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
     fn knows_the_cli_folders_of_the_same_server() {
-        assert!(same_server("https://organizer.example.com", "https://organizer.example.com/"));
-        assert!(same_server("https://example.com/organizer", "https://example.com/organizer/"));
+        assert!(same_server(
+            "https://organizer.example.com",
+            "https://organizer.example.com/"
+        ));
+        assert!(same_server(
+            "https://example.com/organizer",
+            "https://example.com/organizer/"
+        ));
         assert!(!same_server("https://example.com", "https://example.com/organizer/"));
         let f: CliFolder = serde_json::from_value(json!({ "id": 2, "name": "Firmware", "path": "/Volumes/Lab/fw",
             "write": true, "mounted": true, "server": "https://organizer.example.com", "workspace": 4 }))
         .unwrap();
-        assert_eq!((f.folder.id, f.folder.workspace, f.server.as_str()), (2, 4, "https://organizer.example.com"));
+        assert_eq!(
+            (f.folder.id, f.folder.workspace, f.server.as_str()),
+            (2, 4, "https://organizer.example.com")
+        );
     }
 
     #[test]

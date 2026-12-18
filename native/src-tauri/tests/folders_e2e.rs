@@ -5,7 +5,7 @@
 // Without the server's executable the test says so and passes.
 #![cfg(not(any(target_os = "android", target_os = "ios")))]
 
-use organizer_app_lib::computer::{Picker, PickPrompt, Sharing};
+use organizer_app_lib::computer::{PickPrompt, Picker, Sharing};
 use reqwest::{header, Client, Method, StatusCode};
 use serde_json::{json, Value};
 use std::{
@@ -21,7 +21,10 @@ use std::{
 const HOST: &str = "lab-pc";
 
 fn root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().unwrap()
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap()
 }
 
 fn server_bin() -> Option<PathBuf> {
@@ -98,7 +101,10 @@ impl Page {
             .await
             .unwrap();
         let status = res.status();
-        (status, serde_json::from_str(&res.text().await.unwrap()).unwrap_or(Value::Null))
+        (
+            status,
+            serde_json::from_str(&res.text().await.unwrap()).unwrap_or(Value::Null),
+        )
     }
 
     async fn folder(&self, name: &str) -> Option<Value> {
@@ -109,7 +115,11 @@ impl Page {
     /// "Connect a folder" in the app: the request to this computer, then its outcome.
     async fn connect(&self, read_only: bool) -> Value {
         let id = self
-            .ok(Method::POST, "/folders/pick", Some(json!({ "host": HOST, "read_only": read_only })))
+            .ok(
+                Method::POST,
+                "/folders/pick",
+                Some(json!({ "host": HOST, "read_only": read_only })),
+            )
             .await["id"]
             .as_str()
             .unwrap()
@@ -169,7 +179,10 @@ async fn start(dir: &Path) -> Option<Server> {
     };
     let http = Client::new();
     until("the server up", || async {
-        http.get(format!("{}/healthz", srv.url)).send().await.is_ok_and(|r| r.status().is_success())
+        http.get(format!("{}/healthz", srv.url))
+            .send()
+            .await
+            .is_ok_and(|r| r.status().is_success())
     })
     .await;
     Some(srv)
@@ -221,7 +234,13 @@ async fn serves_folders_through_the_server() {
         .await
         .unwrap();
     assert!(res.status().is_success());
-    let cookie = res.headers()[header::SET_COOKIE].to_str().unwrap().split(';').next().unwrap().to_string();
+    let cookie = res.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_string();
     let page = Page {
         http: http.clone(),
         url: srv.url.clone(),
@@ -230,14 +249,23 @@ async fn serves_folders_through_the_server() {
 
     // "This computer shares folders" turned on: native.js makes the token with the session.
     let t = page
-        .ok(Method::POST, "/tokens", Some(json!({ "name": format!("Organizer app on {HOST}") })))
+        .ok(
+            Method::POST,
+            "/tokens",
+            Some(json!({ "name": format!("Organizer app on {HOST}") })),
+        )
         .await;
     let token = t["token"].as_str().unwrap().to_string();
     let token_id = t["id"].as_i64();
-    assert!(t["workspace_id"].is_null(), "a token for all of the person's workspaces, like the CLI's");
+    assert!(
+        t["workspace_id"].is_null(),
+        "a token for all of the person's workspaces, like the CLI's"
+    );
 
     // A folder `org files run` served before (registered by `org files connect` with a token of its own).
-    let cli_token = page.ok(Method::POST, "/tokens", Some(json!({ "name": "cli lab-pc" }))).await["token"]
+    let cli_token = page
+        .ok(Method::POST, "/tokens", Some(json!({ "name": "cli lab-pc" })))
+        .await["token"]
         .as_str()
         .unwrap()
         .to_string();
@@ -252,7 +280,9 @@ async fn serves_folders_through_the_server() {
         .send()
         .await
         .unwrap();
-    let lab_id = serde_json::from_str::<Value>(&res.text().await.unwrap()).unwrap()["id"].as_i64().unwrap();
+    let lab_id = serde_json::from_str::<Value>(&res.text().await.unwrap()).unwrap()["id"]
+        .as_i64()
+        .unwrap();
     let cli_file = dir.join("cli/organizer/folders.json");
     fs::create_dir_all(cli_file.parent().unwrap()).unwrap();
     let other = json!({ "id": 99, "name": "Elsewhere", "path": "/nowhere", "write": true, "mounted": false,
@@ -273,15 +303,27 @@ async fn serves_folders_through_the_server() {
     let picker: Picker = {
         let (choices, asked) = (choices.clone(), asked.clone());
         Arc::new(move |p: &PickPrompt| {
-            asked.lock().unwrap().push(format!("{} {} {}", p.workspace, p.user, p.write));
+            asked
+                .lock()
+                .unwrap()
+                .push(format!("{} {} {}", p.workspace, p.user, p.write));
             choices.lock().unwrap().pop_front().flatten()
         })
     };
     let app = dir.join("app/folders.json");
-    let sharing = Sharing::new(tokio::runtime::Handle::current(), app.clone(), HOST.into(), "en", Some(picker))
-        .with_cli_file(cli_file.clone());
+    let sharing = Sharing::new(
+        tokio::runtime::Handle::current(),
+        app.clone(),
+        HOST.into(),
+        "en",
+        Some(picker),
+    )
+    .with_cli_file(cli_file.clone());
     sharing.enable(&base, "anna", token.clone(), token_id).unwrap();
-    assert!(!fs::read_to_string(&app).unwrap().contains(&token), "the token is never in the file");
+    assert!(
+        !fs::read_to_string(&app).unwrap().contains(&token),
+        "the token is never in the file"
+    );
 
     // This computer appears in "Connect a folder", able to open the dialog.
     until("this computer in Connect a folder", || async {
@@ -292,18 +334,37 @@ async fn serves_folders_through_the_server() {
     // Connected from the app: the dialog opens here, the folder takes its own name.
     choices.lock().unwrap().push_back(Some(nas.clone()));
     let r = page.connect(false).await;
-    assert_eq!((r["status"].as_str(), r["name"].as_str()), (Some("done"), Some("nas")), "{r}");
+    assert_eq!(
+        (r["status"].as_str(), r["name"].as_str()),
+        (Some("done"), Some("nas")),
+        "{r}"
+    );
     let nas_id = r["folder"].as_f64().unwrap() as i64;
-    assert_eq!(asked.lock().unwrap()[0], format!("{} anna true", me["workspace"]["name"].as_str().unwrap()));
-    until("nas online", || async { page.folder("nas").await.is_some_and(|f| f["online"] == true) }).await;
+    assert_eq!(
+        asked.lock().unwrap()[0],
+        format!("{} anna true", me["workspace"]["name"].as_str().unwrap())
+    );
+    until("nas online", || async {
+        page.folder("nas").await.is_some_and(|f| f["online"] == true)
+    })
+    .await;
 
     // Browsed: folders first, no hidden files, no links leading out.
     let ls = page.ok(Method::GET, &format!("/folders/{nas_id}/ls"), None).await;
-    let names: Vec<_> = ls["entries"].as_array().unwrap().iter().map(|e| e["name"].as_str().unwrap()).collect();
+    let names: Vec<_> = ls["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["name"].as_str().unwrap())
+        .collect();
     assert_eq!(names, ["Boards", "big.bin", "empty.txt"]);
-    let ls = page.ok(Method::GET, &format!("/folders/{nas_id}/ls?path=Boards"), None).await;
+    let ls = page
+        .ok(Method::GET, &format!("/folders/{nas_id}/ls?path=Boards"), None)
+        .await;
     assert_eq!(ls["entries"][0]["name"], "Relè; rev B");
-    let found = page.ok(Method::GET, &format!("/folders/{nas_id}/find?q=RELAY%20data"), None).await;
+    let found = page
+        .ok(Method::GET, &format!("/folders/{nas_id}/find?q=RELAY%20data"), None)
+        .await;
     assert_eq!(found["entries"][0]["path"], "Boards/Relè; rev B/relay-datasheet.pdf");
 
     // Read in pieces, whole, three at once.
@@ -317,16 +378,26 @@ async fn serves_folders_through_the_server() {
 
     // Nothing outside the folder, whatever is asked.
     for p in ["../outside.txt", "Boards/../../outside.txt"] {
-        assert_eq!(page.bytes(&format!("/folders/{nas_id}/file?path={p}")).await.0, StatusCode::BAD_REQUEST, "{p}");
+        assert_eq!(
+            page.bytes(&format!("/folders/{nas_id}/file?path={p}")).await.0,
+            StatusCode::BAD_REQUEST,
+            "{p}"
+        );
     }
     let mut hidden = vec![".secret"];
     if cfg!(unix) {
         hidden.extend(["escape.txt", "up/outside.txt"]);
     }
     for p in hidden {
-        assert_eq!(page.bytes(&format!("/folders/{nas_id}/file?path={p}")).await.0, StatusCode::NOT_FOUND, "{p}");
+        assert_eq!(
+            page.bytes(&format!("/folders/{nas_id}/file?path={p}")).await.0,
+            StatusCode::NOT_FOUND,
+            "{p}"
+        );
     }
-    let (s, _) = page.upload(&format!("/folders/{nas_id}/file?path=up&name=x.txt"), b"x".to_vec()).await;
+    let (s, _) = page
+        .upload(&format!("/folders/{nas_id}/file?path=up&name=x.txt"), b"x".to_vec())
+        .await;
     if cfg!(unix) {
         assert_eq!(s, StatusCode::NOT_FOUND);
     }
@@ -334,17 +405,33 @@ async fn serves_folders_through_the_server() {
 
     // Writing adds and never overwrites; a large file arrives whole.
     let (s, v) = page
-        .upload(&format!("/folders/{nas_id}/file?path=Boards&name=note%20one.txt"), b"another".to_vec())
+        .upload(
+            &format!("/folders/{nas_id}/file?path=Boards&name=note%20one.txt"),
+            b"another".to_vec(),
+        )
         .await;
-    assert_eq!((s, v["path"].as_str()), (StatusCode::OK, Some("Boards/note one (2).txt")), "{v}");
+    assert_eq!(
+        (s, v["path"].as_str()),
+        (StatusCode::OK, Some("Boards/note one (2).txt")),
+        "{v}"
+    );
     assert_eq!(fs::read_to_string(nas.join("Boards/note one.txt")).unwrap(), "hello");
-    assert_eq!(fs::read_to_string(nas.join("Boards/note one (2).txt")).unwrap(), "another");
+    assert_eq!(
+        fs::read_to_string(nas.join("Boards/note one (2).txt")).unwrap(),
+        "another"
+    );
     let up = noise(6 * 1048576, 3);
-    let (s, v) = page.upload(&format!("/folders/{nas_id}/file?path=&name=up.bin"), up.clone()).await;
+    let (s, v) = page
+        .upload(&format!("/folders/{nas_id}/file?path=&name=up.bin"), up.clone())
+        .await;
     assert_eq!((s, v["path"].as_str()), (StatusCode::OK, Some("up.bin")), "{v}");
     assert!(fs::read(nas.join("up.bin")).unwrap() == up);
     let v = page
-        .ok(Method::POST, &format!("/folders/{nas_id}/dir"), Some(json!({ "path": "Boards", "name": "Rev C" })))
+        .ok(
+            Method::POST,
+            &format!("/folders/{nas_id}/dir"),
+            Some(json!({ "path": "Boards", "name": "Rev C" })),
+        )
         .await;
     assert_eq!(v["path"], "Boards/Rev C");
     assert!(nas.join("Boards/Rev C").is_dir());
@@ -354,19 +441,34 @@ async fn serves_folders_through_the_server() {
     let r = page.connect(true).await;
     assert_eq!(r["name"], "Specs", "{r}");
     let specs_id = r["folder"].as_f64().unwrap() as i64;
-    until("Specs online", || async { page.folder("Specs").await.is_some_and(|f| f["online"] == true) }).await;
-    let (s, v) = page.upload(&format!("/folders/{specs_id}/file?path=&name=new.txt"), b"x".to_vec()).await;
+    until("Specs online", || async {
+        page.folder("Specs").await.is_some_and(|f| f["online"] == true)
+    })
+    .await;
+    let (s, v) = page
+        .upload(&format!("/folders/{specs_id}/file?path=&name=new.txt"), b"x".to_vec())
+        .await;
     assert_eq!(s, StatusCode::FORBIDDEN, "{v}");
-    assert_eq!(page.bytes(&format!("/folders/{specs_id}/file?path=readme.txt")).await.1, b"read only");
+    assert_eq!(
+        page.bytes(&format!("/folders/{specs_id}/file?path=readme.txt")).await.1,
+        b"read only"
+    );
 
     // The same folder again keeps its name and its id; cancelled; the whole home refused.
     choices.lock().unwrap().push_back(Some(nas.clone()));
     let r = page.connect(false).await;
-    assert_eq!((r["name"].as_str(), r["folder"].as_f64()), (Some("nas"), Some(nas_id as f64)), "{r}");
+    assert_eq!(
+        (r["name"].as_str(), r["folder"].as_f64()),
+        (Some("nas"), Some(nas_id as f64)),
+        "{r}"
+    );
     choices.lock().unwrap().push_back(None);
     let r = page.connect(false).await;
     assert_eq!(r["status"], "error");
-    assert!(r["message"].as_str().unwrap().contains("No folder chosen on lab-pc"), "{r}");
+    assert!(
+        r["message"].as_str().unwrap().contains("No folder chosen on lab-pc"),
+        "{r}"
+    );
     #[allow(deprecated)]
     choices.lock().unwrap().push_back(std::env::home_dir());
     let r = page.connect(false).await;
@@ -383,7 +485,16 @@ async fn serves_folders_through_the_server() {
     assert_eq!(f.problem, Some("unmounted"));
     fs::rename(&moved, &nas).unwrap();
     page.ok(Method::GET, &format!("/folders/{nas_id}/ls"), None).await;
-    assert_eq!(sharing.status(&base).folders.iter().find(|f| f.id == nas_id).unwrap().problem, None);
+    assert_eq!(
+        sharing
+            .status(&base)
+            .folders
+            .iter()
+            .find(|f| f.id == nas_id)
+            .unwrap()
+            .problem,
+        None
+    );
 
     // The card: on, connected, the folders online, the CLI's folder of this server noticed.
     let st = sharing.status(&base);
@@ -391,20 +502,30 @@ async fn serves_folders_through_the_server() {
     assert_eq!(st.host, HOST);
     assert_eq!(st.cli, ["Lab"]);
     assert!(st.folders.iter().all(|f| f.online), "{st:?}");
-    assert_eq!(st.folders.iter().find(|f| f.id == nas_id).unwrap().place, "nas", "only the last part of the path");
+    assert_eq!(
+        st.folders.iter().find(|f| f.id == nas_id).unwrap().place,
+        "nas",
+        "only the last part of the path"
+    );
 
     // The CLI's folder taken over: same id, served by the app, gone from the CLI's list (the other server's stays).
     assert_eq!(sharing.take_cli(&base).unwrap(), 1);
     let cli: Value = serde_json::from_slice(&fs::read(&cli_file).unwrap()).unwrap();
     assert_eq!(cli["folders"], json!([other]));
-    until("Lab online", || async { page.folder("Lab").await.is_some_and(|f| f["online"] == true) }).await;
+    until("Lab online", || async {
+        page.folder("Lab").await.is_some_and(|f| f["online"] == true)
+    })
+    .await;
     let (_, b) = page.bytes(&format!("/folders/{lab_id}/file?path=bench.csv")).await;
     assert_eq!(b, b"a,b\n1,2\n");
     assert!(sharing.status(&base).cli.is_empty());
 
     // Disconnected from the app: forgotten here.
     page.ok(Method::DELETE, &format!("/folders/{specs_id}"), None).await;
-    until("Specs gone", || async { sharing.status(&base).folders.iter().all(|f| f.id != specs_id) }).await;
+    until("Specs gone", || async {
+        sharing.status(&base).folders.iter().all(|f| f.id != specs_id)
+    })
+    .await;
     assert!(!fs::read_to_string(&app).unwrap().contains("Specs"));
     // From the card: disconnected on the server too.
     sharing.disconnect(&base, lab_id).await.unwrap();
@@ -413,15 +534,39 @@ async fn serves_folders_through_the_server() {
 
     // Turned off: offline, out of "Connect a folder", the folder kept for next time.
     assert_eq!(sharing.disable(&base).unwrap(), token_id);
-    until("nas offline", || async { page.folder("nas").await.is_some_and(|f| f["online"] == false) }).await;
-    until("this computer gone", || async { page.ok(Method::GET, "/folders/computers", None).await == json!([]) }).await;
+    until("nas offline", || async {
+        page.folder("nas").await.is_some_and(|f| f["online"] == false)
+    })
+    .await;
+    until("this computer gone", || async {
+        page.ok(Method::GET, "/folders/computers", None).await == json!([])
+    })
+    .await;
     let st = sharing.status(&base);
     assert!(!st.enabled && st.folders.len() == 1);
 
     // On again with a new token: the same folder served again.
-    let t = page.ok(Method::POST, "/tokens", Some(json!({ "name": "Organizer app on lab-pc" }))).await;
-    sharing.enable(&base, "anna", t["token"].as_str().unwrap().into(), t["id"].as_i64()).unwrap();
-    until("nas online again", || async { page.folder("nas").await.is_some_and(|f| f["online"] == true) }).await;
+    let t = page
+        .ok(
+            Method::POST,
+            "/tokens",
+            Some(json!({ "name": "Organizer app on lab-pc" })),
+        )
+        .await;
+    sharing
+        .enable(&base, "anna", t["token"].as_str().unwrap().into(), t["id"].as_i64())
+        .unwrap();
+    until("nas online again", || async {
+        page.folder("nas").await.is_some_and(|f| f["online"] == true)
+    })
+    .await;
+
+    // The token revoked in Settings → CLI and tokens: its stream stays open, but no answer gets through; the card
+    // says why.
+    page.ok(Method::DELETE, &format!("/tokens/{}", t["id"]), None).await;
+    let (s, _) = page.call(Method::GET, &format!("/folders/{nas_id}/ls"), None).await;
+    assert_eq!(s, StatusCode::CONFLICT, "no answer (FOLDER_WAIT_MS)");
+    assert_eq!(sharing.status(&base).error.map(|e| e.status), Some(401));
     sharing.stop_all();
     drop(srv);
 }
@@ -430,7 +575,12 @@ async fn serves_folders_through_the_server() {
 async fn futures_like_join(page: &Page, path: &str, n: usize) -> Vec<(StatusCode, Vec<u8>)> {
     let mut tasks = vec![];
     for _ in 0..n {
-        let (http, url, cookie, path) = (page.http.clone(), page.url.clone(), page.cookie.clone(), path.to_string());
+        let (http, url, cookie, path) = (
+            page.http.clone(),
+            page.url.clone(),
+            page.cookie.clone(),
+            path.to_string(),
+        );
         tasks.push(tokio::spawn(async move {
             let p = Page { http, url, cookie };
             p.bytes(&path).await

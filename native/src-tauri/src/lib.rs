@@ -460,7 +460,9 @@ fn keychain(app: &AppHandle) -> computer::Keychain {
 }
 
 fn server_key(app: &AppHandle) -> Result<String, String> {
-    current_server(app).map(|u| u.to_string()).ok_or_else(|| "No server".to_string())
+    current_server(app)
+        .map(|u| u.to_string())
+        .ok_or_else(|| "No server".to_string())
 }
 
 #[cfg(mobile)]
@@ -617,7 +619,10 @@ fn start_sharing(app: &tauri::App) -> tauri::Result<()> {
         for server in sh.enabled_servers() {
             match k.get(&server) {
                 Ok(token) => sh.start(&server, token),
-                Err(e) => sh.set_error(&server, format!("The token is not in the keychain ({e}): turn sharing off and on again")),
+                Err(e) => sh.set_error(
+                    &server,
+                    format!("The token is not in the keychain ({e}): turn sharing off and on again"),
+                ),
             }
         }
     });

@@ -239,7 +239,10 @@ pub fn natural(a: &str, b: &str) -> Ordering {
     }
     // The letters without accents nor case ("è" sorts with "e").
     fn primary(s: &str) -> String {
-        s.nfd().filter(|c| !is_combining_mark(*c)).flat_map(char::to_lowercase).collect()
+        s.nfd()
+            .filter(|c| !is_combining_mark(*c))
+            .flat_map(char::to_lowercase)
+            .collect()
     }
     let class = |s: &str| match s.chars().next() {
         Some(c) if c.is_ascii_digit() => 1,
@@ -318,7 +321,11 @@ pub fn find(start: &Path, rel: &str, q: &str) -> Value {
                         let name = d.file_name().into_string().ok()?;
                         let ft = d.file_type().ok()?; // not followed: a link is neither a file nor a folder here
                         (!hidden(&name) && (ft.is_dir() || ft.is_file())).then(|| {
-                            let at = if at.is_empty() { name.clone() } else { format!("{at}/{name}") };
+                            let at = if at.is_empty() {
+                                name.clone()
+                            } else {
+                                format!("{at}/{name}")
+                            };
                             (name, ft.is_dir(), d.path(), at)
                         })
                     })
@@ -366,7 +373,11 @@ pub fn read(real: &Path, offset: f64, length: f64, size: f64, mtime_ms: f64) -> 
     if md.len() as f64 != size || mtime(&md) != mtime_ms {
         return Err(problem("changed"));
     }
-    let offset = if offset.is_finite() && offset > 0.0 { offset } else { 0.0 };
+    let offset = if offset.is_finite() && offset > 0.0 {
+        offset
+    } else {
+        0.0
+    };
     let want = length.min(MAX_READ as f64).min(size - offset).max(0.0);
     let mut buf = vec![0u8; if want.is_finite() { want as usize } else { 0 }];
     h.seek(SeekFrom::Start(offset as u64))?;
@@ -494,7 +505,10 @@ pub fn answer(f: &Folder, job: &Value) -> Result<Answer, Problem> {
             listing(&root, &real).map(Answer::Json)
         }
         "stat" => {
-            let name = real.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let name = real
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
             Ok(Answer::Json(Value::Object(entry(&name, &fs::metadata(&real)?))))
         }
         "find" => Ok(Answer::Json(find(&real, text(job, "path"), text(job, "q")))),
@@ -519,7 +533,11 @@ pub fn prepare_write(f: &Folder, job: &Value) -> Result<(fs::File, PathBuf, Stri
     let dir = target(f, job)?;
     let size = num(job, "size");
     let (file, name) = create_new(&dir, text(job, "name"))?;
-    let size = if size.is_finite() && size >= 0.0 { size as u64 } else { u64::MAX };
+    let size = if size.is_finite() && size >= 0.0 {
+        size as u64
+    } else {
+        u64::MAX
+    };
     Ok((file, dir.join(&name), join(job, &name), size))
 }
 
@@ -621,7 +639,13 @@ mod tests {
     #[test]
     fn nothing_outside_the_folder() {
         let nas = Nas::new("out");
-        for p in ["../outside.txt", "Boards/../../outside.txt", ".secret", "Thumbs.db", "a\0b"] {
+        for p in [
+            "../outside.txt",
+            "Boards/../../outside.txt",
+            ".secret",
+            "Thumbs.db",
+            "a\0b",
+        ] {
             assert_eq!(nas.code(json!({ "op": "stat", "path": p })), "missing", "{p}");
         }
         #[cfg(unix)]
@@ -634,7 +658,10 @@ mod tests {
         }
         // Through a link that stays inside: fine.
         #[cfg(unix)]
-        assert_eq!(nas.json(json!({ "op": "stat", "path": "boards-link/note one.txt" }))["size"], 5);
+        assert_eq!(
+            nas.json(json!({ "op": "stat", "path": "boards-link/note one.txt" }))["size"],
+            5
+        );
         assert!(!nas.dir.join("x.txt").exists());
     }
 
@@ -645,8 +672,10 @@ mod tests {
         assert_eq!(st["name"], "note one.txt");
         assert_eq!(st["dir"], false);
         let piece = |offset: u64, length: u64, size: &Value, mtime: &Value| {
-            nas.ask(json!({ "op": "read", "path": "Boards/note one.txt", "offset": offset, "length": length,
-                "size": size, "mtime": mtime }))
+            nas.ask(
+                json!({ "op": "read", "path": "Boards/note one.txt", "offset": offset, "length": length,
+                "size": size, "mtime": mtime }),
+            )
         };
         match piece(1, 3, &st["size"], &st["mtime"]).unwrap() {
             Answer::Bytes(b) => assert_eq!(b, b"ell"),
@@ -669,7 +698,12 @@ mod tests {
     fn finds_by_words_level_by_level() {
         let nas = Nas::new("find");
         let v = nas.json(json!({ "op": "find", "path": "", "q": "RELAY data" }));
-        let paths: Vec<_> = v["entries"].as_array().unwrap().iter().map(|e| e["path"].clone()).collect();
+        let paths: Vec<_> = v["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| e["path"].clone())
+            .collect();
         assert_eq!(paths, [json!("Boards/Relè; rev B/relay-datasheet.pdf")]);
         // The same accented letter, composed or not.
         let v = nas.json(json!({ "op": "find", "path": "Boards", "q": "rele\u{300}" }));
@@ -688,8 +722,16 @@ mod tests {
         let (_, disk, rel, size) = prepare_write(&nas.folder, &job).unwrap();
         assert_eq!(rel, "Boards/note one (2).txt");
         assert_eq!(size, 7);
-        assert_eq!(disk, fs::canonicalize(&nas.folder.path).unwrap().join("Boards/note one (2).txt"));
-        assert_eq!(fs::read_to_string(nas.folder.path.join("Boards/note one.txt")).unwrap(), "hello");
+        assert_eq!(
+            disk,
+            fs::canonicalize(&nas.folder.path)
+                .unwrap()
+                .join("Boards/note one (2).txt")
+        );
+        assert_eq!(
+            fs::read_to_string(nas.folder.path.join("Boards/note one.txt")).unwrap(),
+            "hello"
+        );
         let (_, _, rel, _) = prepare_write(&nas.folder, &job).unwrap();
         assert_eq!(rel, "Boards/note one (3).txt");
         for bad in ["", "a/b", "a\\b", ".hidden", "~$lock.docx", "desktop.ini"] {
@@ -703,7 +745,9 @@ mod tests {
         ro.write = false;
         assert_eq!(prepare_write(&ro, &job).unwrap_err().code, "readonly");
         assert_eq!(
-            answer(&ro, &json!({ "op": "mkdir", "path": "", "name": "New" })).unwrap_err().code,
+            answer(&ro, &json!({ "op": "mkdir", "path": "", "name": "New" }))
+                .unwrap_err()
+                .code,
             "readonly"
         );
     }
@@ -716,7 +760,10 @@ mod tests {
         assert!(nas.folder.path.join("Boards/Rev C").is_dir());
         let v = nas.json(json!({ "op": "mkdir", "path": "/Boards/", "name": "Rev C" }));
         assert_eq!(v["path"], "Boards/Rev C");
-        assert_eq!(nas.code(json!({ "op": "mkdir", "path": "", "name": "empty.txt" })), "failed");
+        assert_eq!(
+            nas.code(json!({ "op": "mkdir", "path": "", "name": "empty.txt" })),
+            "failed"
+        );
         assert_eq!(nas.code(json!({ "op": "mkdir", "path": "", "name": ".git" })), "failed");
     }
 
@@ -735,12 +782,18 @@ mod tests {
         let nas = Nas::new("mount");
         let mut gone = nas.folder.clone();
         gone.path = nas.dir.join("not-mounted");
-        assert_eq!(answer(&gone, &json!({ "op": "ls", "path": "" })).unwrap_err().code, "unmounted");
+        assert_eq!(
+            answer(&gone, &json!({ "op": "ls", "path": "" })).unwrap_err().code,
+            "unmounted"
+        );
         // Connected on another disk, now on the home's: the empty mount point.
         let mut empty = nas.folder.clone();
         empty.mounted = true;
         if !is_mounted(&nas.folder.path) {
-            assert_eq!(answer(&empty, &json!({ "op": "ls", "path": "" })).unwrap_err().code, "unmounted");
+            assert_eq!(
+                answer(&empty, &json!({ "op": "ls", "path": "" })).unwrap_err().code,
+                "unmounted"
+            );
         }
     }
 
@@ -757,6 +810,9 @@ mod tests {
     fn sorts_like_the_cli() {
         let mut v = vec!["v10.hex", "v2.hex", "Beta", "alpha", "èco", "eco", "_draft", "10", "9"];
         v.sort_by(|a, b| natural(a, b));
-        assert_eq!(v, ["_draft", "9", "10", "alpha", "Beta", "eco", "èco", "v2.hex", "v10.hex"]);
+        assert_eq!(
+            v,
+            ["_draft", "9", "10", "alpha", "Beta", "eco", "èco", "v2.hex", "v10.hex"]
+        );
     }
 }
