@@ -388,5 +388,6 @@
  "A private chat is with someone else": "Una chat privata è con qualcun altro",
  "A private chat with a bot is only for whoever owns it": "Una chat privata con un bot è solo per chi lo possiede",
  "A bot has a private chat only with whoever owns it": "Un bot ha una chat privata solo con chi lo possiede",
- "A link has no file to replace": "Un link non ha un file da sostituire"
+ "A link has no file to replace": "Un link non ha un file da sostituire",
+ "Also: snapshot <folder> (a consistent copy of the data folder, for the backups); without a command the server starts": "Inoltre: snapshot <cartella> (una copia coerente della cartella dei dati, per i backup); senza comando parte il server"
 }

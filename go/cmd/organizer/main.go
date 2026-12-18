@@ -24,6 +24,10 @@ import (
 
 func main() {
 	log.SetFlags(0)
+	// `organizer <command> …`: a maintenance command (cli.go), not the server.
+	if len(os.Args) > 1 {
+		os.Exit(runCommand(os.Args[1:], os.Stdout, os.Stderr))
+	}
 	accounts.Open()
 
 	names, tasks := api.StartupTasks()
