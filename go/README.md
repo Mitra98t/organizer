@@ -41,6 +41,7 @@ internal/server            index.js: the router (auth, CSRF, permissions, errors
 internal/core              api.js: setup, login, register, invites, logout, me, events, sync (core), admin invites/users/backup
 internal/workspaces        workspaces.js
 internal/tokens            tokens.js (+ /api/info, /api/changelog)
+internal/devices           Go only: approved devices (docs/design/DEVICES.md), the router's gate, `organizer devices`
 internal/accessapi         access-api.js
 internal/apitest           test server and clients
 internal/parse             public/js/parse.js, the quick bar's parser (vectors shared with the JS one: test/parse-vectors.json)
@@ -299,3 +300,23 @@ setup and login). Tests in `cmd/organizer` see every module. Those that compare 
 The JS tests in `test/` that start a server take `ORGANIZER_SERVER_BIN=go/bin/organizer` to run against the Go
 binary (once they use the shared helper that spawns it).
 Examples in tests and docs are invented (`SCH-042`, `fede`, `test-password`), never real data.
+
+### Approved devices in tests
+
+A new instance has approved devices on (package `devices`), the tests written before them do not expect it:
+`apitest.Start`/`Open` run with `DEVICES=off`, and so does `test/helpers/server.js` for the JS contract. A test of
+devices uses `apitest.StartDevices(t)`: `Setup` then keeps the device cookie in `Client.Device` (answers that set
+`dev` update it, like a browser), `s.NewDevice(name)` is a client that said hello (its state, with the code, is the
+second value), `c.Login`/`c.Register` sign in on that client's device. `test/contract-devices.test.js` is the
+HTTP flow end to end (skipped with Node).
+
+## Approved devices
+
+Go only, not in Node (`docs/design/DEVICES.md`, the endpoints in `docs/API.md`). The router calls
+`devices.Attach` (the request's device from the `dev` cookie, in the request's context: `devices.Of(r)`) and
+`devices.Check` before anything else but `/healthz`; with a session it also asks `devices.SessionOK`. Routes that
+open sessions or make tokens ask the device to bind them to: `devices.ForLogin(c, uid)` (login, `/api/auth/token`),
+`devices.AtSetup`, `devices.CheckRegister` + `devices.AtRegister` (invites), `devices.ForToken` (`POST
+/api/tokens`); with the feature off they give 0 (no device) or the request's approved device, and never fail.
+The switch is `instance_settings` (`devices`, `devices_admin_ok`) in accounts.db; `DEVICES=off` (`config.DevicesOff`)
+overrides it.

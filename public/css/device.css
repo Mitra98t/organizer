@@ -1,0 +1,94 @@
+/* The pairing page (device.html): the look of the app's sign-in card (css/app.css), standalone because the app's
+   files are closed to a device that is not approved. Keep the colours in step with app.css. */
+:root {
+  --bg: #f5f6f8;
+  --panel: #ffffff;
+  --panel-2: #f0f2f5;
+  --text: #15181e;
+  --muted: #6a7282;
+  --line: #e2e5ea;
+  --accent: #0a7f5f;
+  --accent-ink: #ffffff;
+  --accent-soft: #dff5ee;
+  --danger: #d13b3b;
+  --shadow: 0 1px 2px rgb(0 0 0 / 6%), 0 4px 16px rgb(0 0 0 / 5%);
+  --radius-sm: 8px;
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Code", Menlo, Consolas, monospace;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto, "Helvetica Neue", sans-serif;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1014;
+    --panel: #161920;
+    --panel-2: #1d212a;
+    --text: #e5e8ee;
+    --muted: #8a93a4;
+    --line: #262b35;
+    --accent: #2fd2a2;
+    --accent-ink: #052419;
+    --accent-soft: #11392e;
+    --danger: #ff6b6b;
+    --shadow: 0 1px 2px rgb(0 0 0 / 40%);
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg: #0e1014;
+  --panel: #161920;
+  --panel-2: #1d212a;
+  --text: #e5e8ee;
+  --muted: #8a93a4;
+  --line: #262b35;
+  --accent: #2fd2a2;
+  --accent-ink: #052419;
+  --accent-soft: #11392e;
+  --danger: #ff6b6b;
+  --shadow: 0 1px 2px rgb(0 0 0 / 40%);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 var(--sans); -webkit-font-smoothing: antialiased; }
+button, input { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+p { margin: 0; }
+.muted { color: var(--muted); }
+.small { font-size: 13px; }
+.grow { flex: 1; }
+
+.auth { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom)); }
+.auth-card { width: 100%; max-width: 360px; display: flex; flex-direction: column; gap: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 24px; box-shadow: var(--shadow); }
+.auth-card h2 { margin: 0; font-size: 18px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 16px; }
+.brand img { width: 28px; height: 28px; border-radius: 8px; }
+
+/* The code: big, monospaced, easy to read aloud or type on the other device. */
+.code {
+  margin: 4px 0; padding: 14px 8px; border-radius: 10px; background: var(--panel-2); text-align: center;
+  font: 600 32px/1.1 var(--mono); letter-spacing: 0.08em; user-select: all; -webkit-user-select: all;
+}
+.code.off { color: var(--muted); }
+
+.row { display: flex; gap: 8px; align-items: center; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px;
+  border: 1px solid var(--line); background: var(--panel); border-radius: var(--radius-sm);
+  padding: 0 12px; font-weight: 500; white-space: nowrap; cursor: pointer;
+}
+.btn:hover { border-color: var(--muted); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn:disabled { opacity: 0.55; cursor: not-allowed; }
+:where(button, a, input):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+a { color: var(--accent); }
+
+.f { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+.f > input { font-size: 16px; color: var(--text); border: 1px solid var(--line); background: var(--panel); border-radius: var(--radius-sm); padding: 8px; outline: none; min-width: 0; }
+.f > input:focus { border-color: var(--accent); }
+form { display: flex; flex-direction: column; gap: 12px; }
+hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
+.err { color: var(--danger); margin: 0; font-size: 14px; }
+.err:empty { display: none; }

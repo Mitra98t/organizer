@@ -150,7 +150,8 @@ func TestNodeAndGoShareTheDataFolder(t *testing.T) {
 		n.stop()
 	}
 	accVersion, wsVersion := version(t, filepath.Join(nodeDir, "accounts.db")), version(t, filepath.Join(nodeDir, "ws-2.db"))
-	if accVersion != len(accounts.MIGRATIONS) || wsVersion != db.SchemaVersion {
+	// accounts.db has Go-only migrations at the end (approved devices): Node's list is a prefix of Go's.
+	if accVersion > len(accounts.MIGRATIONS) || wsVersion != db.SchemaVersion {
 		t.Fatalf("Node's versions %d/%d, Go's %d/%d: the migrations differ in number", accVersion, wsVersion, len(accounts.MIGRATIONS), db.SchemaVersion)
 	}
 
@@ -173,9 +174,13 @@ func TestNodeAndGoShareTheDataFolder(t *testing.T) {
 		if st != 200 || len(apitest.Path(sync, "workspaces").([]any)) != 2 {
 			t.Errorf("Node's token in Go: %d %v", st, apitest.Path(sync, "workspaces"))
 		}
-		// Nothing migrated again.
-		if v := db.UserVersion(accounts.Acc); v != accVersion {
+		// Nothing migrated again, only the Go-only migrations added.
+		if v := db.UserVersion(accounts.Acc); v != len(accounts.MIGRATIONS) {
 			t.Errorf("accounts.db version %d → %d", accVersion, v)
+		}
+		// An instance in use: approved devices stay off until its owner turns them on.
+		if v := accounts.Acc.Get("SELECT value FROM instance_settings WHERE key = 'devices'").Str("value"); v != "off" {
+			t.Errorf("devices on Node's data: %q", v)
 		}
 		if n := db.OpenDataDB("organizer.db").Get("SELECT COUNT(*) AS n FROM item_history").Int("n"); n != 1 {
 			t.Errorf("history of Node's item: %d", n)

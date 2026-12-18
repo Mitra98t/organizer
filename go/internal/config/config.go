@@ -27,6 +27,10 @@ var (
 	RemoteAllowLAN bool    // REMOTE_ALLOW_LAN=1 (remote.js)
 	FolderWaitMs   float64 // FOLDER_WAIT_MS (folders.js), default 25000
 	PushSubject    string  // PUSH_SUBJECT (push.js)
+	// DevicesOff is DEVICES=off (new in the Go server): approved devices (package devices) are off whatever the
+	// instance's setting says. For a server reachable only at home, and the way back in for an owner who lost every
+	// device.
+	DevicesOff bool
 	// AppRoot is the folder with public/, package.json and CHANGELOG.md (Node finds them next to server/).
 	// ORGANIZER_ROOT when set (new in the Go server), otherwise the first folder that has public/ among the
 	// executable's folder and its parents, then the working directory and its parents.
@@ -63,6 +67,7 @@ func Load() {
 	RemoteAllowLAN = os.Getenv("REMOTE_ALLOW_LAN") == "1"
 	FolderWaitMs = num("FOLDER_WAIT_MS", 25e3)
 	PushSubject = os.Getenv("PUSH_SUBJECT")
+	DevicesOff = strings.EqualFold(strings.TrimSpace(os.Getenv("DEVICES")), "off")
 	AppRoot = findRoot()
 }
 

@@ -166,6 +166,9 @@ func importLegacy() {
 		}
 	})
 	data.Exec("UPDATE users SET pass = ''; DELETE FROM sessions; DELETE FROM invites;")
+	// The migrations saw no users and turned approved devices on: this is an installation in use, its people would
+	// be locked out. Off until its owner turns it on (as for any existing instance).
+	Acc.Exec("UPDATE instance_settings SET value = 'off' WHERE key = 'devices'")
 	log.Printf("Workspace: existing installation imported as %q (%d users)", name, len(users))
 }
 
@@ -336,10 +339,14 @@ func Sha(t string) string {
 }
 
 // CreateSession gives the new session's token (the cookie); wsID 0 = no active workspace.
-func CreateSession(userID, wsID int64) string {
+func CreateSession(userID, wsID int64) string { return CreateSessionOn(userID, wsID, 0) }
+
+// CreateSessionOn is CreateSession on a device (0 = none): the session is bound to it and ends when it is revoked
+// (see package devices).
+func CreateSessionOn(userID, wsID, deviceID int64) string {
 	token := base64.RawURLEncoding.EncodeToString(auth.RandomBytes(32))
-	Acc.Exec("INSERT INTO sessions (token_hash, user_id, workspace_id, created_at, last_seen) VALUES (?, ?, ?, ?, ?)",
-		Sha(token), userID, nullID(wsID), util.Now(), util.Now())
+	Acc.Exec("INSERT INTO sessions (token_hash, user_id, workspace_id, created_at, last_seen, device_id) VALUES (?, ?, ?, ?, ?, ?)",
+		Sha(token), userID, nullID(wsID), util.Now(), util.Now(), nullID(deviceID))
 	return token
 }
 
@@ -433,9 +440,15 @@ func ResolveAuth(token string) *Auth {
 // (to recognise it). wsID: the only workspace it works in (bots always; people when they choose so); 0 = all of
 // the person's. Returns {id, name, token, workspace_id}.
 func CreateAPIToken(userID int64, name string, wsID int64) *db.Row {
+	return CreateAPITokenOn(userID, name, wsID, 0)
+}
+
+// CreateAPITokenOn is CreateAPIToken made from a device (0 = none): the token is listed under it and stops working
+// when the device is revoked (see package devices).
+func CreateAPITokenOn(userID int64, name string, wsID, deviceID int64) *db.Row {
 	token := "org_" + base64.RawURLEncoding.EncodeToString(auth.RandomBytes(32))
-	id := Acc.Exec("INSERT INTO api_tokens (user_id, name, token_hash, hint, created_at, workspace_id) VALUES (?, ?, ?, ?, ?, ?)",
-		userID, name, Sha(token), token[len(token)-4:], util.Now(), nullID(wsID)).LastInsertID
+	id := Acc.Exec("INSERT INTO api_tokens (user_id, name, token_hash, hint, created_at, workspace_id, device_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+		userID, name, Sha(token), token[len(token)-4:], util.Now(), nullID(wsID), nullID(deviceID)).LastInsertID
 	return db.NewRow("id", id, "name", name, "token", token, "workspace_id", nullID(wsID))
 }
 
@@ -456,7 +469,11 @@ func RevokeAPITokens(userID int64, id any) int64 {
 // header), otherwise it is the account's default one. A token bound to a workspace works only there. Unknown token
 // → nil. agent: the program using it (User-Agent; the CLI says organizer-cli/<version>), shown in Settings.
 func ResolveAPIToken(token, wsHeader, agent string) *Auth {
-	t := Acc.Get("SELECT id, user_id, last_used_at, last_agent, workspace_id FROM api_tokens WHERE token_hash = ?", Sha(token))
+	// A token made on a device works only while the device does (revoking it deletes its tokens too; this also covers
+	// a device revoked some other way).
+	t := Acc.Get(`SELECT t.id, t.user_id, t.last_used_at, t.last_agent, t.workspace_id FROM api_tokens t
+    LEFT JOIN devices d ON d.id = t.device_id
+    WHERE t.token_hash = ? AND (t.device_id IS NULL OR d.status = 'approved')`, Sha(token))
 	if t == nil {
 		return nil
 	}

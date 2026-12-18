@@ -3,6 +3,9 @@
 // server's terminal. Events: login (app or CLI), login_failed, login_blocked (too many attempts), logout, setup,
 // register, register_failed, password_changed, password_failed (wrong current password), password_reset (from the
 // server's terminal), token_created, token_revoked, token_refused (a request with an unknown or revoked token).
+// Go only (package devices): device_hello (a new device introduced itself), device_paired (approved, or waiting
+// for an admin's OK), device_refused (a request from a device that is not approved, a wrong pairing code, a login on
+// a device of someone else), device_revoked.
 package access
 
 import (
@@ -19,8 +22,9 @@ import (
 )
 
 var ACCESS_EVENTS = []string{"login", "login_failed", "login_blocked", "logout", "setup", "register", "register_failed",
-	"password_changed", "password_failed", "password_reset", "token_created", "token_revoked", "token_refused"}
-var FAILED = []string{"login_failed", "login_blocked", "register_failed", "password_failed", "token_refused"}
+	"password_changed", "password_failed", "password_reset", "token_created", "token_revoked", "token_refused",
+	"device_hello", "device_paired", "device_refused", "device_revoked"}
+var FAILED = []string{"login_failed", "login_blocked", "register_failed", "password_failed", "token_refused", "device_refused"}
 
 // FailedIn is the SQL list of the failed events: 'login_failed', 'login_blocked', …
 var FailedIn = "'" + strings.Join(FAILED, "', '") + "'"

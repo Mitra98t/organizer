@@ -377,6 +377,40 @@ A bridge to Telegram: follow `/api/events`, on each `change` read `/api/chat?aft
 | `POST /api/auth/token` `{username, password, name}` | new token with the credentials (not for bots) |
 | `DELETE /api/tokens/:id` | revokes |
 
+## Devices (Go server)
+
+**Approved devices** (only the Go server; the design: [design/DEVICES.md](design/DEVICES.md)). With the feature on, a server answers only the devices its people approved: a password alone is not enough. On for a new instance, off for one already in use until its owner turns it on; `DEVICES=off` in the server's environment turns it off whatever the setting says (a server reachable only at home, or the way back in). `organizer devices [on | off | approve CODE USER]` does the same from the server's terminal.
+
+A **device** (a browser, an app install, the CLI) is known by a secret the server gives it in the cookie `dev` (`HttpOnly; SameSite=Strict`, `Secure` over HTTPS, 400 days, renewed once a day while in use); the server keeps only its hash. A device that is not approved reaches only:
+
+- `GET /healthz`, `GET /api/info`, `POST /api/devices/hello`, `GET /api/devices/state`;
+- `POST /api/register` once it said hello (the invite approves it);
+- the pairing page: `/` and `/index.html` answer `device.html` (so an invite link `/#/registrati?code=…` lands on it), and its files `device.html`, `js/device.js`, `css/device.css`, `icons/icon.svg`, `icons/icon-192.png`, `icons/apple-touch-icon.png`.
+
+Everything else → `403 {"error": "Device not approved", "device": "pending"}` (`"revoked"` for a revoked device): no login, no setup (after the first account), no invite, no API, not even the app's files. Before the first account nothing is closed (the setup's device becomes the first approved one).
+
+- **Sessions** work only on the approved device of their own person, and only on the device they were made on (a session from before the feature is bound to the first approved device of its person that uses it). Logging in on a device approved for someone else → `403 This device is not approved for this account`.
+- **Tokens** (`Authorization: Bearer`) skip the device cookie: the token is the credential. They are made only from an approved device (`POST /api/tokens` from the app; `POST /api/auth/token` from a program that paired itself like a browser: hello, code approved in the app, then the call with its `dev` cookie), are listed under it and stop working when it is revoked. Tokens made before the feature are listed under the first approved device of their person.
+- **Throttling**: `hello` 30 per address every 15 minutes; wrong pairing codes (and wrong passwords when approving) 5 per approving device and per address every 15 minutes → `429`.
+- **Access log** events: `device_hello`, `device_paired`, `device_refused` (counted as failed), `device_revoked`. **Security notifications** (kind `security`): a device added, a device revoked, many wrong codes, a device waiting for an admin's OK.
+
+| | |
+|---|---|
+| `POST /api/devices/hello` `{name?, platform?}` | a new device: sets the `dev` cookie and gives a pairing code; a pending one: a new code (the old one stops working); approved or waiting: nothing new. Without `name` the server names it from the User-Agent ("Firefox on macOS"). → the state |
+| `GET /api/devices/state` | `{status, required, code, expires, name, platform}`. `status`: `none` (no cookie, or unknown), `pending`, `waiting` (claimed, waiting for an admin's OK), `approved`, `revoked`. `code` (`4F7K-9QX2`, 15 minutes) only while pending, only to the device itself; `required`: the server asks for approved devices now |
+| `POST /api/devices/approve` `{code, password?, user?}` | approves a pending device's code (case and dash do not matter) for yourself, or (`user`: id or username) for a person of a workspace you are admin of (the instance owner: anyone). Needs a login of the last 10 minutes, otherwise `password`; without it → `403 {"error": "Confirm with your password", "password": "required"}`. Not with a token. Wrong or expired code → `400`. → `{device}` |
+| `GET /api/devices` | your devices (approved and waiting): `id`, `user_id`, `username`, `user_name`, `name`, `platform`, `status`, `created_at`, `approved_at`, `approved_by`, `approved_by_name`, `last_seen`, `last_country` (Cloudflare's `CF-IPCountry`, when behind the tunnel), `current` (the one making the request), `tokens` (made from it: `id`, `name`, `hint`, `created_at`, `last_used_at`, `workspace_id`) |
+| `PATCH /api/devices/:id` `{name}` | renames one of yours |
+| `DELETE /api/devices/:id` | revokes yours, or (admins) one of their workspaces' people: its sessions end and its tokens stop at once, its open event streams close. The app asks for confirmation before revoking the device in use |
+| `POST /api/devices/:id/approve` `{password?}` | an admin's OK for a waiting device (the instance's option below) |
+| `GET /api/admin/devices` | admins: `{devices, withoutDevice}` of the active workspace's people; `?all=1`: the instance owner, everyone's. `withoutDevice`: people with no approved device (`id`, `username`, `name`) |
+| `GET /api/admin/devices/settings` | the instance owner: `{enabled, forcedOff, required, adminOk, withoutDevice}` |
+| `PATCH /api/admin/devices/settings` `{enabled?, adminOk?, password?}` | the instance owner. `enabled: true` approves the device in use for you (a cookie is set if the browser had none) and binds your session to it, so you are not locked out; `withoutDevice` in the answer is the warning: those people cannot sign in until a device of theirs is approved (an admin approves a code for them). `enabled: false` needs a recent login or the password; with `DEVICES=off` turning it on → `409`. `adminOk`: every new device also needs an admin's OK (a member's new device stays `waiting`) |
+
+`GET /api/sync` adds `devices` (yours, as above) and `deviceRequired: true` while the feature is in force; without them it is off.
+
+**Native apps** (Tauri): the app's webview is same-origin with the server, so the cookie works as in a browser. The app also keeps the secret in the system keychain and puts the cookie back when the webview loses it (see `docs/design/DEVICES.md`).
+
 ## Bots
 
 A **bot** is an account used by a program (an AI assistant, a script) that takes part in the workspace like a person: it can be mentioned (`+claude`) and assigned things, it writes in the chat, its entries and messages show its name with a **bot** mark. It belongs to **one workspace** (`workspace_id`): it has no password, only tokens bound to that workspace, so a bot of workspace A cannot read nor write B; another workspace can have a bot with the same username, a different account. The workspace's admins manage it and see everything it creates, even when not shared. In `/api/sync` the users have `bot` (1 for bots).

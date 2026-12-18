@@ -9,6 +9,7 @@ import (
 	_ "organizer/internal/chat"          // chat.js, chatdata.js
 	_ "organizer/internal/contacts"      // contacts.js
 	_ "organizer/internal/core"          // api.js: setup, login, invites, me, events, sync, workspace admin
+	_ "organizer/internal/devices"       // Go only: approved devices (the router's gate imports it too)
 	_ "organizer/internal/documents"     // api.js: documents, uploads, notes on documents, doc kinds
 	_ "organizer/internal/entries"       // api.js: entries, projects, inventory, shares, refs, backlinks, archive
 	_ "organizer/internal/feedback"      // feedback.js, feedback-export.js

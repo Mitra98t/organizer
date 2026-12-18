@@ -16,6 +16,7 @@ import (
 	"organizer/internal/accounts"
 	"organizer/internal/api"
 	"organizer/internal/db"
+	"organizer/internal/devices"
 	"organizer/internal/events"
 	"organizer/internal/i18n"
 	"organizer/internal/perms"
@@ -57,7 +58,8 @@ func (w *recorder) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 func (w *recorder) sent() bool { return w.status != 0 }
 
-var bearerRe = regexp.MustCompile(`(?i)^Bearer\s+(\S+)$`)
+// bearerRe: the same reading of the header as the devices gate's (a token there must be a token here).
+var bearerRe = devices.BearerRe
 var mailpkgRe = regexp.MustCompile(`^(\d+)x`)
 
 // Handler is the whole server: index.js's http.createServer callback.
@@ -80,6 +82,17 @@ func Handler() http.Handler {
 		}()
 		if u.Path == "/healthz" {
 			util.SendJSON(w, r, 200, map[string]any{"ok": true})
+			return
+		}
+		// Approved devices, before anything else: a device that is not approved reaches only its pairing page and
+		// the few endpoints it needs (devices.Check).
+		r = devices.Attach(w, r)
+		switch devices.Check(r, u.Path) {
+		case devices.Page:
+			serveStatic(w, r, "/device.html")
+			return
+		case devices.Deny:
+			devices.Refuse(w, r, lang)
 			return
 		}
 		if strings.HasPrefix(u.Path, "/api/") {
@@ -194,6 +207,11 @@ func handleAPI(w *recorder, r *http.Request, u *url.URL, lang string) {
 	} else {
 		token = util.ParseCookies(r.Header.Get("Cookie"))["sid"]
 		a = accounts.ResolveAuth(token)
+		// With approved devices a session works only on its own device (its person's, approved): elsewhere the
+		// request is as without login.
+		if a != nil && !devices.SessionOK(r, token, a.Account.Int("id")) {
+			a = nil
+		}
 	}
 	// IsAdmin = admin of the active workspace; WorkspaceID = the session's active workspace (or 0).
 	var user *api.User
