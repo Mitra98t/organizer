@@ -7,4 +7,6 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.go
+      args:
+        BIN_FROM: ${GO_BIN_FROM:-build}
     image: organizer-go:latest
