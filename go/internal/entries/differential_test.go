@@ -31,6 +31,8 @@ import (
 	_ "organizer/internal/core"
 	_ "organizer/internal/documents"
 	_ "organizer/internal/entries"
+	_ "organizer/internal/mail"
+	_ "organizer/internal/thunderbird"
 	_ "organizer/internal/trash"
 )
 
@@ -50,14 +52,14 @@ type answer struct {
 var isoRe = regexp.MustCompile(`^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$`)
 
 // blank replaces what differs between two runs: instants, random file names; and what only the Node server fills
-// because its other modules are there (the mail conversation of a mail, the item's history head).
+// because its other modules are there (the item's history head).
 func blank(v any) any {
 	switch x := v.(type) {
 	case map[string]any:
 		out := map[string]any{}
 		for k, e := range x {
 			switch k {
-			case "stored", "thread_id", "head":
+			case "stored", "head":
 				out[k] = "<blank>"
 			default:
 				out[k] = blank(e)
@@ -167,6 +169,7 @@ type step struct {
 	raw    string
 	ctype  string
 	save   string // the answer's id is saved under this name
+	key    string // the answer's field to save instead of id
 	only   []string
 }
 
@@ -221,7 +224,11 @@ func TestSameAnswersAsNode(t *testing.T) {
 		a, b := answers[0], answers[1]
 		if st.save != "" {
 			if m, ok := a.body.(map[string]any); ok {
-				ids[st.save], _ = m["id"].(float64)
+				k := st.key
+				if k == "" {
+					k = "id"
+				}
+				ids[st.save], _ = m[k].(float64)
 			}
 		}
 		pick := func(v any) any {
@@ -255,6 +262,10 @@ func TestSameAnswersAsNode(t *testing.T) {
 				out[k] = m[k]
 			}
 			return out
+		}
+		if os.Getenv("DIFF_LOG") != "" { // DIFF_LOG=1 go test -v: every answer, to see what a step really did
+			na, _ := json.Marshal(blank(pick(a.body)))
+			t.Logf("step %d %s %s %s: %d %.300s", i, st.as, st.method, path, a.status, na)
 		}
 		if a.status != b.status || !reflect.DeepEqual(blank(pick(a.body)), blank(pick(b.body))) || !reflect.DeepEqual(a.headers, b.headers) {
 			na, _ := json.Marshal(blank(pick(a.body)))
@@ -470,6 +481,87 @@ func TestSameAnswersAsNode(t *testing.T) {
 		{as: "fede", method: "DELETE", path: "/api/trash"},
 		{as: "fede", method: "GET", path: "/api/trash"},
 		{as: "fede", method: "GET", path: "/api/sync", only: append(sync, "trashCount")},
+		// mail: conversations and topics (thunderbird.js), mails written in the app (mail.js), automatic links
+		{as: "fede", method: "POST", path: "/api/items", body: map[string]any{"code": "SCH-044", "name": "board"}, save: "sch"},
+		{as: "fede", method: "POST", path: "/api/projects", body: map[string]any{"name": "Mail rover", "tag": "mailrover"}, save: "pm"},
+		{as: "fede", method: "POST", path: "/api/mail/identities", body: map[string]any{"addresses": []any{"Fede <fede@lab.example>", "bad", "fede@lab.example", 3}}},
+		{as: "fede", method: "POST", path: "/api/mail/incoming", body: map[string]any{"message_id": "<q1@supplier.example>", "from": "Ada \"Bianchi\" <ada@supplier.example>",
+			"to": "fede@lab.example, anna@lab.example", "cc": "bob@supplier.example", "subject": "Quote for sch44", "body": "Please confirm SCH.044 for @mailrover and R1",
+			"inbox": true, "references": []any{"<older@supplier.example>", 5}, "attachments": []any{map[string]any{"name": "q.pdf", "part": "1.2", "size": 10, "type": "application/pdf"}, "old.txt", nil}},
+			save: "th", key: "thread"},
+		{as: "fede", method: "POST", path: "/api/mail/incoming", body: map[string]any{"message_id": "<older@supplier.example>", "from": "fede@lab.example", "to": "ada@supplier.example",
+			"subject": "Quote", "body": "a quote please", "direction": "out", "history": true, "thread": ref("th"), "date": "2026-10-01T10:00:00.000Z"}},
+		{as: "fede", method: "POST", path: "/api/mail/incoming", body: map[string]any{"message_id": "<spam@x.example>", "from": "x@x.example", "subject": "Offer"}},
+		{as: "fede", method: "POST", path: "/api/mail/incoming", body: map[string]any{"message_id": " "}},
+		{as: "fede", method: "POST", path: "/api/mail/incoming", body: map[string]any{"message_id": "<q2@supplier.example>", "from": "Bob <bob@supplier.example>",
+			"subject": "Re: Fwd: Quote for SCH-44", "body": "and for the bench", "inbox": true}, save: "th2", key: "thread"},
+		{as: "fede", method: "POST", path: "/api/mail/incoming", body: map[string]any{"message_id": "<q3@other.example>", "from": "carl@other.example",
+			"subject": "Something else", "body": "", "inbox": true}, save: "th3", key: "thread"},
+		{as: "fede", method: "GET", path: "/api/mail/threads/{th}"},
+		{as: "anna", method: "GET", path: "/api/mail/threads/{th}"},
+		{as: "fede", method: "PATCH", path: "/api/mail/threads/{th}", body: map[string]any{"read": true, "starred": true, "hue": 200.6, "subject": "Quote SCH-044"}, save: "tp", key: "topic"},
+		{as: "fede", method: "GET", path: "/api/mail/topics/{tp}"},
+		{as: "fede", method: "GET", path: "/api/mail/reads"},
+		{as: "fede", method: "PATCH", path: "/api/mail/threads/{th}", body: map[string]any{"archived": true}},
+		{as: "fede", method: "PATCH", path: "/api/mail/threads/{th}", body: map[string]any{"archived": false, "hue": nil}},
+		{as: "fede", method: "PATCH", path: "/api/mail/threads/{th}", body: map[string]any{"read": false, "hue": -4}},
+		{as: "fede", method: "PATCH", path: "/api/mail/topics/{tp}", body: map[string]any{"title": "Quotes", "hue": "", "starred": 1}},
+		{as: "fede", method: "PATCH", path: "/api/mail/topics/{tp}", body: map[string]any{"title": " ", "hue": "400"}},
+		{as: "fede", method: "GET", path: "/api/mail/messages/1"},
+		{as: "fede", method: "PATCH", path: "/api/mail/messages/1", body: map[string]any{"read": true}},
+		{as: "fede", method: "GET", path: "/api/mail/reads"},
+		{as: "fede", method: "POST", path: "/api/mail/threads/{th}/links", body: map[string]any{"kind": "progetto", "id": ref("pm")}},
+		{as: "fede", method: "POST", path: "/api/mail/threads/{th}/links", body: map[string]any{"kind": "bogus", "id": 1}},
+		{as: "fede", method: "POST", path: "/api/mail/threads/{th}/links", body: map[string]any{"kind": "doc", "id": 99999}},
+		{as: "fede", method: "DELETE", path: "/api/mail/threads/{th}/links/articolo/{sch}"},
+		{as: "fede", method: "DELETE", path: "/api/mail/threads/{th}/links/bogus/1"},
+		{as: "fede", method: "POST", path: "/api/mail/topics/{tp}/links", body: map[string]any{"kind": "contatto", "id": 1}},
+		{as: "fede", method: "DELETE", path: "/api/mail/topics/{tp}/links/contatto/1"},
+		{as: "fede", method: "GET", path: "/api/mail/search?q=quote%20sch"},
+		{as: "fede", method: "GET", path: "/api/mail/search?q=bob"},
+		{as: "fede", method: "GET", path: "/api/mail/search?q=x"},
+		{as: "fede", method: "POST", path: "/api/mail/messages/1/reply", body: map[string]any{"all": true}, save: "re1"},
+		{as: "fede", method: "GET", path: "/api/entries/{re1}"},
+		{as: "fede", method: "POST", path: "/api/mail/threads/{th}/draft", save: "dr1"},
+		{as: "fede", method: "PATCH", path: "/api/entries/{dr1}", body: map[string]any{"notes": "see [[voce:{re1}]] and #SCH-044 for [[progetto:{pm}]]", "mail_subject": "Re: about #SCH-044"}},
+		{as: "fede", method: "POST", path: "/api/entries/{dr1}/attachments?name=list.csv", raw: "a,b\n", ctype: "text/csv", save: "att"},
+		{as: "fede", method: "GET", path: "/api/attachments/{att}/file"},
+		{as: "fede", method: "POST", path: "/api/entries/{dr1}/attachments", body: map[string]any{"doc_id": 99999}},
+		{as: "anna", method: "DELETE", path: "/api/attachments/{att}"},
+		{as: "fede", method: "POST", path: "/api/mail/topics/{tp}/draft", save: "nd"},
+		{as: "fede", method: "PATCH", path: "/api/entries/{nd}", body: map[string]any{"title": "Fresh subject #SCH-044"}},
+		{as: "fede", method: "POST", path: "/api/entries/{nd}/compose"},
+		// shared with anna: she reads it and prepares a reply that fede sends
+		{as: "fede", method: "PATCH", path: "/api/admin/users/{anna_id}", body: map[string]any{"perms": nil}},
+		{as: "anna", method: "GET", path: "/api/mail/threads/{th}"},
+		{as: "fede", method: "PUT", path: "/api/shares/mail/{th}", body: map[string]any{"users": []any{ref("anna_id")}}},
+		{as: "anna", method: "GET", path: "/api/mail/threads/{th}"},
+		{as: "anna", method: "PATCH", path: "/api/mail/messages/1", body: map[string]any{"read": false}},
+		{as: "anna", method: "PATCH", path: "/api/mail/threads/{th}", body: map[string]any{"archived": true}},
+		{as: "anna", method: "POST", path: "/api/mail/messages/1/reply", body: map[string]any{"all": false}, save: "re2"},
+		{as: "anna", method: "POST", path: "/api/entries/{re2}/send"},
+		{as: "anna", method: "DELETE", path: "/api/mail/threads/{th}/links/progetto/{pm}"},
+		{as: "anna", method: "POST", path: "/api/mail/threads/{th}/links", body: map[string]any{"kind": "articolo", "id": ref("sch")}},
+		{as: "anna", method: "GET", path: "/api/sync", only: []string{"mailTopics", "topicLinks", "mailThreads", "mailMsgs", "threadLinks", "shares"}},
+		// topics: moved, merged, its own again, trashed and restored
+		{as: "fede", method: "PATCH", path: "/api/mail/threads/{th2}", body: map[string]any{"topic": ref("tp")}},
+		{as: "fede", method: "PATCH", path: "/api/mail/threads/{th3}", body: map[string]any{"topic": 99999}},
+		{as: "fede", method: "PATCH", path: "/api/mail/threads/{th2}", body: map[string]any{"topic": "new"}, save: "tp2", key: "topic"},
+		{as: "fede", method: "POST", path: "/api/mail/topics/{tp2}/merge", body: map[string]any{"into": ref("tp")}},
+		{as: "fede", method: "PATCH", path: "/api/mail/threads/{th3}", body: map[string]any{"topic": "new"}, save: "tp3", key: "topic"},
+		{as: "fede", method: "DELETE", path: "/api/mail/threads/{th3}"},
+		{as: "fede", method: "POST", path: "/api/mail/incoming", body: map[string]any{"message_id": "<q3@other.example>", "from": "carl@other.example", "subject": "Something else", "inbox": true}},
+		{as: "fede", method: "GET", path: "/api/trash"},
+		{as: "fede", method: "POST", path: "/api/trash/thread/{th3}/restore"},
+		{as: "fede", method: "DELETE", path: "/api/mail/topics/{tp}"},
+		{as: "fede", method: "DELETE", path: "/api/mail/topics/{tp}"},
+		{as: "fede", method: "GET", path: "/api/mail/workspaces"},
+		{as: "fede", method: "GET", path: "/api/mail/backfill"},
+		{as: "fede", method: "GET", path: "/api/mail/outbox"},
+		{as: "fede", method: "GET", path: "/api/mail/watch"},
+		{as: "fede", method: "GET", path: "/api/mail/fetches"},
+		{as: "fede", method: "PATCH", path: "/api/items/{sch}", body: map[string]any{"code": "SCH-045"}},
+		{as: "fede", method: "GET", path: "/api/sync", only: append(sync, "trashCount", "mailTopics", "topicLinks", "mailThreads", "mailMsgs", "threadLinks", "myAddresses")},
 	}
 
 	// The ids of the people (the same on both).
@@ -526,6 +618,9 @@ func TestSameAnswersAsNode(t *testing.T) {
 		"SELECT * FROM items ORDER BY id", "SELECT * FROM item_aliases ORDER BY code", "SELECT * FROM item_links ORDER BY parent_id, child_id",
 		"SELECT * FROM category_colors ORDER BY name", "SELECT * FROM documents ORDER BY id", "SELECT * FROM doc_kinds ORDER BY name",
 		"SELECT * FROM doc_notes ORDER BY id", "SELECT * FROM contacts ORDER BY id", "SELECT * FROM shares ORDER BY kind, obj_id, user_id",
+		"SELECT * FROM mail_topics ORDER BY id", "SELECT * FROM mail_threads ORDER BY id", "SELECT * FROM mail_messages ORDER BY id",
+		"SELECT * FROM mail_thread_links ORDER BY thread_id, kind, target_id", "SELECT * FROM mail_topic_links ORDER BY topic_id, kind, target_id",
+		"SELECT * FROM mail_attachments ORDER BY id", "SELECT * FROM id_floor ORDER BY tbl", "SELECT entry_id, expires_at FROM mail_tokens ORDER BY entry_id",
 	} {
 		same(q, "", q)
 	}
