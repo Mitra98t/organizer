@@ -11,8 +11,8 @@ the app's static files, the *device not approved* page, and the pairing endpoint
 first account), no invite page, no API. API tokens are separate credentials (below).
 
 The instance can switch it off (`DEVICES=off` in the environment, for a server reachable only at home); default on
-for new instances, off for existing ones until the admin turns it on from the app (with a warning listing the people
-who have no approved device yet).
+for a new instance; the admin turns it off or on from the app (turning it on warns about the people who have no
+approved device yet).
 
 ## Device identity
 
@@ -56,8 +56,8 @@ default).
 
 An API token (scripts, MCP agents, the desktop app) is created only from an approved device and remembers it (`api_tokens.device_id`).
 The token is the credential: it works without a device cookie, from anywhere, but it is listed under the device that
-made it and **dies when that device is revoked**. Existing tokens: attached to the first approved device of their
-person when the feature is turned on.
+made it and **dies when that device is revoked**. Tokens made while the feature was off: attached to the
+first approved device of their person when it is turned on.
 
 ## Not now
 
