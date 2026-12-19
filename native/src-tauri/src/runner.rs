@@ -17,15 +17,15 @@
 //     a 0700 folder made for that run, removed at its end (agentcmd.rs says how each CLI reads it).
 // The settings (vendor, command, folders, model…) are this computer's: agents.json in the app's config folder,
 // never on the server. The page can change them only through the commands in lib.rs; whatever changes what runs
-// here (the command, the tools allowed, turning an agent on, an import) is confirmed by the person in a dialog of the
-// app itself, so a server's page cannot make this computer run something on its own. Folders are chosen in the
-// system's folder dialog.
+// here (the command, the tools allowed, turning an agent on) is confirmed by the person in a dialog of the app
+// itself, so a server's page cannot make this computer run something on its own. Folders are chosen in the system's
+// folder dialog.
 use crate::agentcmd::{self, Output, Settings, Step};
 use reqwest::{header, Method, StatusCode};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
-    collections::{HashMap, HashSet, VecDeque},
+    collections::{HashMap, VecDeque},
     ffi::OsString,
     fs,
     path::{Path, PathBuf},
@@ -381,7 +381,7 @@ async fn error_of(res: reqwest::Response) -> Problem {
     }
 }
 
-/// What a page or an import may change of an agent here (None: unchanged).
+/// What a page may change of an agent here (None: unchanged).
 #[derive(Deserialize, Default, Debug, Clone)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Change {
@@ -843,50 +843,6 @@ impl Runner {
             g.settings.extra_folders.remove(index - 1);
         }
         self.save(&inner)
-    }
-
-    /// The 0.34 settings of the owner's agents (GET api/agents/runner/import, as the page read it): folders, engine,
-    /// model, effort, programs (Claude Code may run them: Bash(program *)), web, the session's length, the bot's
-    /// instructions. Confirmed once for all; the agents stay off or on as they were. Blocking (dialog). Returns
-    /// the agents imported.
-    pub fn import(&self, server: &str, entries: &[Value]) -> Result<Vec<i64>, String> {
-        let mut confs = vec![];
-        {
-            let inner = self.inner.lock().unwrap();
-            let existing = inner.config.account(server);
-            for e in entries {
-                let id = e.get("id").and_then(Value::as_i64).unwrap_or(0);
-                if id <= 0 {
-                    continue;
-                }
-                let base = existing
-                    .and_then(|a| a.agents.iter().find(|g| g.id == id))
-                    .cloned()
-                    .unwrap_or(AgentConf {
-                        id,
-                        ..Default::default()
-                    });
-                confs.push(import_one(base, e));
-            }
-        }
-        if confs.is_empty() {
-            return Ok(vec![]);
-        }
-        let text = confs.iter().map(|c| self.describe(c)).collect::<Vec<_>>().join("\n\n");
-        if !self.ask(&text) {
-            return Err("Not confirmed on this computer".into());
-        }
-        let mut inner = self.inner.lock().unwrap();
-        let a = inner.config.account_mut(server);
-        let ids = confs.iter().map(|c| c.id).collect();
-        for c in confs {
-            match a.agents.iter_mut().find(|g| g.id == c.id) {
-                Some(g) => *g = c,
-                None => a.agents.push(c),
-            }
-        }
-        self.save(&inner)?;
-        Ok(ids)
     }
 
     /// Cancels an agent's run in progress (the card's Stop, an agent turned off): it ends as an error with why.
@@ -1553,69 +1509,6 @@ fn write_private(p: &Path, content: &str) -> std::io::Result<()> {
     o.open(p)?.write_all(content.as_bytes())
 }
 
-/// One agent of the 0.34 export over what this computer has for it.
-fn import_one(mut c: AgentConf, e: &Value) -> AgentConf {
-    let s = |k: &str| e.get(k).and_then(Value::as_str).unwrap_or("").trim().to_string();
-    let list = |k: &str| -> Vec<String> {
-        e.get(k)
-            .and_then(Value::as_array)
-            .map(|a| {
-                a.iter()
-                    .filter_map(Value::as_str)
-                    .map(|x| x.trim().to_string())
-                    .filter(|x| !x.is_empty())
-                    .collect()
-            })
-            .unwrap_or_default()
-    };
-    if c.username.is_empty() {
-        c.username = s("username");
-    }
-    if c.name.is_empty() {
-        c.name = s("name");
-    }
-    if let Some(ws) = e.get("workspace_id").and_then(Value::as_i64) {
-        c.workspace = ws;
-    }
-    let vendor = s("vendor");
-    c.settings.vendor = if ["claude", "codex", "qwen", "gemini"].contains(&vendor.as_str()) {
-        vendor
-    } else if s("engine") == "acp" && !s("engineCommand").is_empty() {
-        c.settings.command = format!("{} {{prompt}}", s("engineCommand"));
-        "custom".into()
-    } else {
-        "claude".into()
-    };
-    let dirs = list("dirs");
-    if let Some((first, rest)) = dirs.split_first() {
-        c.settings.folder = first.clone();
-        c.settings.extra_folders = rest.to_vec();
-    }
-    c.settings.model = s("model");
-    c.settings.effort = s("effort");
-    // What the bot could do on its computer: its programs (Claude Code runs them through Bash) and the web.
-    if c.settings.vendor == "claude" {
-        let mut tools: Vec<String> = list("programs").iter().map(|p| format!("Bash({p} *)")).collect();
-        if e.get("web").and_then(Value::as_bool) == Some(true) {
-            tools.extend(["WebFetch".to_string(), "WebSearch".to_string()]);
-        }
-        let mut seen: HashSet<String> = c.settings.tools.iter().cloned().collect();
-        for t in tools {
-            if seen.insert(t.clone()) {
-                c.settings.tools.push(t);
-            }
-        }
-    }
-    if let Some(m) = e.get("sessionMinutes").and_then(Value::as_f64) {
-        c.timeout_min = (m.round() as u32).clamp(1, TIMEOUT_MAX);
-    }
-    let instructions = s("prompt");
-    if !instructions.is_empty() {
-        c.settings.instructions = instructions;
-    }
-    c
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1699,52 +1592,6 @@ mod tests {
             assert!(p.contains(want), "{want} in:\n{p}");
         }
         assert!(!p.contains("org_"));
-    }
-
-    #[test]
-    fn imports_the_bots_settings() {
-        let e = json!({ "id": 12, "workspace_id": 3, "username": "labbot", "name": "Lab bot", "vendor": "claude",
-            "dirs": ["/Users/anna/boards", "/Volumes/Lab"], "programs": ["kicad-cli", "python3"], "web": true,
-            "engine": "claude", "model": "opus", "effort": "high", "sessionMinutes": 45, "prompt": "Be brief." });
-        let c = import_one(
-            AgentConf {
-                id: 12,
-                ..Default::default()
-            },
-            &e,
-        );
-        assert_eq!(
-            (c.workspace, c.username.as_str(), c.settings.vendor.as_str()),
-            (3, "labbot", "claude")
-        );
-        assert_eq!(c.settings.folder, "/Users/anna/boards");
-        assert_eq!(c.settings.extra_folders, ["/Volumes/Lab"]);
-        assert_eq!(
-            c.settings.tools,
-            ["Bash(kicad-cli *)", "Bash(python3 *)", "WebFetch", "WebSearch"]
-        );
-        assert_eq!(
-            (c.settings.model.as_str(), c.settings.effort.as_str()),
-            ("opus", "high")
-        );
-        assert_eq!(c.timeout_min, TIMEOUT_MAX, "at most the server's 30 minutes");
-        assert_eq!(c.settings.instructions, "Be brief.");
-        assert!(!c.enabled, "imported, not turned on");
-        let acp = import_one(
-            AgentConf::default(),
-            &json!({ "id": 3, "vendor": "", "engine": "acp", "engineCommand": "my-acp --flag", "programs": ["x"] }),
-        );
-        assert_eq!(
-            (acp.settings.vendor.as_str(), acp.settings.command.as_str()),
-            ("custom", "my-acp --flag {prompt}")
-        );
-        assert!(acp.settings.tools.is_empty());
-        let codex = import_one(
-            AgentConf::default(),
-            &json!({ "id": 4, "vendor": "codex", "programs": ["x"] }),
-        );
-        assert_eq!(codex.settings.vendor, "codex");
-        assert!(codex.settings.tools.is_empty());
     }
 
     #[tokio::test]
@@ -1855,14 +1702,6 @@ mod tests {
             Some(5)
         );
         assert_eq!(vault.get(&account(server, "12")).unwrap(), None);
-        // An import is confirmed too.
-        assert!(r.import(server, &[json!({ "id": 12, "dirs": ["/tmp"] })]).is_err());
-        *answer.lock().unwrap() = true;
-        assert_eq!(
-            r.import(server, &[json!({ "id": 12, "dirs": ["/tmp"] })]).unwrap(),
-            [12]
-        );
-        assert_eq!(r.status(server).agents[0].conf.settings.folder, "/tmp");
         fs::remove_dir_all(&dir).unwrap();
     }
 

@@ -106,13 +106,10 @@ go/cmd/release-tool   the release workflow's helper (Go): the version, notes fro
     which its shell tool does not pass on (Codex leaves out variables named `*TOKEN*`, and the command excludes it
     by name too). A model with only the Organizer tools cannot read files at all; one allowed a shell could read the
     run's folder, as it could read anything else of the person's.
-  - **What runs is confirmed here**: turning an agent on, changing its program, command or tools, an import: the app
-    shows the command in a dialog of its own (*Allow* / *Cancel*), so the server's page cannot make this computer
-    run something by itself. Folders are chosen in the system's dialog. The settings are in `agents.json` in the
+  - **What runs is confirmed here**: turning an agent on, changing its program, command or tools: the app shows the
+    command in a dialog of its own (*Allow* / *Cancel*), so the server's page cannot make this computer run something
+    by itself. Folders are chosen in the system's dialog. The settings are in `agents.json` in the
     app's config folder, never on the server.
-  - **Import the old settings**: the folders, engine, model, effort, programs (Claude Code may run them:
-    `Bash(<program> *)`), web tools and instructions that 0.34 kept for its bots, from the file the Go server's
-    migration left (`GET /api/agents/runner/import`, the caller's agents only).
   - Tried for real with Claude Code 2.1 (`agents_e2e.rs`, `real_claude`); the commands of Codex, Gemini CLI and Qwen
     Code follow their documentation and are not tried yet (a custom command covers a difference).
 - **Notifications**: what the app shows as a toast also becomes a system notification while the window is not in

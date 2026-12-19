@@ -158,7 +158,6 @@ fn grant(app: &AppHandle, origin: &str) -> Result<(), String> {
         .permission("allow-runner-agent")
         .permission("allow-runner-folder")
         .permission("allow-runner-folder-remove")
-        .permission("allow-runner-import")
         .permission("allow-runner-poke")
         .permission("allow-runner-cancel")
         .permission("allow-update-status")
@@ -854,21 +853,6 @@ async fn runner_folder_remove(app: AppHandle, id: i64, index: usize) -> Result<s
     .await
 }
 
-/// The 0.34 settings of the owner's agents (GET api/agents/runner/import, read by the page): the agents imported.
-#[tauri::command]
-async fn runner_import(app: AppHandle, agents: Vec<serde_json::Value>) -> Result<Vec<i64>, String> {
-    on_runner(&app, move |r, s| {
-        #[cfg(desktop)]
-        return r.import(s, &agents);
-        #[cfg(mobile)]
-        {
-            let _ = (r, s, agents);
-            Err(NOT_HERE.into())
-        }
-    })
-    .await
-}
-
 /// Looks for work now (after Run now).
 #[tauri::command]
 async fn runner_poke(app: AppHandle) -> Result<(), String> {
@@ -1068,7 +1052,6 @@ pub fn run() {
             runner_agent,
             runner_folder,
             runner_folder_remove,
-            runner_import,
             runner_poke,
             runner_cancel,
             update_status,

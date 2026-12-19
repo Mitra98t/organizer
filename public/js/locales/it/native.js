@@ -80,9 +80,6 @@ export default {
   'the home folder': 'la cartella home',
   'Stop running agents on {host}? Runs in progress are cancelled; the settings stay here for when you turn them on again.': 'Smettere di eseguire agenti su {host}? Le esecuzioni in corso vengono annullate; le impostazioni restano qui per quando li riattivi.',
   '{name} starts on {host} in a moment': '{name} parte su {host} tra un attimo',
-  'No settings of Organizer 0.34 for your agents of this workspace.': 'Nessuna impostazione di Organizer 0.34 per i tuoi agenti di questo workspace.',
-  'Settings of 1 agent imported: turn it on to run it here.': 'Impostazioni di 1 agente importate: attivalo per eseguirlo qui.',
-  'Settings of {n} agents imported: turn them on to run them here.': 'Impostazioni di {n} agenti importate: attivali per eseguirli qui.',
   error: 'errore',
   running: 'in corso',
   '1 step': '1 passo',
@@ -119,6 +116,5 @@ export default {
   'Last look for work: {when}.': 'Ultima ricerca di lavoro: {when}.',
   'Each agent uses a token of its own made for this computer ("Organizer app on {host}"), kept in the system\'s keychain. The agents run while the app runs, also with its window closed (until you quit it with ⌘Q).': 'Ogni agente usa un suo token creato per questo computer ("Organizer app on {host}"), tenuto nel portachiavi di sistema. Gli agenti girano mentre l\'app è aperta, anche con la finestra chiusa (finché non la chiudi con ⌘Q).',
   'Each agent uses a token of its own made for this computer ("Organizer app on {host}"), kept in the system\'s keychain. The agents run while the app is open.': 'Ogni agente usa un suo token creato per questo computer ("Organizer app on {host}"), tenuto nel portachiavi di sistema. Gli agenti girano mentre l\'app è aperta.',
-  'Import the old settings': 'Importa le vecchie impostazioni',
   'Turn off on this computer': 'Spegni su questo computer',
 };

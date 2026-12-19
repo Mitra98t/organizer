@@ -460,7 +460,6 @@ let agentsEl = null;
 let agentsPolling = null;
 const drafts = new Map(); // agent id → the fields being edited, not saved yet
 const openAgents = new Set();
-let importable = null; // the 0.34 settings of my agents (GET /agents/runner/import), once asked
 const RVENDORS = { claude: 'Claude Code', codex: 'Codex', qwen: 'Qwen Code', gemini: 'Gemini CLI', custom: tr('Custom command') };
 const EFFORTS = { claude: ['low', 'medium', 'high', 'xhigh', 'max'], codex: ['minimal', 'low', 'medium', 'high'] };
 const TOOLS_HELP = {
@@ -541,14 +540,6 @@ async function runNow(a, taskId) {
   await api('POST', `/agent-tasks/${taskId}/run`);
   await call('runner_poke');
   toast(tr('{name} starts on {host} in a moment', { name: a.name || a.username, host: hostName() }));
-}
-
-async function importOld() {
-  importable ??= (await api('GET', '/agents/runner/import')).agents || [];
-  if (!importable.length) return toast(tr('No settings of Organizer 0.34 for your agents of this workspace.'));
-  const ids = await call('runner_import', { agents: importable });
-  runner = await call('runner');
-  toast(trn(ids.length, 'Settings of 1 agent imported: turn it on to run it here.', 'Settings of {n} agents imported: turn them on to run them here.'));
 }
 
 const STATUS = { ok: () => tr('done'), error: () => tr('error'), running: () => tr('running'), skipped: () => tr('skipped') };
@@ -660,9 +651,8 @@ function drawAgents(force = false) {
       : tr('Each agent uses a token of its own made for this computer ("Organizer app on {host}"), kept in the system\'s keychain. The agents run while the app is open.', { host: hostName() })),
     s.log.length > 0 && h('details', h('summary.muted', tr('Activity')),
       h('ul.muted', s.log.slice(-15).reverse().map(l => h('li', `${fmtTime(new Date(l.at).toISOString())} ${l.text}`)))),
-    h('div.toolbar',
-      mine.length > 0 && h('button.btn', { onclick: () => act(async () => { await importOld(); drawAgents(); }) }, icon('restore'), tr('Import the old settings')),
-      s.enabled && h('button.btn.ghost', { onclick: () => act(async () => { await runnerOff(); drawAgents(); }) }, tr('Turn off on this computer'))),
+    s.enabled && h('div.toolbar',
+      h('button.btn.ghost', { onclick: () => act(async () => { await runnerOff(); drawAgents(); }) }, tr('Turn off on this computer'))),
   );
 }
 

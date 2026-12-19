@@ -25,7 +25,6 @@ const COMMANDS: &[&str] = &[
     "runner_agent",
     "runner_folder",
     "runner_folder_remove",
-    "runner_import",
     "runner_poke",
     "runner_cancel",
     // app updates: the dialog and the card in Settings → App
