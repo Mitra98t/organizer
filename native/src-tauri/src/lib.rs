@@ -40,8 +40,8 @@ use tauri_plugin_opener::OpenerExt;
 
 const MAIN: &str = "main";
 
-/// The app's version (Cargo.toml's, the release's: the release workflow sets it from the tag).
-pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// The app's version: the project's, from package.json (build.rs), the one the bundles carry and the release's tag.
+pub const VERSION: &str = env!("ORGANIZER_VERSION");
 
 struct Shell {
     file: PathBuf,

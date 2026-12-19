@@ -7,15 +7,12 @@
 //   node native/scripts/release.mjs manifest --version V --tag T --repo OWNER/NAME --dir DIR [--date ISO]
 //       the updater manifest (Tauri's latest.json format) of the artifacts in DIR: every file with a .sig next to
 //       it becomes the entry of its platform, with the release's download URL and the signature
-//   node native/scripts/release.mjs stamp VERSION
-//       writes VERSION into native/src-tauri/Cargo.toml (the app's only version: tauri.conf.json has none), so the
-//       app built from a tag is that tag's version
 //
 // Platforms (Tauri's updater picks "{os}-{arch}-{installer}" for the bundle it was installed from, then
 // "{os}-{arch}"): the macOS universal .app.tar.gz serves darwin-aarch64 and darwin-x86_64; the AppImage
 // linux-x86_64; .deb and .rpm their own; the NSIS -setup.exe windows-x86_64; .msi its own; the APK "android" (the
 // app looks for that one on Android, src/update.rs).
-import { readFileSync, readdirSync, existsSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -66,15 +63,6 @@ export function manifest({ version, tag, repo, dir, date = new Date().toISOStrin
   return { version, notes, pub_date: date.replace(/\.\d+Z$/, 'Z'), platforms };
 }
 
-// The [package] version line of Cargo.toml (the first `version = "…"` at the start of a line).
-export function stamp(cargoToml, version) {
-  if (!SEMVER.test(version)) throw new Error(`not a semver version: ${version}`);
-  let done = false;
-  const out = cargoToml.replace(/^version = "[^"]*"/m, () => { done = true; return `version = "${version}"`; });
-  if (!done) throw new Error('no version in Cargo.toml');
-  return out;
-}
-
 function args(list) {
   const out = {};
   for (let i = 0; i < list.length; i += 2) out[list[i].replace(/^--/, '')] = list[i + 1];
@@ -91,10 +79,6 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       process.exit(1);
     }
     console.log(text);
-  } else if (cmd === 'stamp') {
-    const file = join(ROOT, 'native/src-tauri/Cargo.toml');
-    writeFileSync(file, stamp(readFileSync(file, 'utf8'), rest[0] || ''));
-    console.log(`Cargo.toml: version ${rest[0]}`);
   } else if (cmd === 'manifest') {
     const a = args(rest);
     for (const k of ['version', 'tag', 'repo', 'dir']) {
@@ -103,7 +87,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     const m = manifest({ ...a, notes: notesOf(changelog(), a.version) });
     console.log(JSON.stringify(m, null, 2));
   } else {
-    console.error('usage: release.mjs notes VERSION | stamp VERSION | manifest --version V --tag T --repo OWNER/NAME --dir DIR [--date ISO]');
+    console.error('usage: release.mjs notes VERSION | manifest --version V --tag T --repo OWNER/NAME --dir DIR [--date ISO]');
     process.exit(2);
   }
 }

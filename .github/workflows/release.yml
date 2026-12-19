@@ -96,8 +96,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential curl wget file libwebkit2gtk-4.1-dev libxdo-dev libssl-dev \
             libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev pkg-config rpm
-      - name: Version from the tag
-        run: node native/scripts/release.mjs stamp "${{ needs.version.outputs.version }}"
+      # The app's version is package.json's (tauri.conf.json and build.rs read it), checked against the tag above.
       - name: Build
         working-directory: native/src-tauri
         env:
@@ -185,8 +184,6 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: native/src-tauri
-      - name: Version from the tag
-        run: node native/scripts/release.mjs stamp "${{ needs.version.outputs.version }}"
       - name: Build
         working-directory: native/src-tauri
         run: |

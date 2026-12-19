@@ -423,7 +423,7 @@ impl Sharing {
             header::HeaderValue::from_static(crate::VERSION),
         );
         let http = reqwest::Client::builder()
-            .user_agent(concat!("organizer-app/", env!("CARGO_PKG_VERSION")))
+            .user_agent(concat!("organizer-app/", env!("ORGANIZER_VERSION")))
             .default_headers(headers)
             .connect_timeout(Duration::from_secs(15))
             .build()

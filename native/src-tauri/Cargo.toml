@@ -1,6 +1,6 @@
 [package]
 name = "organizer-app"
-version = "0.35.0-rc.5" # the release's: package.json's and the git tag's (the release workflow checks)
+version = "0.35.0-rc.5" # the crate's; the app's version is package.json's (build.rs, tauri.conf.json)
 description = "Organizer: the native app, a thin shell around the UI of your own server"
 license = "AGPL-3.0-only"
 edition = "2021"
@@ -13,6 +13,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
+serde_json = "1" # build.rs reads the app's version in package.json
 
 [dependencies]
 tauri = { version = "2", features = [] }

@@ -173,10 +173,11 @@ node --test ../scripts/          # the notice for servers without native support
 cargo tauri icon ../../public/icons/icon.svg -o icons   # after changing the app's icon
 ```
 
-The version is Cargo.toml's only (`tauri.conf.json` has none): the release workflow writes the tag's version there
-(`node native/scripts/release.mjs stamp X.Y.Z`), and it must be package.json's. A build on a computer needs no
+The app's version is the project's, in the repository's `package.json` (the release's tag must say the same, the
+workflow checks): `tauri.conf.json` points there (bundles, Android's versionName and versionCode) and `build.rs` gives
+it to the Rust side (`VERSION`); Cargo.toml's version is only the crate's. A build on a computer needs no
 private key: the updater artifacts (`createUpdaterArtifacts`) are made only by the workflow. To make them here too:
-`TAURI_SIGNING_PRIVATE_KEY_PATH=~/.organizer-keys/updater.key TAURI_SIGNING_PRIVATE_KEY_PASSWORD=… cargo tauri build
+`TAURI_SIGNING_PRIVATE_KEY="$(cat ~/.organizer-keys/updater.key)" TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$(cat ~/.organizer-keys/updater.password)" cargo tauri build
 --config '{"bundle":{"createUpdaterArtifacts":true}}'`.
 
 **Trying the UI inside the real webview** (debug builds only): `ORGANIZER_TEST_SCRIPT=/path/test.js` runs that
