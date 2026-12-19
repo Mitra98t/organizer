@@ -533,13 +533,21 @@ function connectPane(D, a) {
   const fill = t => t.replace(/<TOKEN>|<token>|\{\{?token\}?\}/g, token);
   const snippets = server ? Object.fromEntries(Object.entries(server.list).map(([k, v]) => [k, fill(v)])) : localSnippets(url, token);
   const text = snippets[client] || localSnippets(url, token)[client];
+  // One token per place it runs from ("Claude Code on lab-pc", the app's runner…): a new one leaves the others working.
   const newToken = async () => {
-    if (tokens.length && !await askConfirm(tr('A new token for {name}? The current one stops working at once: where it is configured, paste the new one.', { name: agentName(a) }), { ok: tr('New token') })) return;
+    const v = await askFields([{ name: 'name', label: tr('Where it will be used'), value: CLIENTS.find(([k]) => k === client)?.[1] || '' }],
+      { title: tr('A new token for {name}', { name: agentName(a) }), ok: tr('Make a token') });
+    if (!v?.name.trim()) return;
     act(async () => {
-      const r = await api('POST', `/agents/${a.id}/token`);
+      const r = await api('POST', `/agents/${a.id}/tokens`, { name: v.name.trim() });
       (ui.freshToken ||= {})[a.id] = r.token;
       ui.agentsFullAt = 0;
     }, tr('New token made: copy it now'));
+  };
+  const revoke = async t => {
+    if (!await askConfirm(tr('Revoke the token "{name}" of {agent}? Wherever it is configured, {agent} stops connecting from there at once.', { name: t.name, agent: agentName(a) }),
+      { title: tr('Revoke the token'), ok: tr('Revoke'), danger: true })) return;
+    act(async () => { await api('DELETE', `/agents/${a.id}/tokens/${t.id}`); ui.agentsFullAt = 0; }, tr('Token revoked'));
   };
   return [
     h('section.ag-sec',
@@ -549,13 +557,15 @@ function connectPane(D, a) {
         h('div.ag-fresh-t', h('code', fresh), h('button.btn.sm', { onclick: () => copy(fresh) }, icon('copy'), tr('Copy'))),
         h('p.muted', tr('It is already in the config below. Organizer keeps only its fingerprint: if you lose it, make a new one.'))),
       tokens.length ? h('div.ag-tokens', tokens.map(t => h('div.invite',
-        icon('key'), h('code', `…${t.hint}`),
+        icon('key'), h('b', t.name), h('code', `…${t.hint}`),
         h('span.muted', tr('made {when}', { when: fmtTime(t.created_at) })),
         h('span.muted', t.last_used_at ? tr('used {when}', { when: fmtTime(t.last_used_at) }) : tr('never used')),
-        t.last_agent && h('span.muted', t.last_agent))))
+        t.last_agent && h('span.muted', t.last_agent),
+        h('span.grow'),
+        h('button.btn.sm.ghost.danger', { onclick: () => revoke(t) }, tr('Revoke')))))
         : info && h('p.muted', tr('No token: it cannot connect.')),
       h('div.toolbar', h('button.btn', { onclick: newToken }, icon('key'), tokens.length ? tr('New token') : tr('Make a token')),
-        tokens.length > 0 && h('span.muted.ag-tok-n', tr('The new one replaces the current one.')))),
+        tokens.length > 0 && h('span.muted.ag-tok-n', tr('The others keep working.')))),
     h('section.ag-sec',
       h('h3', tr('Connect it')),
       h('p.muted', tr('Organizer is an MCP server: paste this where the agent runs. It acts as {name}, with its permissions.', { name: agentName(a) })),
