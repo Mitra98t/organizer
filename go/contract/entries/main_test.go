@@ -1,7 +1,6 @@
 // Package entries: the contract of entries (todos, mails, notes) from the quick-bar text, their changes, updates,
 // projects, dependencies, offline creation, the archive and the links; visibility between people, sharing,
-// permissions per area and the trash (test/contract-entries.test.js, test/contract-sharing.test.js,
-// test/deps.test.js).
+// permissions per area and the trash.
 package entries
 
 import (
@@ -42,7 +41,7 @@ func pick(l any, fn func(m map[string]any) any) []any {
 	return out
 }
 
-// sortedNums is a list of numbers sorted (JS .sort() on ids of the same number of digits).
+// sortedNums is a list of numbers sorted (ids compared as sets).
 func sortedNums(l []any) []any {
 	out := append([]any{}, l...)
 	sort.Slice(out, func(i, j int) bool { a, _ := out[i].(float64); b, _ := out[j].(float64); return a < b })

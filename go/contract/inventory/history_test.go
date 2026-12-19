@@ -2,8 +2,6 @@ package inventory
 
 // The inventory's history through a real server: every change kept with its author, edits of the same field
 // merged, new revisions of a document, versions, releases frozen with their files, trees in projects.
-// (test/history.test.js; its bots' test was Node's only: the Go server has agents, tested in go/internal/agents; its
-// schedule tests are in go/internal/agents, against the app's public/js/schedule.js too.)
 
 import (
 	"fmt"
@@ -18,7 +16,7 @@ func TestHistory(t *testing.T) {
 	s := inv{srv}
 	req, sync := s.req, s.sync
 	f := fmt.Sprintf
-	// Raw bodies are sent as text/plain, as the JS file did.
+	// Raw bodies are sent as text/plain.
 	text := func(body string) Opt { return Raw(body, "text/plain") }
 	history := func(t *testing.T, id any) Res { t.Helper(); return req(t, "GET", f("/items/%v/history", id), nil) }
 	kinds := func(point any) []any {

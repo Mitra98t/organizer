@@ -2,7 +2,7 @@ package entries
 
 // Contract: visibility between people (everything private to whoever creates it, admins included, except inventory
 // and documents), sharing (+person, +all, PUT /api/shares), permissions per area (the 403 answers and their texts),
-// the trash. (test/contract-sharing.test.js)
+// the trash.
 
 import (
 	"fmt"

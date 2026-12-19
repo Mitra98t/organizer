@@ -1,6 +1,6 @@
 package entries
 
-// Dependencies between entries: "try the PS5 ^12" waits for entry 12 until it is done. (test/deps.test.js)
+// Dependencies between entries: "try the PS5 ^12" waits for entry 12 until it is done.
 
 import (
 	"fmt"

@@ -1,4 +1,4 @@
-package cli
+package scripts
 
 import (
 	"archive/zip"
@@ -21,32 +21,32 @@ import (
 	. "organizer/contract"
 )
 
-// env is the file's shared state: the server, and what the CLI kept in its configuration file (cli.json: the token,
-// its id, the workspace), which the JS read back with config().
+// env is the package's shared state: the server, and what the program keeps once signed in (the token, its id, the
+// workspace).
 type env struct {
 	srv *Srv
-	cfg cliConfig
+	cfg saved
 }
 
-// cliConfig is cli.json; token "" = signed out.
-type cliConfig struct {
+// saved is what the program keeps; token "" = signed out.
+type saved struct {
 	token     string
 	tokenID   float64
 	workspace any
 }
 
-// call is the JS file's call(): Content-Type application/json always, X-Requested-With without a token (the
+// call is a request with Content-Type application/json always, X-Requested-With without a token (the
 // harness's rule), the cookie or the token given.
 func (x *env) call(t testing.TB, method, p string, body any, opts ...Opt) Res {
 	t.Helper()
 	return x.srv.JSON(t, method, p, body, append([]Opt{Header("Content-Type", "application/json")}, opts...)...)
 }
 
-// ua is the CLI's User-Agent (cli/lib/client.js).
-var ua = Header("User-Agent", "organizer-cli/test")
+// ua is the program's User-Agent.
+var ua = Header("User-Agent", "organizer-script/test")
 
-// api is a request as the CLI's client sent it (cli/lib/client.js): the saved token and workspace, X-Lang (ORG_LANG=en
-// in the JS, unless the test set it), its User-Agent. Use Lang("it") among opts for ORG_LANG=it.
+// api is a request as the program sends it: the saved token and workspace, X-Lang en (unless opts say otherwise, e.g.
+// Lang("it")), its User-Agent.
 func (x *env) api(t testing.TB, method, p string, body any, opts ...Opt) Res {
 	t.Helper()
 	base := []Opt{Token(x.cfg.token), Lang("en"), ua}
@@ -56,7 +56,7 @@ func (x *env) api(t testing.TB, method, p string, body any, opts ...Opt) Res {
 	return x.srv.JSON(t, method, p, body, append(base, opts...)...)
 }
 
-// apiOK is api for a command that must succeed (the CLI exits with the server's error otherwise).
+// apiOK is api for a request that must succeed.
 func (x *env) apiOK(t testing.TB, method, p string, body any, opts ...Opt) Res {
 	t.Helper()
 	r := x.api(t, method, p, body, opts...)
@@ -66,22 +66,22 @@ func (x *env) apiOK(t testing.TB, method, p string, body any, opts ...Opt) Res {
 	return r
 }
 
-// sync is ctx.data() of the CLI: GET /api/sync with the CLI's token and workspace.
+// sync is GET /api/sync with the saved token and workspace.
 func (x *env) sync(t testing.TB) Res {
 	t.Helper()
 	return x.apiOK(t, "GET", "/sync", nil)
 }
 
-// login is `org login URL -u USER --password-stdin` (cmd-auth.js): /api/info, a token made with the password
-// (/api/auth/token), /api/me with it; a new login replaces the previous token of the same server (revoked). The answer
-// of /api/auth/token is returned (its error when the password is wrong: the configuration then stays as it was).
+// login signs the program in: /api/info, a token made with the password (/api/auth/token), /api/me with it; a new
+// login replaces the previous token (revoked). The answer of /api/auth/token is returned (its error when the password
+// is wrong: what was saved stays as it was).
 func (x *env) login(t testing.TB, user, pass string) Res {
 	t.Helper()
 	if r := x.srv.JSON(t, "GET", "/info", nil, NoCookie, Lang("en"), ua); r.Status != 200 {
 		t.Fatalf("info: %d", r.Status)
 	}
 	host, _ := os.Hostname()
-	name := "cli " + host
+	name := "script " + host
 	if len(name) > 60 {
 		name = name[:60]
 	}
@@ -97,11 +97,11 @@ func (x *env) login(t testing.TB, user, pass string) Res {
 	if x.cfg.tokenID != 0 && x.cfg.token != token {
 		x.srv.JSON(t, "DELETE", fmt.Sprintf("/tokens/%v", x.cfg.tokenID), nil, Token(x.cfg.token), Lang("en"), ua)
 	}
-	x.cfg = cliConfig{token: token, tokenID: id, workspace: me.Get("workspace", "id")}
+	x.cfg = saved{token: token, tokenID: id, workspace: me.Get("workspace", "id")}
 	return r
 }
 
-// cookieOf logs in with a password and returns the session cookie (the JS's login(...).headers.get('set-cookie')).
+// cookieOf logs in with a password and returns the session cookie (as the app's session).
 func (x *env) cookieOf(t testing.TB, user, pass string) string {
 	t.Helper()
 	res := x.srv.Call(t, "POST", "/login", map[string]any{"username": user, "password": pass}, NoCookie, Header("Content-Type", "application/json"))
@@ -112,7 +112,7 @@ func (x *env) cookieOf(t testing.TB, user, pass string) string {
 	return CookieOf(res)
 }
 
-// today is the CLI's today(): the local date.
+// today is the local date.
 func today() string { return time.Now().Format("2006-01-02") }
 
 // isoAfter is new Date(Date.parse(iso) + d).toISOString().
@@ -179,7 +179,7 @@ func must(t testing.TB, r rawRes) rawRes {
 	return r
 }
 
-// async starts a request and gives its answer later (a promise awaited further on in the JS).
+// async starts a request and gives its answer later (while other requests go on).
 func (x *env) async(method, p string, headers map[string]string) <-chan rawRes {
 	ch := make(chan rawRes, 1)
 	go func() { ch <- x.do(method, p, headers, nil) }()
@@ -237,8 +237,8 @@ func (x *env) open(t testing.TB, p string, headers map[string]string) *stream {
 	return s
 }
 
-// next reads until what came (since the last match) matches re, as `(await reader.read()).value` matched in the JS
-// (a chunk may split an event, so the text is gathered); "" takes whatever comes first.
+// next reads until what came (since the last match) matches re (a chunk may split an event, so the text is
+// gathered); "" takes whatever comes first.
 func (s *stream) next(t testing.TB, re string) string {
 	t.Helper()
 	rx := regexp.MustCompile(re)
@@ -299,8 +299,7 @@ func sortedKeys(m map[string][]byte) []string {
 	return k
 }
 
-// safeName is the CLI's name for a download (cmd-docs.js safeName): from Content-Disposition, no folders, no hidden
-// file.
+// safeName is the name a client saves a download under: from Content-Disposition, no folders, no hidden file.
 func safeName(cd, fallback string) string {
 	name := fallback
 	if m := regexp.MustCompile(`(?i)filename\*=UTF-8''([^;]+)`).FindStringSubmatch(cd); m != nil {
@@ -319,8 +318,8 @@ func safeName(cd, fallback string) string {
 
 var b64Line = regexp.MustCompile(`^[A-Za-z0-9+/=]+$`)
 
-// b64Lead decodes the base64 lines at the start of a part of a mail (Node's lenient Buffer.from(…, 'base64') read
-// the whole part; what follows the base64 body, the next boundary and headers, decoded to noise there).
+// b64Lead decodes the base64 lines at the start of a part of a mail (what follows the base64 body, the next
+// boundary and headers, is left out).
 func b64Lead(part string) string {
 	var lines []string
 	for _, l := range strings.Split(part, "\r\n") {
@@ -337,7 +336,7 @@ func b64Lead(part string) string {
 	return string(b)
 }
 
-// people of a conversation as `org mail threads` shows them: the names of who wrote the messages received.
+// firstName is the name in an address ("Anna <anna@…>": Anna), else the address: who wrote a message received.
 func firstName(a string) string {
 	n := strings.TrimSpace(strings.ReplaceAll(regexp.MustCompile(`<[^>]*>`).ReplaceAllString(a, ""), `"`, ""))
 	if n != "" {
@@ -370,5 +369,5 @@ func filter(list any, fn func(m map[string]any) bool) []map[string]any {
 // some is list.some(fn).
 func some(list any, fn func(m map[string]any) bool) bool { return len(filter(list, fn)) > 0 }
 
-// is tells whether a JSON value is this number (ids compared as in the JS's ===).
+// is tells whether a JSON value is this number (ids compared strictly).
 func is(v any, n float64) bool { f, ok := v.(float64); return ok && f == n }

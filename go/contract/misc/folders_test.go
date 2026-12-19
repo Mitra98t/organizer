@@ -1,12 +1,10 @@
 package misc
 
 // Connected folders: a folder of a computer (here a temporary one) served by the computer's program, browsed and
-// copied through a real server, also by another person. (test/folders.test.js: there the computer was the Node CLI,
-// `org files run`, and the requests went through its commands; here the computer is the fake of computer_test.go and
-// the requests are the HTTP calls those commands made. The checks the CLI made by itself before calling the server
-// (connecting the whole computer or the home, a folder that does not exist, a name already connected from another
-// path) belong to the computer's program, not to the server: see the report of the port. The bots' part was Node's
-// only.)
+// copied through a real server, also by another person. The computer is the fake of computer_test.go (what the
+// desktop app does), the requests those a program with a token sends. The checks the computer makes by itself before
+// calling the server (connecting the whole computer or the home, a folder that does not exist, a name already
+// connected from another path) belong to the desktop app, not to the server.
 
 import (
 	"bytes"
@@ -60,7 +58,7 @@ func TestFolders(t *testing.T) {
 	must(os.Symlink(dir, filepath.Join(nas, "up")))
 	srv.JSON(t, "POST", "/items", map[string]any{"code": "SCH-042", "name": "Relay board"}, Token(token))
 
-	// As fede with the token (as the CLI), or as someone else's token.
+	// As fede with the token (as a program), or as someone else's token.
 	as := func(t *testing.T, method, p string, body any, opts ...Opt) Res {
 		t.Helper()
 		return srv.JSON(t, method, p, body, append([]Opt{Token(token)}, opts...)...)
@@ -152,12 +150,12 @@ func TestFolders(t *testing.T) {
 		}
 		empty := as(t, "GET", "/folders/1/file?path=empty.txt", nil)
 		Equal(t, []any{empty.Status, len(empty.Bytes)}, []any{200, 0})
-		// org files get Archive/Boards/note one.txt
+		// A file of the folder, downloaded.
 		Equal(t, as(t, "GET", "/folders/1/file?"+q("path", "Boards/note one.txt"), nil).Text(), "hello")
 	})
 
 	t.Run("writing adds and never overwrites", func(t *testing.T) {
-		// org files put note one.txt Archive/Boards
+		// A file uploaded into the folder.
 		r := as(t, "POST", "/folders/1/file?"+q("path", "Boards", "name", "note one.txt"), nil, Raw("another", "text/plain"))
 		Equal(t, r.Get("path"), "Boards/note one (2).txt")
 		var texts []any
@@ -171,7 +169,7 @@ func TestFolders(t *testing.T) {
 		Equal(t, as(t, "POST", "/folders/1/file?path=Boards&name=up.bin", nil, Raw(up, "application/octet-stream")).Status, 200)
 		onDisk, _ := os.ReadFile(filepath.Join(nas, "Boards", "up.bin"))
 		True(t, bytes.Equal(up, onDisk), "the upload on the disk")
-		// org files mkdir Archive/Boards/New
+		// A new folder in it.
 		Match(t, as(t, "POST", "/folders/1/dir", map[string]any{"path": "Boards", "name": "New"}).Str("path"), `Boards/New`)
 		fi, err := os.Stat(filepath.Join(nas, "Boards", "New"))
 		True(t, err == nil && fi.IsDir(), "the new folder")
@@ -182,7 +180,7 @@ func TestFolders(t *testing.T) {
 
 	t.Run("to and from the items: copy and link", func(t *testing.T) {
 		item := Find(as(t, "GET", "/sync", nil).Get("items"), "code", "SCH-042")["id"]
-		// org files to-item Archive/big.bin SCH-042 -k firmware -V 2.0; then --link (the kind guessed from .txt: altro).
+		// A file copied to an item (kind firmware, version 2.0); then linked (the kind guessed from .txt: altro).
 		Equal(t, as(t, "POST", "/folders/1/to-item", map[string]any{"path": "big.bin", "item_id": item, "link": false, "version": "2.0", "kind": "firmware"}).Status, 200)
 		Equal(t, as(t, "POST", "/folders/1/to-item", map[string]any{"path": "Boards/note one.txt", "item_id": item, "link": true, "kind": "altro"}).Status, 200)
 		D := as(t, "GET", "/sync", nil)
@@ -195,14 +193,14 @@ func TestFolders(t *testing.T) {
 		// The link follows the file; the copy does not.
 		must(os.WriteFile(filepath.Join(nas, "Boards", "note one.txt"), []byte("hello again"), 0o644))
 		Equal(t, as(t, "GET", fmt.Sprintf("/docs/%v/file", link["id"]), nil).Text(), "hello again")
-		// org files from-item ID Archive/Boards/New
+		// An item's document copied into the folder.
 		Equal(t, as(t, "POST", "/folders/1/from-doc", map[string]any{"doc_id": cp["id"], "path": "Boards/New"}).Status, 200)
 		fi, err := os.Stat(filepath.Join(nas, "Boards", "New", "big.bin"))
 		True(t, err == nil && fi.Size() == 9*1048576+123, "copied to the folder")
 		IsError(t, as(t, "POST", "/folders/1/from-doc", map[string]any{"doc_id": link["id"], "path": ""}), 400, regexp.MustCompile(`is a link`))
 	})
 
-	t.Run("only whom it is shared with, bots included", func(t *testing.T) {
+	t.Run("only whom it is shared with", func(t *testing.T) {
 		code := as(t, "POST", "/admin/invites", map[string]any{}).Str("code")
 		srv.JSON(t, "POST", "/register", map[string]any{"code": code, "username": "marco", "password": PASSWORD}, NoCookie)
 		marco = srv.JSON(t, "POST", "/auth/token", map[string]any{"username": "marco", "password": PASSWORD, "name": "t"}, NoCookie).Str("token")
@@ -228,7 +226,6 @@ func TestFolders(t *testing.T) {
 		Equal(t, srv.JSON(t, "GET", fmt.Sprintf("/docs/%v/file", link["id"]), nil, asMarco).Text(), "hello again")
 		Equal(t, srv.JSON(t, "DELETE", "/folders/1", nil, asMarco).Status, 403, "seen, not managed")
 		Equal(t, srv.JSON(t, "GET", "/folders/link?ids=1", nil, asMarco).Status, 404, "nor served by someone else")
-		// The bots' part was Node's only (the Go server has agents: go/internal/agents).
 	})
 
 	other := filepath.Join(dir, "elsewhere", "Archive")

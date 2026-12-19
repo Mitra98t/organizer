@@ -1,4 +1,4 @@
-package cli
+package scripts
 
 import (
 	"fmt"
@@ -275,8 +275,7 @@ func (x *env) feedback(t *testing.T) {
 	img := must(t, x.do("GET", fmt.Sprintf("/feedback/files/%v", Path(f, "files", 0, "id")), map[string]string{"Authorization": "Bearer " + token}, nil))
 	Equal(t, string(img.body), string(png))
 
-	// The export (make feedback): with the Go server, its `organizer feedback-export` command on the data folder (the
-	// JS ran the Node tool server/feedback-export.js, only with the Node server).
+	// The export (make feedback): the `organizer feedback-export` command on the data folder.
 	out := x.feedbackExport(t)
 	subs, _ := os.ReadDir(out)
 	if len(subs) != 1 {
@@ -292,15 +291,14 @@ func (x *env) tokens(t *testing.T) {
 	token := x.cfg.token
 	// Without a token and without the app's header changes stay blocked.
 	Equal(t, x.srv.JSON(t, "POST", "/entries", nil, NoCookie, NoCSRF, Raw("{}", "text/plain;charset=UTF-8")).Status, 403)
-	Equal(t, x.call(t, "POST", "/entries", map[string]any{"text": "from the bot"}, Token(token)).Status, 200)
+	Equal(t, x.call(t, "POST", "/entries", map[string]any{"text": "from a script"}, Token(token)).Status, 200)
 	Equal(t, must(t, x.do("GET", "/me", map[string]string{"Authorization": "Bearer " + token, "X-Workspace": "99"}, nil)).status, 403)
 	Equal(t, x.call(t, "POST", "/tokens", map[string]any{"name": "another"}, Token(token)).Status, 403)
 
-	// org logout: the CLI's token revoked (then it forgets the server).
+	// Signing out: the program's token revoked (then it forgets it).
 	x.apiOK(t, "DELETE", fmt.Sprintf("/tokens/%v", x.cfg.tokenID), nil)
-	x.cfg = cliConfig{}
+	x.cfg = saved{}
 	Equal(t, x.call(t, "GET", "/me", nil, Token(token)).Status, 401)
-	// (org ls then says "not signed in": the CLI's own check, no request.)
 }
 
 func (x *env) chat(t *testing.T) {

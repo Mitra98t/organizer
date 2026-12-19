@@ -2,10 +2,7 @@ package accounts
 
 // Contract: GET /api/sync, the one answer the app reads everything from, and GET /api/events, the stream that tells
 // it to read again. The top-level keys and the keys of every kind of object are fixed here: an admin and a member
-// with restricted permissions get the same keys; what they cannot read comes empty. (test/contract-sync.test.js)
-//
-// The JS file had two sets of keys: Node 0.35's bots and the Go server's personal agents. Only the agents' are here
-// (the bots' were the Node server's only).
+// with restricted permissions get the same keys; what they cannot read comes empty.
 
 import (
 	"bufio"
@@ -271,7 +268,7 @@ func TestSync(t *testing.T) {
 			m := x.(map[string]any)
 			bot = bot || (m["username"] == "claude" && m["bot"] == 1.0 && m["bot_owner"] == srv.User["id"])
 		}
-		True(t, bot, "the agent is among the users, a bot owned by who made it")
+		True(t, bot, "the agent is among the users (bot = 1), owned by who made it")
 	})
 
 	t.Run("sync for a member with restricted permissions: the same keys, nothing of the areas they cannot read", func(t *testing.T) {

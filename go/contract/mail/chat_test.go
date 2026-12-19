@@ -1,7 +1,7 @@
 package mail
 
 // Contract: the workspace chat (channels, messages, read markers, private chats) and notifications (the bell, read,
-// opened, push subscriptions). (test/contract-chat.test.js)
+// opened, push subscriptions).
 
 import (
 	"fmt"
