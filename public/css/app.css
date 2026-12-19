@@ -2284,6 +2284,20 @@ details.st-block summary { cursor: pointer; font-size: 13px; }
 .ag-log-r.o-refused .ag-log-o, .ag-log-r.o-err .ag-log-o { color: var(--danger); }
 .ag-log-r.o-limit .ag-log-o { color: var(--today); }
 .ag-log-ms { text-align: right; font-size: 12px; }
+/* All agents (admins): one row per agent, opening on its tokens and its log. */
+.ag-all { display: flex; flex-direction: column; }
+.ag-all-a { border-top: 1px solid var(--line); }
+.ag-all-a:first-child { border-top: 0; }
+.ag-all-h { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 6px 0; }
+.ag-all-t { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 220px; padding: 4px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.ag-all-t:hover { background: var(--panel-2); }
+.ag-all-t:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ag-all-c .ic { width: 14px; height: 14px; color: var(--muted); transform: rotate(180deg); transition: transform .15s; }
+.ag-all-a.open .ag-all-c .ic { transform: rotate(270deg); }
+.ag-all-h .ag-head-a { width: auto; margin-left: auto; }
+.ag-all-x { display: flex; flex-direction: column; gap: var(--sp-2); padding: 0 0 var(--sp-3) 28px; }
+.ag-all-x > .ag-sec:first-child { border-top: 0; padding-top: 0; }
+@media (max-width: 600px) { .ag-all-x { padding-left: 0; } }
 @media (max-width: 600px) {
   .ag-area { grid-template-columns: minmax(0, 1fr); }
   .ag-lv { justify-self: start; }

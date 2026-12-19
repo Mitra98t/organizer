@@ -79,6 +79,12 @@ A **link** (`agent_links`): `{agent_id, peer_kind: person|agent|channel, peer_id
   other people's agents; all), `channels: bool`, `maxAgentsPerPerson`, `areasMax` (the highest level any agent may
   have per area — e.g. mail none for everybody).
   Lowering the ceiling suspends the links above it (they come back if it is raised again).
+- **All agents** (Agents → Workspace, `#/agenti/tutti`, the workspace's admins): every agent of the workspace by
+  owner (also of an owner who left it), with its tokens (name, hint, made, last used, last client) and its log. An
+  admin pauses or resumes it, revokes one of its tokens and deletes it; each is in the access log with the admin
+  (`by_id`) and its owner gets a notification. An admin never makes a token for someone else's agent (they could act
+  as it), never changes its name, description or policy and never sees its owner's board: the owner stays the only
+  one who decides what it does.
 - Reading is separate from talking: a link lets messages through; what the agent can *read* of the peer's things is
   still decided by the policy and by the usual sharing (`+user`, shares).
 
@@ -185,7 +191,8 @@ run and does not close it. There is no server-side or headless runner on purpose
 
 `GET/POST /api/agents`, `PATCH/DELETE /api/agents/:id`, `POST /api/agents/:id/token`, `GET /api/agents/:id/log`,
 `GET/POST /api/agent-links`, `POST /api/agent-links/:id/consent|revoke`, `GET/POST/PATCH /api/agent-tasks…`,
-`PUT /api/workspaces/:id/agent-rules` (admins). `/api/sync` gets `agents`, `agentTasks`, `agentLinks`, `agentRules`,
+`PUT /api/workspaces/:id/agent-rules` (admins; they also list every agent, pause it, revoke its tokens, read its log
+and delete it). `/api/sync` gets `agents`, `agentTasks`, `agentLinks`, `agentRules`,
 `agentApprovals`.
 
 ## Decided

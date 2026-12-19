@@ -45,7 +45,7 @@ Each member of a workspace has a level per area: `none` (does not see it), `read
 - `POST /api/usage` `{ page: "agenda" }`: the app says which section was opened (for the usage below; other programs need not send it).
 - `GET /api/admin/usage?days=30` (whoever runs the instance only): per account `{ activeDays, views, writes, perDay, areas: [{ area, views, writes }], lastUse, lastLogin, sessions, tokens, workspaces, involved: [{ user_id, n }] }`.
 - `GET /api/admin/requests?limit=300&who=token|anon&errors=1` (whoever runs the instance only): the API requests written (with a token or without login), newest first, with `tokens` (7 days), `anon` (24 hours: `n`, `refused`, `ips`, `routes`) and `dropped`.
-- `GET /api/admin/access?limit=200&failed=1` (whoever runs the instance only): the access log, newest first `{ rows: [{ at, event, user_id, username, name, ip, country, agent }], failed24h, ips24h, failed }` (`failed` = the events that count as failed attempts).
+- `GET /api/admin/access?limit=200&failed=1` (whoever runs the instance only): the access log, newest first `{ rows: [{ at, event, user_id, username, name, ip, country, agent, by_id, by_username, by_name }], failed24h, ips24h, failed }` (`failed` = the events that count as failed attempts; `by_*`: the workspace admin who did it to the account, e.g. `agent_paused`, `agent_deleted`, `token_revoked` on someone else's agent).
 - `PATCH /api/admin/users/:id` `{ perms: { mail: "read", chat: "none", canali: "write", … } }` (admins only; `perms: null` = full access, without managing channels): areas not given stay at write and the dependencies are completed by raising what is needed. `canali` (managing chat channels) is `none` if not given.
 
 ## Visibility and sharing
@@ -466,19 +466,24 @@ runs when it runs again), `result`, a thread of comments and the runs. An agent 
 its owner's board; a task for another person's agent goes on that person's board, through a link: its author sees it,
 comments on it, changes its title and description or cancels it.
 
+**Admins.** A workspace's admins see every agent of the workspace (*All agents*) and, on someone else's agent, only
+list and revoke its tokens, read its log, pause or resume it and delete it: each in the access log with the admin
+(`by_id`), and its owner (while a member) gets a notification. Making its tokens, changing anything else of it, its
+links and its owner's board stay its owner's (`403`, `404` for a task).
+
 From the app (the session; a token, an agent's or a person's, gets `403`):
 
 | | |
 |---|---|
-| `GET /api/agents` | the workspace's agents: one's own in full (`policy`, `perms`: what it may do in the end, `tokens`), the others brief (`policy`, `perms` null) |
+| `GET /api/agents` | the workspace's agents: one's own in full (`policy`, `perms`: what it may do in the end, `tokens`), the others brief (`policy`, `perms` null); for the workspace's admins every agent also has `tokens` and `owner` `{id, username, name, member}` (`member` false when the owner left; `id` null when the account is gone) |
 | `POST /api/agents` `{username, name, description, vendor, policy}` | a new agent of one's own: `{agent, token}`, the token shown only now (`409` if a person has that username, or an agent of this workspace; `403` beyond `maxAgentsPerPerson`); `policy` over the defaults |
-| `PATCH /api/agents/:id` `{name, description, vendor, paused, policy}` | its owner only; `policy` partial (only the fields given) |
-| `DELETE /api/agents/:id` | its owner: account, tokens, links and requests go; its tasks stay, unassigned; what it wrote stays |
-| `POST /api/agents/:id/token` | a new token; the previous ones stop working, all of them (named ones too) |
-| `GET /api/agents/:id/tokens` | its tokens (`id`, `name`, `hint`, `created_at`, `last_used_at`, `last_agent`) |
-| `POST /api/agents/:id/tokens` `{name}` | one more token, named (one per place it runs from: the desktop app makes *Organizer app on <host>*), without stopping the others: `{id, name, token}`, shown only now; at most 10 (`409`) |
-| `DELETE /api/agents/:id/tokens/:tid` | revokes that one (its MCP sessions end) |
-| `GET /api/agents/:id/log` `?limit=&before=` | what it did, newest first: `at`, `tool` (`POST /api/entries`, or the MCP tool), `args` (a digest), `status`, `ms` |
+| `PATCH /api/agents/:id` `{name, description, vendor, paused, policy}` | its owner; `policy` partial (only the fields given). A workspace admin sends only `paused` for someone else's agent (any other field `403`; the answer without `policy`) |
+| `DELETE /api/agents/:id` | its owner or a workspace admin: account, tokens, links and requests go; its tasks stay, unassigned; what it wrote stays |
+| `POST /api/agents/:id/token` | its owner only: a new token; the previous ones stop working, all of them (named ones too) |
+| `GET /api/agents/:id/tokens` | its tokens (`id`, `name`, `hint`, `created_at`, `last_used_at`, `last_agent`); its owner or a workspace admin |
+| `POST /api/agents/:id/tokens` `{name}` | its owner only (whoever makes a token can act as the agent): one more token, named (one per place it runs from: the desktop app makes *Organizer app on <host>*), without stopping the others: `{id, name, token}`, shown only now; at most 10 (`409`) |
+| `DELETE /api/agents/:id/tokens/:tid` | revokes that one (its MCP sessions end); its owner or a workspace admin |
+| `GET /api/agents/:id/log` `?limit=&before=` | its owner or a workspace admin: what it did, newest first: `at`, `tool` (`POST /api/entries`, or the MCP tool), `args` (a digest), `status`, `ms` |
 | `GET /api/agents/:id/connect` | how to connect it: `{url, token_var, clients, snippets}` (`snippets`: one text per client, `claude`, `codex`, `qwen`, `gemini`, `other`, as the Connect tab shows them), the MCP endpoint (this instance's address: `PUBLIC_URL`, else the request's host and scheme) and ready-to-paste configs for Claude Code (`command`, `mcp_json`), Codex (`config.toml`), Gemini CLI and Qwen Code (`settings.json`), the token read from `ORGANIZER_TOKEN` (it is shown only when made) |
 | `POST /api/agent-approvals/:id` `{decision: allow\|always\|deny}` | the owner answers a request of their agent |
 | `GET /api/agent-links` | the links of one's agents, with oneself, with one's agents (and, for who manages channels, with channels) |

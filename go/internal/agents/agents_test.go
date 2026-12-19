@@ -156,7 +156,7 @@ func TestAgentsBelongToTheirOwner(t *testing.T) {
 			t.Errorf("GET /api/agents (full %v): %v", c.full, a)
 		}
 	}
-	// Only its owner manages it: not another member, not even an admin (fede manages the ceiling, not marco's agents).
+	// Only its owner manages it: not another member; an admin only pauses, revokes and deletes (admin_test.go).
 	marcoBot, _ := w.agent(t, w.marco, "marcobot", nil)
 	for _, r := range []struct {
 		c      *apitest.Client
@@ -165,7 +165,7 @@ func TestAgentsBelongToTheirOwner(t *testing.T) {
 	}{
 		{w.marco, "PATCH", fmt.Sprintf("/api/agents/%d", botID)}, {w.marco, "DELETE", fmt.Sprintf("/api/agents/%d", botID)},
 		{w.marco, "POST", fmt.Sprintf("/api/agents/%d/token", botID)}, {w.marco, "GET", fmt.Sprintf("/api/agents/%d/log", botID)},
-		{w.fede, "PATCH", fmt.Sprintf("/api/agents/%d", marcoBot)}, {w.fede, "DELETE", fmt.Sprintf("/api/agents/%d", marcoBot)},
+		{w.fede, "PATCH", fmt.Sprintf("/api/agents/%d", marcoBot)}, {w.fede, "POST", fmt.Sprintf("/api/agents/%d/token", marcoBot)},
 	} {
 		expect(t, r.method+" "+r.path, status(t, r.c, r.method, r.path, map[string]any{"name": "x"}), 403)
 	}

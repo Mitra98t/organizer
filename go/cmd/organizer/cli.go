@@ -166,8 +166,8 @@ func runCommand(args []string, stdout, stderr io.Writer) int {
 		if a1 == "failed" || a2 == "failed" {
 			where = "WHERE l.event IN (" + access.FailedIn + ")"
 		}
-		rows := acc.All(`SELECT l.at, l.event, COALESCE(u.username, l.username) AS user, l.ip, l.country, substr(l.agent, 1, 60) AS agent
-    FROM access_log l LEFT JOIN users u ON u.id = l.user_id
+		rows := acc.All(`SELECT l.at, l.event, COALESCE(u.username, l.username) AS user, COALESCE(b.username, '') AS by_user, l.ip, l.country,
+    substr(l.agent, 1, 60) AS agent FROM access_log l LEFT JOIN users u ON u.id = l.user_id LEFT JOIN users b ON b.id = l.by_id
     `+where+` ORDER BY l.id DESC LIMIT ?`, count(a1))
 		consoleTable(stdout, reversed(rows))
 

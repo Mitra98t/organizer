@@ -2,7 +2,8 @@
 // accounts.db (one for the whole instance), seen only by whoever runs it (IsOwner): Settings → Access, or the
 // server's terminal. Events: login (app or program), login_failed, login_blocked (too many attempts), logout, setup,
 // register, register_failed, password_changed, password_failed (wrong current password), password_reset (from the
-// server's terminal), token_created, token_revoked, token_refused (a request with an unknown or revoked token).
+// server's terminal), token_created, token_revoked, token_refused (a request with an unknown or revoked token),
+// agent_paused, agent_resumed, agent_deleted (an agent, by its owner or, by set, by a workspace admin).
 // From package devices: device_hello (a new device introduced itself), device_paired (approved, or waiting
 // for an admin's OK), device_refused (a request from a device that is not approved, a wrong pairing code, a login on
 // a device of someone else), device_revoked.
@@ -23,7 +24,7 @@ import (
 
 var ACCESS_EVENTS = []string{"login", "login_failed", "login_blocked", "logout", "setup", "register", "register_failed",
 	"password_changed", "password_failed", "password_reset", "token_created", "token_revoked", "token_refused",
-	"device_hello", "device_paired", "device_refused", "device_revoked"}
+	"agent_paused", "agent_resumed", "agent_deleted", "device_hello", "device_paired", "device_refused", "device_revoked"}
 var FAILED = []string{"login_failed", "login_blocked", "register_failed", "password_failed", "token_refused", "device_refused"}
 
 // FailedIn is the SQL list of the failed events: 'login_failed', 'login_blocked', …
@@ -41,10 +42,12 @@ var (
 	lastSeen = map[string]int64{}
 )
 
-// Who is the account of an event: UserID 0 = none; Username is what was typed (any JSON value).
+// Who is the account of an event: UserID 0 = none; Username is what was typed (any JSON value); By (0 = the account
+// itself) who did it to the account: a workspace admin on someone else's agent.
 type Who struct {
 	UserID   int64
 	Username any
+	By       int64
 }
 
 // Log writes an event; r nil = the server's terminal. It never stops a login: a failure is only logged.
@@ -62,12 +65,15 @@ func Log(r *http.Request, event string, who Who) {
 		}
 		agent = util.Str(r.Header.Get("User-Agent"), 200)
 	}
-	var uid any
+	var uid, by any
 	if who.UserID != 0 {
 		uid = who.UserID
 	}
-	accounts.Acc.Exec(`INSERT INTO access_log (at, event, user_id, username, ip, country, agent) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		util.Now(), event, uid, util.Str(who.Username, 64), ip, country, agent)
+	if who.By != 0 {
+		by = who.By
+	}
+	accounts.Acc.Exec(`INSERT INTO access_log (at, event, user_id, username, ip, country, agent, by_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		util.Now(), event, uid, util.Str(who.Username, 64), ip, country, agent, by)
 	mu.Lock()
 	written++
 	prune := written%200 == 1

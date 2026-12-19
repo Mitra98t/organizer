@@ -258,4 +258,8 @@ var Schema = db.Schema{
   -- Approved devices are on for a new instance: nobody to lock out yet.
   INSERT INTO instance_settings (key, value) VALUES ('devices', 'on');
   `,
+	Migrations: []db.Migration{
+		// 21: access_log.by_id, who did it to the account when it was someone else (an admin on someone's agent).
+		{SQL: "ALTER TABLE access_log ADD COLUMN by_id INTEGER REFERENCES users ON DELETE SET NULL;"},
+	},
 }
