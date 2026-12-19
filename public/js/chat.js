@@ -46,69 +46,40 @@ function markRead(D, c, msgs) {
   queueMicrotask(render); // updates the number on the badges
 }
 
-// Slash commands, typed at the start of a message (with suggestions, autocomplete.js). /new goes to the bot as part of
-// the message (its agent starts the conversation again); the others are done here and send nothing.
+// Slash commands, typed at the start of a message (with suggestions, autocomplete.js): done here, they send nothing.
 export const CHAT_COMMANDS = [
-  { name: 'new', args: '+bot [text]', help: 'Start a new conversation with a bot: it forgets what was said' },
-  { name: 'stop', args: '', help: 'Stop the bots answering in this channel' },
   { name: 'mute', args: '', help: 'Notifications of this channel only when you are mentioned' },
   { name: 'unmute', args: '', help: 'Notifications of this channel for every message' },
   { name: 'help', args: '', help: 'The chat commands' },
 ];
 
-// Who answers for an agent: its owner.
-const runsBot = id => S.data.userById.get(id)?.bot_owner === S.data.me.id;
-
-// The bots that may be meant in a channel: its members (in a channel for everyone, all the workspace's bots).
-const botsOf = c => S.data.users.filter(u => u.bot && u.member && (c.everyone || c.members.some(m => m.user_id === u.id)));
-
-// A slash command: the text to send instead (/new), or null when it was done here (or refused).
+// A slash command, done here (or refused).
 async function slash(text, c) {
   const [, name] = text.match(/^\/([a-z]+)(?=\s|$)/i) || [];
   const cmd = name && CHAT_COMMANDS.find(x => x.name === name.toLowerCase());
   if (!cmd) {
     toast(tr('Unknown command /{name}: /help lists them', { name }), { err: true });
-    return null;
-  }
-  const D = S.data;
-  if (cmd.name === 'new') {
-    if (/(^|\s)\+[\p{L}\d_.-]+/u.test(text)) return text;
-    const bots = botsOf(c);
-    if (bots.length === 1) return `${text.replace(/^\/new\b/i, `/new +${bots[0].username}`)}`;
-    toast(bots.length ? tr('Which bot? /new +name') : tr('No bot in #{name}', { name: c.name }), { err: true });
-    return null;
-  }
-  if (cmd.name === 'stop') {
-    const busy = (D.botsWorking || []).filter(b => b.channel === c.id && !b.done && !b.stopped && (b.for === D.me.id || runsBot(b.user_id)));
-    if (!busy.length) toast(tr('No bot is answering here'));
-    for (const b of busy) await act(() => api('POST', `/bots/${b.user_id}/stop`), tr('{bot} stopped', { bot: userName(b.user_id) }));
-    return null;
+    return;
   }
   if (cmd.name === 'mute' || cmd.name === 'unmute') {
     const muted = cmd.name === 'mute';
     await act(() => api('POST', `/chat/channels/${c.id}/mute`, { muted }), muted ? tr('#{name} muted: notifications only when you are mentioned', { name: c.name }) : tr('#{name}: notifications for every message', { name: c.name }));
-    return null;
+    return;
   }
   notice(CHAT_COMMANDS.map(x => `/${x.name}${x.args ? ` ${x.args}` : ''}: ${tr(x.help)}`).join('\n'), { title: tr('Chat commands') });
-  return null;
 }
 
 async function send(ta, c) {
-  let text = ta.value.trim();
+  const text = ta.value.trim();
   if (!text) return;
   // A command (/word at the start; /Users/x or /etc are text).
-  if (/^\/[a-z]+(?=\s|$)/i.test(text)) {
-    const out = await slash(text, c);
-    if (out === null) {
-      if (!/^\/new\b/i.test(text)) { ta.value = ''; ui.chatDraft = ''; ta.closest('.chat-box')?.classList.remove('has'); autosize(ta); }
-      return;
-    }
-    text = out;
-  }
+  const command = /^\/[a-z]+(?=\s|$)/i.test(text);
+  if (command) await slash(text, c);
   ta.value = '';
   ui.chatDraft = '';
   ta.closest('.chat-box')?.classList.remove('has');
   autosize(ta);
+  if (command) return;
   stick = true;
   newFrom.delete(c.id);
   const ok = await act(() => api('POST', '/chat', { text, channel: c.id }).then(() => true));
@@ -131,7 +102,7 @@ async function loadOlder(c, first) {
   render();
 }
 
-// Initials on a colour of the person's own (from the username, the same everywhere); a bot has the bot's icon.
+// Initials on a colour of the person's own (from the username, the same everywhere); an agent has the agent's icon.
 function avatar(id) {
   const u = S.data.userById.get(id);
   const name = u ? u.name || u.username : '';
@@ -253,7 +224,7 @@ function privateList(D, cur) {
     return h('button.chan.dm', {
       class: [c && c.id === cur?.id && 'on', c?.unread > 0 && 'unread'].filter(Boolean).join(' ') || null,
       'aria-current': c && c.id === cur?.id ? 'true' : null,
-      onclick: () => open(u), title: u.bot ? tr('Your bot {name}: it writes to you here', { name: u.name || u.username }) : tr('Private chat with {name}', { name: u.name || u.username }),
+      onclick: () => open(u), title: u.bot ? tr('Your agent {name}: it writes to you here', { name: u.name || u.username }) : tr('Private chat with {name}', { name: u.name || u.username }),
     }, h('span.dm-av', { style: `--h:${hue(u.username)}` }, u.bot ? icon('bot') : (u.name || u.username)[0].toUpperCase()),
     h('span.chan-n', u.name || u.username), !!u.bot && botTag(u.id),
     c?.muted ? h('span.chan-i', { title: tr('Muted: notifications only when you are mentioned') }, icon('bell-off')) : null, c?.unread > 0 && h('span.badge', c.unread));
@@ -384,42 +355,8 @@ export function viewChat(_id, query = {}) {
           D.canManageChannels && !cur.direct && h('button.icon-btn', { title: tr('Manage'), 'aria-label': tr('Manage'), onclick: () => { ui.chanEdit = cur.id; ui.chanDraft = null; render(); } }, icon('settings'))),
         editing,
         body,
-        // The bots at work here, and what they ask (botAsks, botLive).
-        h('div.chat-bots', botLive((D.botsWorking || []).filter(b => b.channel === cur.id)), botAsks((D.botApprovals || []).filter(a => a.channel === cur.id))),
         // Whoever can only read the channel has no bar to write.
         canWrite
           ? h('div.chat-bar', box)
           : h('p.muted.chat-ro', icon('lock'), ' ', tr('In {name} you can only read.', { name: chanRef(cur, D) })))));
-}
-
-// ---------- bots: approvals and answers in progress ----------
-// What a bot asks before doing (Settings → Agents → Approvals): to whoever asked it and to whoever manages the agents,
-// here in the channel and in the panel of the connection dot. Allow (this once), Always (remembered for the bot:
-// only who manages the agents), Deny. Unanswered for 4 minutes it is a no.
-const since = iso => {
-  const s = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 1000));
-  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`;
-};
-export function botAsks(list) {
-  const D = S.data;
-  const answer = (a, decision) => act(() => api('POST', `/bots/approvals/${a.id}`, { decision }),
-    decision === 'deny' ? tr('Denied') : decision === 'always' ? tr('Allowed for good') : tr('Allowed'));
-  return list.map(a => h('div.bot-ask', { role: 'group', 'aria-label': tr('{bot} asks for approval', { bot: userName(a.bot) }) },
-    h('div.bot-ask-h', icon('lock'), h('b', userName(a.bot)), h('span', tr('asks to run')),
-      h('span.muted.bot-ask-t', [a.for && a.for !== D.me.id ? tr('for {name}', { name: userName(a.for) }) : null, since(a.created)].filter(Boolean).join(' · '))),
-    h('code.bot-ask-what', a.what),
-    h('div.bot-ask-b',
-      h('button.btn.sm', { onclick: () => answer(a, 'allow') }, icon('check'), tr('Allow')),
-      runsBot(a.bot) && a.key && h('button.btn.sm.ghost', { title: tr('From now on {key} runs without asking (Settings → Agents)', { key: a.key }), onclick: () => answer(a, 'always') }, tr('Always allow')),
-      h('button.btn.sm.ghost.danger', { onclick: () => answer(a, 'deny') }, icon('x'), tr('Deny')))));
-}
-
-// A bot answering: who, for how long, and Stop (for whoever asked it and whoever manages the agents).
-export function botLive(list) {
-  const D = S.data;
-  return list.filter(b => !b.done).map(b => h('div.bot-live',
-    h('span.bot-live-dot'), h('b', userName(b.user_id)), h('span.muted', b.stopped ? tr('stopping…') : tr('is answering · {time}', { time: since(b.started) })),
-    !b.stopped && (b.for === D.me.id || runsBot(b.user_id)) && h('button.btn.sm.ghost', {
-      onclick: () => act(() => api('POST', `/bots/${b.user_id}/stop`), tr('{bot} stopped', { bot: userName(b.user_id) })),
-    }, icon('pause'), tr('Stop'))));
 }

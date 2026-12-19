@@ -745,8 +745,8 @@ export const userName = id => {
   const u = S.data?.userById.get(id);
   return u ? u.name || u.username : '—';
 };
-// "bot" next to the name of an account used by a program (server/bots.js), so it is never taken for a person.
-export const botTag = id => (S.data?.userById.get(id)?.bot ? h('span.bot-tag', 'bot') : null);
+// "agent" next to the name of an agent's account (users.bot = 1 in /api/sync), so it is never taken for a person.
+export const botTag = id => (S.data?.userById.get(id)?.bot ? h('span.bot-tag', tr('agent')) : null);
 
 export const isMine = e => {
   const me = S.me.id;
@@ -1567,7 +1567,7 @@ export function shareBox(kind, o) {
       h('p.muted.pop-note', kind === 'mailtopic'
         ? tr('All the conversations of the topic, also those that join it later. They read them and can prepare replies, which you send.')
         : kind === 'folder'
-        ? tr('They browse and download all its files, and add new ones if the folder is not read only. Bots too.')
+        ? tr('They browse and download all its files, and add new ones if the folder is not read only. Agents too.')
         : kind === 'mail'
         ? tr('From the links field too: +person, +all. They read it and can prepare replies, which you send.')
         : tr('From the bar too: +person, ++person (also assigns it to them), +all.')),
@@ -1610,7 +1610,7 @@ function drawPop() {
 // Menu opened at a point of the page (right click, the connection dot): same look and keys as the others, no
 // button. key: to redraw it while it is open (popRefresh), e.g. when its content changes with the data. anchor: the
 // element it opens under (a click there toggles it); an anchored panel stays open when the page scrolls or the
-// window changes size, and moves with its element (the bot panel: the chat scrolls by itself while the bot works).
+// window changes size, and moves with its element (the agents' panel of the connection dot).
 export function popAt(x, y, content, key = null, anchor = null) {
   if (!pop.isConnected) document.body.append(pop);
   popState = { key, btn: null, anchor, at: { left: x, right: x, top: y, bottom: y }, content };

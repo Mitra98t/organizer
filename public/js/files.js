@@ -243,7 +243,7 @@ function howTo(open) {
     h('p', tr('On each computer, only once:')),
     setupSteps(),
     h('p', tr('Then "Connect a folder" here: the window to choose it opens on that computer.')),
-    h('p.muted', tr('At first only you see a folder; then "Visible to" shares it with people and bots. Files there are never overwritten, renamed or deleted from here.')));
+    h('p.muted', tr('At first only you see a folder; then "Visible to" shares it with people and agents. Files there are never overwritten, renamed or deleted from here.')));
 }
 
 function viewFolders() {
