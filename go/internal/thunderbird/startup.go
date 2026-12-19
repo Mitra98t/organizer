@@ -45,7 +45,7 @@ func MigrateInbox() {
 		}
 		rows := accounts.Acc.All("SELECT * FROM mail_inbox WHERE user_id = ? AND archived_at IS NULL ORDER BY date", uid)
 		w := accounts.Scope(ws)
-		const lang = "en" // no request: Node's tr() falls back to English
+		const lang = "en" // no request: English
 		w.Tx(func() {
 			for _, m := range rows {
 				if w.Get("SELECT 1 FROM mail_messages m JOIN mail_threads t ON t.id = m.thread_id WHERE t.owner_id = ? AND m.message_id = ?", uid, m.Get("message_id")) != nil {
@@ -76,7 +76,7 @@ func init() {
 		}()
 		MigrateInbox()
 	})
-	// Active conversations checked again, a moment after the start (index.js: setTimeout 1500).
+	// Active conversations checked again, 1.5 s after the start.
 	api.Startup("thunderbird-relink", func() {
 		time.AfterFunc(1500*time.Millisecond, func() {
 			defer func() {

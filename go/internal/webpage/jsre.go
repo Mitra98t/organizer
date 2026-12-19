@@ -1,13 +1,13 @@
 package webpage
 
-// What webpage.js did with JavaScript regular expressions and String.prototype.replace, in Go. The patterns are
-// Node's, written once with jsre: there `\s` is JavaScript's whitespace (Unicode spaces too, Go's is ASCII only).
+// JavaScript's regular expressions and String.prototype.replace, in Go, for the cleaning of pages. The patterns are
+// written once with jsre: there `\s` is JavaScript's whitespace (Unicode spaces too, Go's is ASCII only).
 // Go has no backreferences: the two patterns that used one (<(iframe|…)>…</\1>, url(\1…\1)) are rewritten (see
 // elementRe and absCss).
 //
 // One deliberate difference: Go's case-insensitive matching also folds the Kelvin sign (U+212A) with "k" and the long
 // s (U+017F) with "s", JavaScript's (without the u flag) does not. On a page that writes <ſcript> or "javaſcript:"
-// the Go server removes a bit more than Node did; no browser reads those as scripts anyway.
+// the cleaning removes a bit more; no browser reads those as scripts anyway.
 
 import (
 	"math/big"

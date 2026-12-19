@@ -8,7 +8,7 @@ import (
 	"organizer/internal/util"
 )
 
-// Version names of the inventory in major.minor.patch (port of public/js/semver.js, which the app uses too).
+// Version names of the inventory in major.minor.patch (the same rules as public/js/semver.js, the app's).
 
 // BUMPS are the parts of a version that can go up by one.
 var BUMPS = []string{"patch", "minor", "major"}
@@ -21,7 +21,7 @@ type semver struct {
 }
 
 // parseSemver is semver(): the x.y.z of a version name (a "v" in front and missing parts are fine: v2 = 2.0.0).
-// The parts are JavaScript numbers (+m[2]), so a huge one loses digits as it did in Node.
+// The parts are JavaScript numbers (+m[2]), so a huge one loses digits as it does in the app.
 func parseSemver(tag string) *semver {
 	m := semverRe.FindStringSubmatch(tag)
 	if m == nil {

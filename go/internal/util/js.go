@@ -19,9 +19,9 @@ var (
 
 func validUTF8(s string) bool { return utf8.ValidString(s) }
 
-// Obj is a decoded JSON object, as the handlers receive request bodies (await body() in Node). The methods follow
-// what the Node code wrote: b.name !== undefined is Has, str(b.name, 80) is Str, +b.id is Num, a bare `if (b.x)` is
-// Truthy. Numbers are float64, like JavaScript's.
+// Obj is a decoded JSON object, as the handlers receive request bodies. The methods read it with JavaScript's
+// rules: b.name !== undefined is Has, str(b.name, 80) is Str, +b.id is Num, a bare `if (b.x)` is Truthy. Numbers are
+// float64, like JavaScript's.
 type Obj map[string]any
 
 // Has is `o[k] !== undefined` (a null value is there).
@@ -232,8 +232,8 @@ func StringToNumber(s string) float64 {
 // Num is +s for a path parameter or a query value.
 func Num(s string) float64 { return StringToNumber(s) }
 
-// JSSpace is JavaScript's \s as a Go regexp class (Go's \s is ASCII only): use it where a Node regexp had \s and
-// the text may hold other spaces.
+// JSSpace is JavaScript's \s as a Go regexp class (Go's \s is ASCII only): use it where the text may hold
+// other spaces.
 const JSSpace = `[\t\n\v\f\r \x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}\x{feff}]`
 
 // IsJSSpace: the characters String.prototype.trim removes (WhiteSpace and LineTerminator).
@@ -261,8 +261,8 @@ func Len16(s string) int {
 	return n
 }
 
-// Slice16 is s.slice(start, end) in UTF-16 code units. A surrogate pair cut in half becomes U+FFFD, as Node writes
-// such a string to SQLite.
+// Slice16 is s.slice(start, end) in UTF-16 code units. A surrogate pair cut in half becomes U+FFFD (as JavaScript
+// writes such a string as UTF-8).
 func Slice16(s string, start, end int) string {
 	ascii := true
 	for i := 0; i < len(s); i++ {

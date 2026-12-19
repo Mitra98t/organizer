@@ -1,7 +1,7 @@
 package webjs
 
 // Text of received mails: quotes, inline replies, the quote at the bottom, forwards, signatures. public/js/mailtext.js
-// (the app's only: the server never used it), the assertions of test/mailtext.test.js.
+// (the app's only: the server does not use it).
 
 import (
 	"strings"
@@ -16,7 +16,7 @@ func TestMailText(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// shape: the blocks as the JS test compared them; who: the attribution line of a mail with a quote.
+	// shape: the blocks, to compare; who: the attribution line of a mail with a quote.
 	if _, err := vm.RT.RunString(`
 var shape = blocks => blocks.map(b => (b.type === 'quote' ? { quote: shape(b.blocks), ...(b.tail ? { tail: true } : {}) }
   : b.type === 'original' ? { original: b.messages.map(m => ({ ...m.headers, body: shape(m.blocks) })), ...(b.tail ? { tail: true } : {}) }

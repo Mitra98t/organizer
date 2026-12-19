@@ -1,4 +1,4 @@
-// Package usage: usage per person (port of server/usage.js), for whoever runs the instance (Settings → Access and
+// Package usage: usage per person, for whoever runs the instance (Settings → Access and
 // usage): per day and area how many sections were opened (views, sent by the app when the page changes) and how
 // many changes were saved (writes, counted here for every request that changes something; through a token they
 // count as "api"). Only numbers: never what was read or written. The sessions keep the address and browser of their
@@ -68,7 +68,7 @@ var segArea = map[string]string{
 
 var touched = map[string]int64{} // session token → last time written
 
-// NoteRequest is called after a request that went through (index.js noteRequest).
+// NoteRequest is called after a request that went through (by the router).
 func NoteRequest(r *http.Request, user *api.User, token string, route *api.RouteDef, path string, bearer bool) {
 	if user == nil {
 		return
@@ -119,8 +119,8 @@ const API_KEEP_DAYS = 90
 var (
 	tokenNames = map[int64]string{} // token id → name
 	calls      int
-	// Public calls that went well and come from every visit (the login page asks who is signed in, the CLI and the
-	// app ask the version): not written one by one.
+	// Public calls that went well and come from every visit (the login page asks who is signed in, the apps ask the
+	// version): not written one by one.
 	routine = map[string]bool{"GET /api/info": true, "GET /api/me": true, "GET /api/changelog": true}
 	// At most 60 lines a minute per address without login (a scanner does not fill the database); the others are
 	// counted.

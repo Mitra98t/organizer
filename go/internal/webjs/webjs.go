@@ -1,7 +1,6 @@
-// Package webjs: tests of the web app's own JavaScript (public/js) that the JavaScript suite of 0.35 ran, now run
-// from Go in goja (internal/jsmod): the text of received mails (mailtext.js), the next run of an agent's task as the
-// app shows it (schedule.js, against the agents' Go schedule) and the names of versions (semver.js, against the
-// history's Go port). The browser's code stays as it is; only the engine that tests it changed.
+// Package webjs: tests of the web app's own JavaScript (public/js), run from Go in goja (internal/jsmod): the text
+// of received mails (mailtext.js), the next run of an agent's task as the app shows it (schedule.js, against the
+// agents' Go schedule) and the names of versions (semver.js, against the history's Go code).
 package webjs
 
 import (

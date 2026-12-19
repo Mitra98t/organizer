@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// The expected values are what Node prints.
+// The expected values are what JavaScript prints.
 
 func TestNumberToString(t *testing.T) {
 	for _, c := range []struct {
@@ -44,7 +44,7 @@ func TestStr(t *testing.T) {
 		{"héllo wörld 😀 ok", 7, "héllo w"},
 		{"😀😀", 7, "😀😀"},
 		{"  \u00a0trim me\ufeff ", 7, "trim me"},
-		{"ab😀cd", 3, "ab�"}, // half a surrogate pair, as Node hands it to SQLite
+		{"ab😀cd", 3, "ab�"}, // half a surrogate pair, as JavaScript writes it as UTF-8
 		{nil, 10, ""},
 		{12.5, 10, "12.5"},
 		{true, 10, "true"},

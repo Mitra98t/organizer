@@ -18,7 +18,7 @@ import (
 // The tools that change something run the API's own route for it, in this request: the handler is called with a
 // Ctx built here (never HTTP to itself), after what the router does before a handler (the route's area, the Before
 // hooks: who may talk to whom, mentions, assignments, shares). So an agent's tool call is checked, validated and
-// notified exactly as the same request from the app or the CLI, and the modules need nothing for MCP. The owner's
+// notified exactly as the same request from the app or a script, and the modules need nothing for MCP. The owner's
 // approval was asked for the tool call as a whole: the route does not ask again (agents.PreApproved).
 
 // capture keeps what a route writes itself (a file, an error it sent) instead of sending it, up to max bytes.

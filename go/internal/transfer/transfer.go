@@ -1,5 +1,5 @@
-// Package transfer exports and imports a person's data, to take it to another workspace or another server (port of
-// server/transfer.js, Settings → Your data). Anyone can do it, not only admins.
+// Package transfer exports and imports a person's data, to take it to another workspace or another server
+// (Settings → Your data). Anyone can do it, not only admins.
 //   - Export (GET /api/export): a .zip with organizer-export.json (the table rows, readable) and in files/ the real
 //     files of documents and attachments. Inside: all the workspace's inventory and documents (they belong to
 //     everyone) and what the person created: entries (todos, journal, written mails), projects, contacts, notes on
@@ -47,7 +47,7 @@ var refName = map[string]string{
 
 // ---------- export ----------
 
-// indent is JSON.stringify(v, null, 1).
+// indent is JSON indented by 1, without HTML escaping.
 func indent(v any) []byte {
 	var buf bytes.Buffer
 	if err := json.Indent(&buf, []byte(util.JSON(v)), "", " "); err != nil {
@@ -61,7 +61,7 @@ func export(c *api.Ctx) any {
 	uid := user.ID
 	can := func(area string) bool { return perms.Allows(user.Perms, area) }
 	p := db.P{"uid": uid}
-	T := &db.Row{} // the tables, in Node's order
+	T := &db.Row{} // the tables, in this order
 	if can("magazzino") {
 		T.Set("items", w.All("SELECT * FROM items WHERE deleted_at IS NULL"))
 		T.Set("item_aliases", w.All("SELECT a.* FROM item_aliases a JOIN items i ON i.id = a.item_id WHERE i.deleted_at IS NULL"))
@@ -70,7 +70,7 @@ func export(c *api.Ctx) any {
 		T.Set("category_colors", w.All("SELECT * FROM category_colors"))
 	}
 	if can("documenti") {
-		// Not the links to a connected folder (folders.js): it is only in this workspace.
+		// Not the links to a connected folder: it is only in this workspace.
 		T.Set("documents", w.All("SELECT d.* FROM documents d JOIN items i ON i.id = d.item_id WHERE d.deleted_at IS NULL AND i.deleted_at IS NULL AND d.folder_id IS NULL"))
 		T.Set("doc_kinds", w.All("SELECT * FROM doc_kinds"))
 		T.Set("doc_pages", w.All("SELECT p.* FROM doc_pages p JOIN documents d ON d.id = p.doc_id JOIN items i ON i.id = d.item_id WHERE d.deleted_at IS NULL AND i.deleted_at IS NULL"))
@@ -674,7 +674,7 @@ func init() {
 			}
 			var v any
 			if err := json.Unmarshal(text, &v); err != nil {
-				panic(err) // JSON.parse threw: a 500, as in Node
+				panic(err) // not JSON: a 500
 			}
 			if m, ok := v.(map[string]any); ok {
 				meta = m

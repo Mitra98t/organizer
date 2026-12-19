@@ -9,9 +9,8 @@ import (
 	"organizer/internal/golden"
 )
 
-// The vectors are the answers of the Node functions themselves (maildata.js bare, shortCode, matcher, cleanSubject;
-// mail.js safeNames), taken from the Node source and run on a list of inputs while Node was in the repository:
-// testdata/vectors.json. A new case is added there by hand, with the answer worked out from the rules (and reviewed).
+// The text functions (bare, matcher, SafeNames, CleanSubject) against frozen answers: testdata/vectors.json. A new
+// case is added there by hand, with the answer worked out from the rules (and reviewed).
 type vectors struct {
 	Bare         [][2]string   `json:"bare"`
 	Matcher      [][2]any      `json:"matcher"`
@@ -31,7 +30,7 @@ func load(t *testing.T) vectors {
 func TestBare(t *testing.T) {
 	for _, c := range load(t).Bare {
 		if got := bare(c[0]); got != c[1] {
-			t.Errorf("bare(%q) = %q, Node %q", c[0], got, c[1])
+			t.Errorf("bare(%q) = %q, want %q", c[0], got, c[1])
 		}
 	}
 }
@@ -45,10 +44,10 @@ func TestMatcher(t *testing.T) {
 			r := x.([]any)
 			code := r[0].(string)
 			if got := has(code, true); got != r[1].(bool) {
-				t.Errorf("matcher(%q)(%q) = %v, Node %v", text, code, got, r[1])
+				t.Errorf("matcher(%q)(%q) = %v, want %v", text, code, got, r[1])
 			}
 			if got := has(code, false); got != r[2].(bool) {
-				t.Errorf("matcher(%q)(%q, strict) = %v, Node %v", text, code, got, r[2])
+				t.Errorf("matcher(%q)(%q, strict) = %v, want %v", text, code, got, r[2])
 			}
 		}
 	}
@@ -57,7 +56,7 @@ func TestMatcher(t *testing.T) {
 func TestSafeNames(t *testing.T) {
 	for _, c := range load(t).SafeNames {
 		if got := SafeNames(c[0]); !reflect.DeepEqual(got, c[1]) {
-			t.Errorf("SafeNames(%q) = %q, Node %q", c[0], got, c[1])
+			t.Errorf("SafeNames(%q) = %q, want %q", c[0], got, c[1])
 		}
 	}
 }
@@ -65,7 +64,7 @@ func TestSafeNames(t *testing.T) {
 func TestCleanSubject(t *testing.T) {
 	for _, c := range load(t).CleanSubject {
 		if got := CleanSubject(c[0]); got != c[1] {
-			t.Errorf("CleanSubject(%q) = %q, Node %q", c[0], got, c[1])
+			t.Errorf("CleanSubject(%q) = %q, want %q", c[0], got, c[1])
 		}
 	}
 }

@@ -1,6 +1,6 @@
-// Package util: small helpers shared by every module (port of server/util.js), plus the few JavaScript semantics
-// the Node server relied on without saying so (String(), Number(), trim, slicing by UTF-16 units), so that the Go
-// server cuts, converts and compares texts exactly as Node did.
+// Package util: small helpers shared by every module, plus the few JavaScript semantics the server keeps (String(),
+// Number(), trim, slicing by UTF-16 units), so that texts are cut, converted and compared exactly as the app's
+// JavaScript does.
 package util
 
 import (
@@ -27,7 +27,7 @@ type HttpError struct {
 
 func (e *HttpError) Error() string { return e.Message }
 
-// Fail stops the request with an HttpError, like Node's fail(): it panics and the router recovers it and answers
+// Fail stops the request with an HttpError: it panics and the router recovers it and answers
 // {"error": "..."} with the status. vars are optional placeholders ({name} in the message).
 func Fail(status int, message string, vars ...map[string]any) {
 	e := &HttpError{Status: status, Message: message}
@@ -37,7 +37,7 @@ func Fail(status int, message string, vars ...map[string]any) {
 	panic(e)
 }
 
-// Now is an instant as Node's new Date().toISOString(): UTC, milliseconds, "Z".
+// Now is an instant as new Date().toISOString() writes it: UTC, milliseconds, "Z".
 func Now() string { return ISO(time.Now()) }
 
 // ISO formats t as toISOString() does.
@@ -56,7 +56,7 @@ func ParseISO(s string) (time.Time, bool) {
 	return time.Time{}, false
 }
 
-// Bool is util.js bool(): 1 or 0 by JavaScript truthiness.
+// Bool is 1 or 0 by JavaScript truthiness.
 func Bool(v any) int {
 	if Truthy(v) {
 		return 1
@@ -64,7 +64,7 @@ func Bool(v any) int {
 	return 0
 }
 
-// Str is util.js str(): String(v).trim() cut to max UTF-16 units (default 2000); null and undefined give ”.
+// Str is String(v).trim() cut to max UTF-16 units (default 2000); null and undefined give ”.
 func Str(v any, max ...int) string {
 	n := 2000
 	if len(max) > 0 {
@@ -86,8 +86,8 @@ func WantsGzip(r *http.Request) bool {
 	return r != nil && gzipRe.MatchString(r.Header.Get("Accept-Encoding"))
 }
 
-// JSON is JSON.stringify for the values the server builds: no HTML escaping (Go escapes <, >, & by default, Node
-// does not, and stored JSON must stay byte-identical between the two).
+// JSON is JSON.stringify for the values the server builds: no HTML escaping (Go escapes <, >, & by default; the JSON
+// stored in the databases has them as they are).
 func JSON(v any) string {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
@@ -98,7 +98,7 @@ func JSON(v any) string {
 	return strings.TrimSuffix(buf.String(), "\n")
 }
 
-// SendJSON answers with JSON (util.js sendJson): gzip over 1024 characters when the client accepts it.
+// SendJSON answers with JSON: gzip over 1024 characters when the client accepts it.
 // headers are added (or override) after Content-Type and Cache-Control.
 func SendJSON(w http.ResponseWriter, r *http.Request, status int, data any, headers ...map[string]string) {
 	body := []byte(JSON(data))
@@ -110,7 +110,7 @@ func SendJSON(w http.ResponseWriter, r *http.Request, status int, data any, head
 			h.Set(k, v)
 		}
 	}
-	// Node compares the length of the string (UTF-16 units), not of the bytes.
+	// The length of the string in UTF-16 units, not of the bytes.
 	if Len16(string(body)) > 1024 && WantsGzip(r) {
 		var buf bytes.Buffer
 		zw := gzip.NewWriter(&buf)
@@ -127,8 +127,8 @@ func SendJSON(w http.ResponseWriter, r *http.Request, status int, data any, head
 	}
 }
 
-// ParseCookies is util.js parseCookies: name=value pairs split on ';', values URI-decoded (a malformed value
-// throws in Node: here it stays as it is, the session simply is not found).
+// ParseCookies: name=value pairs split on ';', values URI-decoded (a malformed value stays as it is: the session
+// simply is not found).
 func ParseCookies(header string) map[string]string {
 	out := map[string]string{}
 	for _, part := range strings.Split(header, ";") {
@@ -155,8 +155,7 @@ func ClientIP(r *http.Request) string {
 	return RemoteAddr(r)
 }
 
-// RemoteAddr is Node's req.socket.remoteAddress: the address without the port (IPv4 clients on a dual-stack socket
-// are written ::ffff:1.2.3.4 by Node; Go gives 1.2.3.4).
+// RemoteAddr is the client's address without the port (IPv4 clients on a dual-stack socket as 1.2.3.4).
 func RemoteAddr(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {

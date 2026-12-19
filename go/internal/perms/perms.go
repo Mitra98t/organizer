@@ -1,7 +1,7 @@
-// Package perms: workspace members' permissions per area (port of public/js/perms.js, the rules shared with the
-// app, and of server/perms.js, the checks). Each area has a level: "none" (cannot see it), "read" (sees it but
+// Package perms: workspace members' permissions per area: the rules shared with the app (public/js/perms.js) and
+// the checks. Each area has a level: "none" (cannot see it), "read" (sees it but
 // changes nothing), "write". Workspace admins always have everything; for the others, with nothing set, "write
-// everywhere". The rules must stay the same as public/js/perms.js, which the app still uses.
+// everywhere". The rules must stay the same as public/js/perms.js.
 package perms
 
 import (
@@ -45,7 +45,7 @@ var WRITE_NEEDS = map[string][]string{
 var READ_NEEDS = map[string][]string{"documenti": {"magazzino"}}
 
 // Perms maps an area (or a capability) to its level. nil = full access (admin, or someone without restrictions).
-// Written as JSON with the areas, then the capabilities, in their order, as Node's object.
+// Written as JSON with the areas, then the capabilities, in their order (as public/js/perms.js builds them).
 type Perms map[string]string
 
 func order(k string) int {
@@ -62,7 +62,7 @@ func order(k string) int {
 	return len(AREA_KEYS) + len(CAP_KEYS)
 }
 
-// Keys in Node's order.
+// Keys in their order: the areas, then the capabilities.
 func (p Perms) Keys() []string {
 	keys := make([]string, 0, len(p))
 	for k := range p {

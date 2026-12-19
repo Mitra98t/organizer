@@ -1,4 +1,4 @@
-// Package history is the inventory's history (port of server/history.js): every change to an item (fields,
+// Package history is the inventory's history: every change to an item (fields,
 // alternative codes, components, documents and their files) is kept as the item's whole state after it
 // (db.ItemSnapshot), with who made it and when. Nobody saves anything by hand: the database's triggers note the
 // items touched (item_dirty) and at the end of each request FlushHistory (an api.AfterWrite) writes their new state,
@@ -23,8 +23,8 @@ import (
 const MERGE_MS = 3 * 60e3
 
 func init() {
-	// index.js: what a request changed in the items is written at its end, with its author; a failure is logged, the
-	// request's answer stays what it was.
+	// What a request changed in the items is written at its end, with its author; a failure is logged, the request's
+	// answer stays what it was.
 	api.AfterWrite(func(c *api.Ctx) {
 		defer func() {
 			if e := recover(); e != nil {
@@ -215,7 +215,7 @@ func docLabel(d *db.Row) any {
 	return "#" + util.JSString(d.Get("id"))
 }
 
-// DiffStates is what changed from state a to state b, as a list the app and the CLI write in words:
+// DiffStates is what changed from state a to state b, as a list the app writes in words:
 // start (the first state), deleted / restored, field (f, from, to), alias+ / alias- (code), child+ / child- (id,
 // code), doc+ / doc- (id, name), docfile (id, name, version: a new file in the same document), docmeta (id, name, f,
 // from, to). a nil is the first state.
@@ -326,8 +326,8 @@ func HistoryOf(w *db.WS, itemID int64) []*db.Row {
 	return out
 }
 
-// RecentHistory is the latest changes of several items (a project's dashboard), newest first. limit is a
-// JavaScript number, bound as it is (Node passed Math.min(200, +query.limit || 60)).
+// RecentHistory is the latest changes of several items (a project's dashboard), newest first. limit: the query's
+// number, at most 200 (60 when missing or 0).
 func RecentHistory(w *db.WS, itemIDs []int64, limit float64) []*db.Row {
 	out := []*db.Row{}
 	if len(itemIDs) == 0 {

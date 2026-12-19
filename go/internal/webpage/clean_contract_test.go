@@ -1,8 +1,7 @@
 package webpage
 
-// The assertions of the first tests of test/webpage.test.js (which called server/webpage.js directly), on the Go
-// functions: what the cleaning must remove and keep, and the card of a page drawn by scripts. TestSameAsNode checks
-// that the outputs are Node's; these say what they must contain, whoever made them.
+// What the cleaning must remove and keep, and the card of a page drawn by scripts. TestCleaningAndAddresses checks
+// the outputs character by character; these say what they must contain.
 
 import (
 	"regexp"

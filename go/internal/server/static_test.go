@@ -2,8 +2,8 @@ package server
 
 import "testing"
 
-// The static files' ETag carries mtimeMs.toString(36): the expected values are what Node prints.
-func TestRadix36IsV8s(t *testing.T) {
+// The static files' ETag carries mtimeMs.toString(36): the expected values are what V8 (the browsers') prints.
+func TestRadix36(t *testing.T) {
 	for _, c := range []struct {
 		n    float64
 		want string

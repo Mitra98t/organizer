@@ -1,5 +1,5 @@
-// Package server: the HTTP server (port of the Node server's index.js): the API router with authentication, CSRF rule,
-// permissions and error answers, the static files of public/, /healthz.
+// Package server: the HTTP server: the API router with authentication, CSRF rule, permissions and error answers, the
+// static files of public/, /healthz.
 package server
 
 import (
@@ -62,7 +62,7 @@ func (w *recorder) sent() bool { return w.status != 0 }
 var bearerRe = devices.BearerRe
 var mailpkgRe = regexp.MustCompile(`^(\d+)x`)
 
-// Handler is the whole server: index.js's http.createServer callback.
+// Handler is the whole server.
 func Handler() http.Handler {
 	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		w := &recorder{ResponseWriter: rw}
@@ -110,8 +110,8 @@ func Handler() http.Handler {
 	})
 }
 
-// requestURL is Node's new URL(req.url, 'http://localhost'): the path stays percent-encoded as sent (routes match
-// on it and decode their parameters), dot segments resolved, backslashes read as slashes.
+// requestURL is the request's URL as a browser's URL class reads it: the path stays percent-encoded as sent (routes
+// match on it and decode their parameters), dot segments resolved, backslashes read as slashes.
 func requestURL(r *http.Request) *url.URL {
 	raw := r.RequestURI
 	if raw == "" || raw == "*" {
@@ -197,7 +197,7 @@ func handleAPI(w *recorder, r *http.Request, u *url.URL, lang string) {
 	if route == nil {
 		util.Fail(404, "No such endpoint")
 	}
-	// The CLI and external programs authenticate with an API token (Authorization: Bearer ...), the app with the
+	// Scripts and other programs authenticate with an API token (Authorization: Bearer ...), the app with the
 	// cookie.
 	if m := bearerRe.FindStringSubmatch(r.Header.Get("Authorization")); m != nil {
 		bearer = m[1]
@@ -299,7 +299,7 @@ func handleAPI(w *recorder, r *http.Request, u *url.URL, lang string) {
 	for i, k := range route.Keys {
 		v, err := util.DecodeURIComponent(match[i])
 		if err != nil {
-			panic(err) // URIError in Node: 500
+			panic(err) // a broken %-escape: 500
 		}
 		c.Params[k] = v
 	}
@@ -386,9 +386,9 @@ func sendError(w *recorder, r *http.Request, lang string, e any) {
 		message = "Internal server error"
 	}
 	if w.sent() {
-		// The answer had started: Node destroys the connection.
+		// The answer had started: the connection is dropped.
 		panic(http.ErrAbortHandler)
 	}
-	// Headers the handler had already set stay (Node's writeHead merges them), as Set-Cookie does.
+	// Headers the handler had already set stay, as Set-Cookie does.
 	util.SendJSON(w, r, status, map[string]any{"error": i18n.TrIn(lang, message, vars)})
 }

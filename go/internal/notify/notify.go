@@ -1,8 +1,8 @@
-// Package notify: notifications (port of server/notify.js). Whoever is mentioned (+person in entries, updates,
+// Package notify: notifications. Whoever is mentioned (+person in entries, updates,
 // notes on documents and chat), whoever gets an entry assigned or shared, whoever receives a mail (inbox from
 // Thunderbird), a channel's members at every message (in muted channels only when mentioned). They stay in the app
 // (the bell) and also arrive as system notifications on the devices where they were turned on (push: the push
-// package sets SendPush). The routes of the bell (notifications.js) are another package's.
+// package sets SendPush). The routes of the bell are package notifications'.
 package notify
 
 import (
@@ -27,7 +27,7 @@ func clip(s string, n int) string {
 }
 
 // Text is a title or a body: plain text, or an English template with its placeholders, translated into each
-// recipient's language (Node's [template, vars]).
+// recipient's language.
 type Text struct {
 	S     string
 	Vars  map[string]any

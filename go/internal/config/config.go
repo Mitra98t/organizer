@@ -1,6 +1,5 @@
-// Package config: the settings read from the environment, with the same names and defaults as the Node server
-// (each variable says which Node file read it). They are read once, when the program starts; tests may change
-// the variables before calling Load again.
+// Package config: the settings read from the environment (each variable says who uses it). They are read once, when
+// the program starts; tests may change the variables before calling Load again.
 package config
 
 import (
@@ -11,33 +10,33 @@ import (
 )
 
 var (
-	Port int    // PORT (index.js), default 8080
-	Host string // HOST (index.js), default 0.0.0.0
-	// DataDir is DATA_DIR (db.js), default ./data, made absolute: accounts.db, the workspaces' databases, uploads/,
+	Port int    // PORT, default 8080
+	Host string // HOST, default 0.0.0.0
+	// DataDir is DATA_DIR (package db), default ./data, made absolute: accounts.db, the workspaces' databases, uploads/,
 	// vapid.json.
 	DataDir   string
-	UploadDir string // DATA_DIR/uploads (db.js): shared by every workspace, the files have random names
-	// ClientIPHeader is CLIENT_IP_HEADER (util.js), lower case: the header with the real client address behind a
-	// proxy (cf-connecting-ip behind Cloudflare). When set the access log also trusts cf-ipcountry (access.js).
+	UploadDir string // DATA_DIR/uploads: shared by every workspace, the files have random names
+	// ClientIPHeader is CLIENT_IP_HEADER (util.ClientIP), lower case: the header with the real client address behind a
+	// proxy (cf-connecting-ip behind Cloudflare). When set the access log also trusts cf-ipcountry (package access).
 	ClientIPHeader string
-	WorkspaceName  string  // WORKSPACE_NAME (accounts.js): the name of the workspace imported from an old installation
-	MaxUploadMB    float64 // MAX_UPLOAD_MB (api.js, folders.js), default 200
-	TrashDays      float64 // TRASH_DAYS (trash.js), default 30
-	RemoteMaxMB    float64 // REMOTE_MAX_MB (remote.js), default 60
-	RemoteAllowLAN bool    // REMOTE_ALLOW_LAN=1 (remote.js)
-	FolderWaitMs   float64 // FOLDER_WAIT_MS (folders.js), default 25000
-	PushSubject    string  // PUSH_SUBJECT (push.js)
-	// DevicesOff is DEVICES=off (new in the Go server): approved devices (package devices) are off whatever the
+	WorkspaceName  string  // WORKSPACE_NAME: no longer read (it named the workspace of an imported old installation)
+	MaxUploadMB    float64 // MAX_UPLOAD_MB (documents, folders), default 200
+	TrashDays      float64 // TRASH_DAYS (trash), default 30
+	RemoteMaxMB    float64 // REMOTE_MAX_MB (webpage), default 60
+	RemoteAllowLAN bool    // REMOTE_ALLOW_LAN=1 (webpage)
+	FolderWaitMs   float64 // FOLDER_WAIT_MS (folders), default 25000
+	PushSubject    string  // PUSH_SUBJECT (push)
+	// DevicesOff is DEVICES=off: approved devices (package devices) are off whatever the
 	// instance's setting says. For a server reachable only at home, and the way back in for an owner who lost every
 	// device.
 	DevicesOff bool
 	// AppRoot is the folder with public/, VERSION and CHANGELOG.md.
-	// ORGANIZER_ROOT when set (new in the Go server), otherwise the first folder that has public/ among the
+	// ORGANIZER_ROOT when set, otherwise the first folder that has public/ among the
 	// executable's folder and its parents, then the working directory and its parents.
 	AppRoot string
 )
 
-// num is `+process.env.X || def`: unset, empty, zero or not a number give the default.
+// num is a number from the environment: unset, empty, zero or not a number give the default.
 func num(name string, def float64) float64 {
 	f, err := strconv.ParseFloat(strings.TrimSpace(os.Getenv(name)), 64)
 	if err != nil || f == 0 || f != f {

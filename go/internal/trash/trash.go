@@ -1,5 +1,5 @@
-// Package trash: everything deleted stays recoverable for TRASH_DAYS days, then it is really deleted (port of
-// server/trash.js). The trash empties itself at start-up and then every 6 hours.
+// Package trash: everything deleted stays recoverable for TRASH_DAYS days, then it is really deleted. The
+// trash empties itself at start-up and then every 6 hours.
 package trash
 
 import (
@@ -205,7 +205,7 @@ func cleanTrash() {
 }
 
 // FileKept: a stored file still used somewhere (a document, the history or a release of an item, a mail
-// attachment) is not deleted (history.js fileKept).
+// attachment) is not deleted.
 func FileKept(w *db.WS, stored string) bool {
 	return w.Get(`SELECT 1 FROM documents WHERE stored = $s
   UNION ALL SELECT 1 FROM item_history WHERE instr(snapshot, $s) > 0

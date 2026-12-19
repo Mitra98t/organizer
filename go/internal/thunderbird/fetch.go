@@ -43,7 +43,7 @@ type previewFile struct {
 	at  time.Time
 }
 
-// pending is a file the extension is sending (Node's Promise): settled once, with the file or an error.
+// pending is a file the extension is sending: settled once, with the file or an error.
 type pending struct {
 	done chan struct{}
 	once sync.Once
@@ -58,8 +58,8 @@ func (p *pending) settle(f *previewFile, err any) {
 	})
 }
 
-// fetchReq is a request for the extension: fields are the ones Node had defined (item_id, kind, message_id, part,
-// name, type), written as they were (an undefined one is left out of the JSON).
+// fetchReq is a request for the extension: the fields it reads (item_id, kind, message_id, part, name, type), each
+// left out of the JSON when not set.
 type fetchReq struct {
 	id      int64
 	created time.Time

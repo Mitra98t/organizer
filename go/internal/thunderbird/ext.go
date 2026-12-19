@@ -112,7 +112,7 @@ func xpi(c *api.Ctx) []byte {
 	manifest := v.(*db.Row)
 	perms, _ := manifest.Get("permissions").([]any)
 	manifest.Set("permissions", append(perms, origin+"/*"))
-	// JSON.stringify(manifest, null, 2): the keys in their order, no HTML escaping.
+	// Indented by 2: the keys in their order, no HTML escaping.
 	var pretty bytes.Buffer
 	if err := json.Indent(&pretty, []byte(util.JSON(manifest)), "", "  "); err != nil {
 		panic(err)
@@ -354,7 +354,7 @@ func init() {
 	}, api.NoWS, api.Quiet)
 }
 
-// serial: the mails the extension passes (incoming, sent) are taken one at a time, as Node took every request:
+// serial: the mails the extension passes (incoming, sent) are taken one at a time:
 // each looks in all the workspaces for the message and its conversation before writing it (in one of them, maybe
 // in a new conversation), so two of them at once could both find nothing and put the same mail in twice.
 var serial sync.Mutex

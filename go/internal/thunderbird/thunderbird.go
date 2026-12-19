@@ -1,5 +1,5 @@
 // Package thunderbird: the bridge with the Thunderbird extension (thunderbird/ folder) and the routes of the mail
-// conversations and topics (port of server/thunderbird.js). Organizer does not know the mail passwords:
+// conversations and topics. Organizer does not know the mail passwords:
 // Thunderbird opens, sends and receives the mails. The extension authenticates with an API token and
 //   - keeps /api/mail/stream open: the server knows it is there and tells it when there is a mail to open;
 //   - takes from the queue (mail_outbox) the mails to open, attachments included, also as a reply to a message;

@@ -1,6 +1,6 @@
 // Package jsmod runs the web app's own JavaScript (public/js, ES modules) in Go, with goja (a JavaScript engine in
 // pure Go): the tests check that the browser's code and the server's agree (the quick bar's parser, the schedule of
-// the agents' tasks, the versions' names) and the generators read the app's data (the app icons), all without Node.
+// the agents' tasks, the versions' names) and the generators read the app's data (the app icons), all in Go.
 //
 //	vm := jsmod.New()
 //	parse, err := vm.Require(filepath.Join(root, "public/js/parse.js"))

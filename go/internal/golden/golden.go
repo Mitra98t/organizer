@@ -1,7 +1,6 @@
-// Package golden: what the Node server answered and made, recorded in testdata files while it was in the repository,
-// so the tests that compared Go with Node keep running. Node is gone: the files are frozen, they document Node's
-// behaviour. A change on purpose to what one of them checks is made in the file by hand, and reviewed like code
-// (go/README.md, "Node's answers, recorded").
+// Package golden: expected answers frozen in testdata files, which regression tests compare with what the server
+// answers. They are never written by the tests: a change on purpose to what one of them checks is made in the file
+// by hand, and its diff reviewed like code (go/README.md, "Recorded answers").
 package golden
 
 import (
@@ -15,7 +14,7 @@ func Read(t testing.TB, file string) []byte {
 	t.Helper()
 	data, err := os.ReadFile(file)
 	if err != nil {
-		t.Fatalf("%v (a file recorded from the Node server: it cannot be recorded again)", err)
+		t.Fatalf("%v (a frozen file of expected answers: it is written by hand, not by the tests)", err)
 	}
 	return data
 }

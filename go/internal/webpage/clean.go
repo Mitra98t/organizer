@@ -8,8 +8,7 @@ package webpage
 // units tied to the window's height (vh) and fixed or sticky elements would grow or repeat with it, so they become
 // pixels of a VIEW_H window and normal elements.
 //
-// The cleaning is webpage.js's, regexp by regexp and in the same order, so a page saved by the Go server is the
-// one Node saved.
+// The cleaning is a list of regexps applied in order (frozen answers: testdata/cleaning.json, cleaning_test.go).
 
 import (
 	"encoding/json"
@@ -93,7 +92,7 @@ func setAttr(tag, name, value string) string {
 	re := setAttrRes[name]
 	v := " " + name + `="` + escAttr(value) + `"`
 	if re.MatchString(tag) {
-		return replaceStr(re, tag, false, v) // a string replacement: "$&" in the value is expanded, as in Node
+		return replaceStr(re, tag, false, v) // a string replacement: "$&" in the value is expanded
 	}
 	return replaceFn(tagEndRe, tag, false, func(g groups) string { return v + g.str(0) })
 }
@@ -172,7 +171,7 @@ func DecodeHtml(buf []byte, typ string) string {
 	}
 	canon, _ := htmlindex.Name(enc)
 	switch canon {
-	case "utf-8", "replacement": // TextDecoder refuses "replacement" (iso-2022-kr…): Node fell back to UTF-8
+	case "utf-8", "replacement": // "replacement" (iso-2022-kr…): read as UTF-8
 
 		return decodeUTF8(buf)
 	case "utf-16le", "utf-16be":
@@ -440,7 +439,7 @@ func init() {
 	for _, k := range []string{"og:title", "twitter:title", "og:description", "twitter:description", "description",
 		"og:site_name", "og:image", "og:image:url", "twitter:image", "product:price:amount", "og:price:amount",
 		"product:price:currency", "og:price:currency"} {
-		// The key goes in as it is, as in Node (none of these has a character special in a pattern but ".").
+		// The key goes in as it is (none of these has a character special in a pattern but ".").
 		metaKeyRes[k] = jsre(`(?i)<meta\b[^>]*(?:property|name|itemprop)\s*=\s*["']` + k + `["'][^>]*>`)
 	}
 }

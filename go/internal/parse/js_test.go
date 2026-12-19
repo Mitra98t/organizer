@@ -1,7 +1,7 @@
 package parse
 
-// The browser's parser (public/js/parse.js) itself, in goja: the assertions of test/parse.test.js (the Node unit
-// test), each a JavaScript expression and the JSON of what it must give ("undefined" when it gives nothing).
+// The browser's parser (public/js/parse.js) itself, in goja: each case a JavaScript expression and the JSON of what it
+// must give ("undefined" when it gives nothing).
 
 import (
 	"testing"

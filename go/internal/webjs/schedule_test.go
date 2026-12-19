@@ -1,9 +1,8 @@
 package webjs
 
 // When an agent's scheduled task runs next: the app shows it with public/js/schedule.js, the server decides with
-// internal/agents (the port of cli/lib/schedule.js, which the 0.34 agent ran). The assertions of the two schedule
-// tests of test/history.test.js: the first on the app's copy, the second (the app's file was the agent's, line by
-// line) now as the app's answers against the Go schedule's, on the same tasks at many moments.
+// internal/agents. The first test checks the app's schedule on its own, the second the app's answers against the
+// Go schedule's, on the same tasks at many moments.
 
 import (
 	"encoding/json"
@@ -22,7 +21,7 @@ func loadSchedule(t *testing.T) (*jsmod.VM, map[string]any) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// at: a local time, as new Date('2026-12-14T08:00:00') is in the JS test.
+	// at: a local time, as new Date('2026-12-14T08:00:00') is.
 	if _, err := vm.RT.RunString(`var at = s => new Date(s);`); err != nil {
 		t.Fatal(err)
 	}
