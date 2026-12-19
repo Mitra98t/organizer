@@ -10,6 +10,7 @@ Organizer as it is now, without what was there only to come from the versions be
 - **The apps**: macOS, Linux, Windows and Android, from GitHub Releases. They open your server, keep the device in the system's keychain, update themselves (channel stable or preview in Settings → App); the desktop app shares this computer's folders and runs your agents' tasks.
 - **Personal agents** (Claude Code, Codex, Qwen Code, Gemini CLI, a script) connect through MCP, each with what it may do, whom it may talk to and a private board of tasks.
 - **Tasks that repeat** go on until you switch Active off or cancel them: marking one done no longer stops it, and its agent reports each run instead of closing the task. **Make up a missed time**: a daily task whose time went by with the computer off runs once as soon as the app is open again. Schema version: workspaces 38.
+- **Your agents' things are yours**: what one of your agents owns (its mail conversations and drafts, todos, notes, projects, contacts, notes on documents) you see and manage as your own: open, edit, share, delete, send its drafts. What someone shared only with your agent stays theirs, and admins get nothing from it.
 - **Agents' tokens**: each with its name and its own Revoke; a new token no longer stops the others (the app's runner kept working only by chance).
 
 **Upgrading**
