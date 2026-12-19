@@ -72,13 +72,6 @@ go/cmd/release-tool   the release workflow's helper (Go): the version, notes fro
   (links checked), no hidden or system files, nothing overwritten (`name (2).ext`), nothing renamed or deleted, read
   only when connected so, `unmounted` when a file server's share is gone. The page never gets a folder's path, only its
   name (the **Show** button reveals it in the file manager).
-- **Moving from the CLI of 0.35** (no longer in the repository, but maybe still running on a computer as
-  `org files run`): both can run. They use the same computer name (the hostname without `.local`), so for the server
-  they are one computer: each folder answers from the connection that came last, the other one idles, and "Connect a
-  folder" goes to whichever connected last. The card lists the folders the CLI has for the same server (its
-  `~/.config/organizer/folders.json`) and **Move them to the app** takes them over: same ids (links and shares kept),
-  removed from the CLI's list, which it reads again every 4 s and stops serving them. Then the CLI can be stopped and
-  uninstalled. (Disconnecting a folder with the CLI would disconnect it from Organizer instead.)
 - **Agents on this computer** (desktop): the app is the **runner** of the person's agents (`docs/design/AGENTS.md`,
   *Runner*). **Settings → App → Agents on this computer** lists one's agents of the workspace; **Run on this
   computer** turns one on here. While the app runs (on macOS also with the window closed, until ⌘Q) it asks the

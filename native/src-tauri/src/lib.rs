@@ -151,7 +151,6 @@ fn grant(app: &AppHandle, origin: &str) -> Result<(), String> {
         .permission("allow-shares-on")
         .permission("allow-shares-off")
         .permission("allow-shares-disconnect")
-        .permission("allow-shares-take-cli")
         .permission("allow-shares-reveal")
         .permission("allow-runner")
         .permission("allow-runner-on")
@@ -688,20 +687,6 @@ async fn shares_disconnect(app: AppHandle, id: i64) -> Result<serde_json::Value,
     }
 }
 
-/// The folders the CLI of 0.35 (`org files run`) has here for this server move to the app (same folders, same ids).
-#[tauri::command]
-async fn shares_take_cli(app: AppHandle) -> Result<usize, String> {
-    let server = server_key(&app)?;
-    #[cfg(desktop)]
-    return sharing(&app).take_cli(&server);
-    #[cfg(mobile)]
-    {
-        let _ = server;
-        Err(NOT_HERE.into())
-    }
-}
-
-/// Shows a connected folder in the file manager: its path stays here, the page only says which one.
 #[tauri::command]
 async fn shares_reveal(app: AppHandle, id: i64) -> Result<(), String> {
     let server = server_key(&app)?;
@@ -1076,7 +1061,6 @@ pub fn run() {
             shares_on,
             shares_off,
             shares_disconnect,
-            shares_take_cli,
             shares_reveal,
             runner,
             runner_on,

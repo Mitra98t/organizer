@@ -204,7 +204,7 @@ async fn serves_folders_through_the_server() {
     };
     let base = format!("{}/", srv.url); // as servers.rs keeps it
 
-    // The folders of this computer: a file server's share, one read only, and one `org files run` had.
+    // The folders of this computer: a file server's share, one read only, and one disconnected from the card.
     let nas = dir.join("nas");
     fs::create_dir_all(nas.join("Boards/Relè; rev B")).unwrap();
     fs::write(nas.join("Boards/note one.txt"), "hello").unwrap();
@@ -262,43 +262,10 @@ async fn serves_folders_through_the_server() {
     let token_id = t["id"].as_i64();
     assert!(
         t["workspace_id"].is_null(),
-        "a token for all of the person's workspaces, like the CLI's"
+        "a token for all of the person's workspaces"
     );
 
-    // A folder `org files run` served before (registered by `org files connect` with a token of its own).
-    let cli_token = page
-        .ok(Method::POST, "/tokens", Some(json!({ "name": "cli lab-pc" })))
-        .await["token"]
-        .as_str()
-        .unwrap()
-        .to_string();
     let me = page.ok(Method::GET, "/me", None).await;
-    let ws = me["workspace"]["id"].as_i64().unwrap();
-    let res = http
-        .post(format!("{}/api/folders", srv.url))
-        .bearer_auth(&cli_token)
-        .header("X-Workspace", ws.to_string())
-        .header(header::CONTENT_TYPE, "application/json")
-        .body(json!({ "name": "Lab", "host": HOST, "write": true }).to_string())
-        .send()
-        .await
-        .unwrap();
-    let lab_id = serde_json::from_str::<Value>(&res.text().await.unwrap()).unwrap()["id"]
-        .as_i64()
-        .unwrap();
-    let cli_file = dir.join("cli/organizer/folders.json");
-    fs::create_dir_all(cli_file.parent().unwrap()).unwrap();
-    let other = json!({ "id": 99, "name": "Elsewhere", "path": "/nowhere", "write": true, "mounted": false,
-        "server": "https://organizer.example.com", "workspace": 1 });
-    fs::write(
-        &cli_file,
-        json!({ "folders": [
-            { "id": lab_id, "name": "Lab", "path": lab, "write": true, "mounted": false, "server": srv.url, "workspace": ws },
-            other,
-        ] })
-        .to_string(),
-    )
-    .unwrap();
 
     // The folder dialog: the answers in order (None: cancelled).
     let choices: Arc<Mutex<VecDeque<Option<PathBuf>>>> = Arc::default();
@@ -320,8 +287,7 @@ async fn serves_folders_through_the_server() {
         HOST.into(),
         "en",
         Some(picker),
-    )
-    .with_cli_file(cli_file.clone());
+    );
     sharing.enable(&base, "anna", token.clone(), token_id).unwrap();
     assert!(
         !fs::read_to_string(&app).unwrap().contains(&token),
@@ -499,11 +465,10 @@ async fn serves_folders_through_the_server() {
         None
     );
 
-    // The card: on, connected, the folders online, the CLI's folder of this server noticed.
+    // The card: on, connected, the folders online.
     let st = sharing.status(&base);
     assert!(st.enabled && st.connected && st.error.is_none(), "{st:?}");
     assert_eq!(st.host, HOST);
-    assert_eq!(st.cli, ["Lab"]);
     assert!(st.folders.iter().all(|f| f.online), "{st:?}");
     assert_eq!(
         st.folders.iter().find(|f| f.id == nas_id).unwrap().place,
@@ -511,17 +476,17 @@ async fn serves_folders_through_the_server() {
         "only the last part of the path"
     );
 
-    // The CLI's folder taken over: same id, served by the app, gone from the CLI's list (the other server's stays).
-    assert_eq!(sharing.take_cli(&base).unwrap(), 1);
-    let cli: Value = serde_json::from_slice(&fs::read(&cli_file).unwrap()).unwrap();
-    assert_eq!(cli["folders"], json!([other]));
+    // One more, to be disconnected from the card.
+    choices.lock().unwrap().push_back(Some(lab.clone()));
+    let r = page.connect(false).await;
+    assert_eq!(r["name"], "Lab", "{r}");
+    let lab_id = r["folder"].as_f64().unwrap() as i64;
     until("Lab online", || async {
         page.folder("Lab").await.is_some_and(|f| f["online"] == true)
     })
     .await;
     let (_, b) = page.bytes(&format!("/folders/{lab_id}/file?path=bench.csv")).await;
     assert_eq!(b, b"a,b\n1,2\n");
-    assert!(sharing.status(&base).cli.is_empty());
 
     // Disconnected from the app: forgotten here.
     page.ok(Method::DELETE, &format!("/folders/{specs_id}"), None).await;

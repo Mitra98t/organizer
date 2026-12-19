@@ -332,9 +332,8 @@ export function nativeCard(card) {
 // computer.rs). Turned on, this computer appears in "Connect a folder", the window to choose the folder opens here,
 // and its folders answer while the app runs. The app acts with a token of the person's, made here with the session
 // and kept by the app in the system's keychain; turned off, the app forgets it and it is revoked. The folders' paths
-// never reach this page: only their names. A computer that still runs the CLI of 0.35 (`org files run`, before the
-// app) shows its folders here (s.cli), with "Move them to the app".
-let shares = null; // the app's last answer: { enabled, host, connected, error, folders, cli, elsewhere, log }
+// never reach this page: only their names.
+let shares = null; // the app's last answer: { enabled, host, connected, error, folders, elsewhere, log }
 const call = (cmd, args) => invoke(cmd, args).catch(e => { throw new Error(String(e?.message ?? e)); });
 const mac = () => native?.platform === 'macos';
 
@@ -349,7 +348,7 @@ const PROBLEM = {
 };
 
 async function sharesOn() {
-  // For all of the person's workspaces, like the CLI's: folders of several workspaces go through one app.
+  // For all of the person's workspaces: folders of several workspaces go through one app.
   const t = await api('POST', '/tokens', { name: `Organizer app on ${native.host}`.slice(0, 60) });
   try {
     shares = await call('shares_on', { token: t.token, tokenId: t.id, user: S.me?.username || '' });
@@ -407,7 +406,6 @@ function draw() {
       h('div.toolbar', h('button.btn.primary', { onclick: () => act(async () => { await sharesOn(); draw(); }) }, icon('folder'), tr('Share folders of this computer'))),
       h('p.muted', tr('The app makes a token of yours for it ("Organizer app on {host}", in Tokens and API) and keeps it in the system\'s keychain.', { host })),
       s.folders.length > 0 && h('p.muted', trn(s.folders.length, '1 folder connected here before waits to be shared again.', '{n} folders connected here before wait to be shared again.')),
-      s.cli.length > 0 && h('p.muted', tr('org files run on this computer serves {names}: once this is on, they can move to the app.', { names: s.cli.join(', ') })),
     );
   }
   const err = s.error && (s.error.status === 401
@@ -421,10 +419,6 @@ function draw() {
     s.folders.length
       ? s.folders.map(shareRow)
       : h('p.muted', tr('No folder of this computer yet.'), ' ', h('a', { href: '#/cartelle' }, tr('Connect a folder'))),
-    s.cli.length > 0 && [
-      h('p', tr('org files run on this computer also serves {names}. Both work, but each folder answers from the one that connected last: move them here and org files run stops serving them.', { names: s.cli.join(', ') })),
-      h('div.toolbar', h('button.btn', { onclick: () => act(async () => { await call('shares_take_cli'); shares = await call('shares'); draw(); }) }, icon('restore'), tr('Move them to the app'))),
-    ],
     s.elsewhere.length > 0 && h('p.muted', tr('This computer also shares folders with {servers}.', { servers: s.elsewhere.join(', ') })),
     h('p.muted', stays),
     s.log.length > 0 && h('details', { open: logOpen, ontoggle: ev => { logOpen = ev.target.open; } },

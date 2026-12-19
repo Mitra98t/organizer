@@ -17,7 +17,6 @@ const COMMANDS: &[&str] = &[
     "shares_on",
     "shares_off",
     "shares_disconnect",
-    "shares_take_cli",
     "shares_reveal",
     // the agents' runner (desktop; refused on phones)
     "runner",

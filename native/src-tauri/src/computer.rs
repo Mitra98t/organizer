@@ -1,6 +1,5 @@
-// This computer, for Organizer: the side of the connected folders that runs here, so that nothing needs a terminal
-// (it took over from the CLI of 0.35, `org files run`). The contract with the server is
-// go/internal/folders/PROTOCOL.md; foldershare.rs decides what the files' answers are.
+// This computer, for Organizer: the side of the connected folders that runs here, so that nothing needs a terminal.
+// The contract with the server is go/internal/folders/PROTOCOL.md; foldershare.rs decides what the files' answers are.
 //
 // Organizer never reaches this computer: the computer opens the connections and the server sends requests on them.
 //   - One event stream per workspace with folders here (GET api/folders/link?ids=…): the requests ("job"), each
@@ -39,8 +38,7 @@ const REFUSED_WAIT: Duration = Duration::from_secs(60);
 const CALL_TIME: Duration = Duration::from_secs(60);
 const LOG_LINES: usize = 40;
 
-/// This computer's name as the server shows it ("lab-pc must be on"): the same as `org` gives (os.hostname()
-/// without ".local"), so the app and the CLI on one computer are one computer for the server.
+/// This computer's name as the server shows it ("lab-pc must be on"): the system's host name without ".local".
 pub fn host_name() -> String {
     let h = gethostname::gethostname().to_string_lossy().into_owned();
     h.strip_suffix(".local").unwrap_or(&h).chars().take(100).collect()
@@ -96,41 +94,6 @@ impl Config {
     }
 }
 
-// ---------- the CLI's folders on this computer ----------
-// The CLI of 0.35 (`org files run`, gone from the repository) may still serve folders here. Both can run: each folder
-// is served by the connection that came last, and the other one idles. The app shows the CLI's folders of the same
-// server and can take them over (take_cli): they leave the CLI's list, which `org files run` reads again every 4 s.
-
-fn cli_file() -> Option<PathBuf> {
-    let base = match std::env::var_os("XDG_CONFIG_HOME").filter(|v| !v.is_empty()) {
-        Some(x) => PathBuf::from(x),
-        #[allow(deprecated)]
-        None => std::env::home_dir()?.join(".config"),
-    };
-    Some(base.join("organizer").join("folders.json"))
-}
-
-/// The CLI's folders.json: {folders: [{id, name, path, write, mounted, server, workspace}]}, server without the
-/// final "/".
-#[derive(Serialize, Deserialize, Clone, Debug)]
-struct CliFolder {
-    server: String,
-    #[serde(flatten)]
-    folder: Folder,
-}
-
-fn cli_folders(file: &Path) -> Vec<Value> {
-    fs::read(file)
-        .ok()
-        .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
-        .and_then(|v| v.get("folders").and_then(Value::as_array).cloned())
-        .unwrap_or_default()
-}
-
-fn same_server(cli: &str, base: &str) -> bool {
-    cli.trim_end_matches('/') == base.trim_end_matches('/')
-}
-
 // ---------- what the card in Settings shows ----------
 
 #[derive(Serialize, Clone, Debug)]
@@ -164,7 +127,6 @@ pub struct Status {
     pub connected: bool, // the computer's own stream: "Connect a folder" can reach it
     pub error: Option<StreamError>,
     pub folders: Vec<FolderStatus>,
-    pub cli: Vec<String>,       // folders that `org files run` has here for the same server
     pub elsewhere: Vec<String>, // other servers this computer shares folders with
     pub log: Vec<LogLine>,
 }
@@ -219,7 +181,6 @@ struct Inner {
 pub struct Sharing {
     rt: Handle,
     file: PathBuf,
-    cli: Option<PathBuf>,
     host: String,
     lang: String,
     picker: Option<Picker>,
@@ -437,19 +398,11 @@ impl Sharing {
                 generation: 0,
             }),
             file,
-            cli: cli_file(),
             host,
             lang: lang.to_string(),
             picker,
             http,
         })
-    }
-
-    /// Another place for the CLI's folders.json (the tests; the default is the CLI's own).
-    pub fn with_cli_file(self: Arc<Self>, file: PathBuf) -> Arc<Self> {
-        let mut s = Arc::try_unwrap(self).ok().expect("not shared yet");
-        s.cli = Some(file);
-        Arc::new(s)
     }
 
     fn log(&self, text: impl Into<String>) {
@@ -1109,53 +1062,6 @@ impl Sharing {
         Ok(())
     }
 
-    /// The folders `org files run` serves for this server move here: out of the CLI's folders.json (it reads it again
-    /// every 4 s and stops serving them), into the app's list, with the same ids (they stay the same folders, with
-    /// their links and shares). How many moved.
-    pub fn take_cli(self: &Arc<Self>, server: &str) -> Result<usize, String> {
-        let file = self.cli.clone().ok_or("No CLI settings here")?;
-        let all = cli_folders(&file);
-        let (mine, rest): (Vec<Value>, Vec<Value>) = all
-            .into_iter()
-            .partition(|f| f["server"].as_str().is_some_and(|s| same_server(s, server)));
-        let moved: Vec<Folder> = mine
-            .iter()
-            .filter_map(|f| serde_json::from_value::<CliFolder>(f.clone()).ok())
-            .map(|c| c.folder)
-            .collect();
-        if moved.is_empty() {
-            return Ok(0);
-        }
-        {
-            let mut inner = self.inner.lock().unwrap();
-            let a = inner.config.account_mut(server).ok_or("Sharing is off")?;
-            for f in &moved {
-                a.folders.retain(|x| !(x.id == f.id && x.workspace == f.workspace));
-                a.folders.push(f.clone());
-            }
-            inner.config.save(&self.file)?;
-        }
-        // The CLI's file as the CLI writes it (atomic, readable only by its owner).
-        let text = format!(
-            "{}\n",
-            serde_json::to_string_pretty(&json!({ "folders": rest })).unwrap()
-        );
-        let tmp = file.with_extension(format!("json.{}.tmp", std::process::id()));
-        fs::write(&tmp, text).map_err(|e| e.to_string())?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600));
-        }
-        fs::rename(&tmp, &file).map_err(|e| e.to_string())?;
-        self.log(format!(
-            "{} taken over from org files run",
-            moved.iter().map(|f| f.name.as_str()).collect::<Vec<_>>().join(", ")
-        ));
-        self.sync_streams(server);
-        Ok(moved.len())
-    }
-
     /// The real place of a folder (to show it in the file manager): only to this computer's own code, never to the
     /// page.
     pub fn path_of(&self, server: &str, id: i64) -> Option<PathBuf> {
@@ -1170,7 +1076,6 @@ impl Sharing {
     }
 
     pub fn status(&self, server: &str) -> Status {
-        let cli: Vec<Value> = self.cli.as_deref().map(cli_folders).unwrap_or_default();
         let inner = self.inner.lock().unwrap();
         let a = inner.config.account(server);
         let live = inner.live.get(server);
@@ -1203,11 +1108,6 @@ impl Sharing {
             connected: live.is_some_and(|l| l.connected),
             error: live.and_then(|l| l.error.clone()),
             folders,
-            cli: cli
-                .iter()
-                .filter(|f| f["server"].as_str().is_some_and(|s| same_server(s, server)))
-                .filter_map(|f| f["name"].as_str().map(String::from))
-                .collect(),
             elsewhere: inner
                 .config
                 .accounts
@@ -1379,27 +1279,7 @@ mod tests {
     }
 
     #[test]
-    fn knows_the_cli_folders_of_the_same_server() {
-        assert!(same_server(
-            "https://organizer.example.com",
-            "https://organizer.example.com/"
-        ));
-        assert!(same_server(
-            "https://example.com/organizer",
-            "https://example.com/organizer/"
-        ));
-        assert!(!same_server("https://example.com", "https://example.com/organizer/"));
-        let f: CliFolder = serde_json::from_value(json!({ "id": 2, "name": "Firmware", "path": "/Volumes/Lab/fw",
-            "write": true, "mounted": true, "server": "https://organizer.example.com", "workspace": 4 }))
-        .unwrap();
-        assert_eq!(
-            (f.folder.id, f.folder.workspace, f.server.as_str()),
-            (2, 4, "https://organizer.example.com")
-        );
-    }
-
-    #[test]
-    fn names_this_computer_like_the_cli() {
+    fn names_this_computer_without_local() {
         let h = host_name();
         assert!(!h.is_empty() && !h.ends_with(".local"));
     }
