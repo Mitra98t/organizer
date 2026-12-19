@@ -104,6 +104,8 @@ func (s *stream) serve(w http.ResponseWriter, r *http.Request, first string) {
 		select {
 		case <-r.Context().Done():
 			return
+		case <-s.done: // ended from here (its token revoked)
+			return
 		case <-closing:
 			return
 		case m := <-s.out:
@@ -120,23 +122,73 @@ func (s *stream) serve(w http.ResponseWriter, r *http.Request, first string) {
 
 // ---------- what the rest of the server needs (folderstate.js) ----------
 
-// link is the open connection of the computer that has a folder.
+// link is the open connection of a computer that has some folders.
 type link struct {
 	s      *stream
 	userID int64
+	token  int64 // the API token it was opened with (0 = the session): revoking the token ends it
 }
 
-// links: "workspace:folder" → the connection of the computer that has the folder.
-var links = map[string]*link{}
+// links: "workspace:folder" → the connections of the computers that have the folder, the newest last. Two computers
+// may serve the same folder (the same share mounted on both, the desktop app and org on one computer): the newest
+// one is asked, and when it goes the one before it takes over, if it is still connected. Node kept only the newest,
+// so the folder looked offline until the other one reconnected.
+var links = map[string][]*link{}
 
 func linkKey(ws, id int64) string { return fmt.Sprintf("%d:%d", ws, id) }
 
-// Online: the computer that has the folder is connected now.
+// liveLink is the connection that serves the folder now (nil = none). Called with mu held.
+func liveLink(key string) *link {
+	ls := links[key]
+	for i := len(ls) - 1; i >= 0; i-- {
+		if !ls[i].s.ended() {
+			return ls[i]
+		}
+	}
+	return nil
+}
+
+// dropLink takes l out of the folder's connections. Called with mu held.
+func dropLink(key string, l *link) {
+	var kept []*link
+	for _, x := range links[key] {
+		if x != l {
+			kept = append(kept, x)
+		}
+	}
+	if len(kept) == 0 {
+		delete(links, key)
+	} else {
+		links[key] = kept
+	}
+}
+
+// Online: a computer that has the folder is connected now.
 func Online(ws, id int64) bool {
 	mu.Lock()
 	defer mu.Unlock()
-	_, ok := links[linkKey(ws, id)]
-	return ok
+	return liveLink(linkKey(ws, id)) != nil
+}
+
+// endStreamsOf ends the connections (folders and computers) a person opened with that token: it was revoked, and
+// whoever holds it must not keep serving folders nor be asked to choose one.
+func endStreamsOf(userID, tokenID int64) {
+	mu.Lock()
+	defer mu.Unlock()
+	for _, ls := range links {
+		for _, l := range ls {
+			if l.userID == userID && l.token == tokenID {
+				l.s.end()
+			}
+		}
+	}
+	for _, cs := range computers {
+		for _, c := range cs {
+			if c.userID == userID && c.token == tokenID {
+				c.s.end()
+			}
+		}
+	}
 }
 
 // FoldersSync is folderstate.js foldersSync: the folders the user sees (FVIS) with whether they are online, as

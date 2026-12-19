@@ -4,6 +4,10 @@
 #   docker buildx build --platform linux/arm64 -f Dockerfile.go -t organizer-go --load .
 # The binary is compiled for the target on the build machine's own platform (no emulation needed).
 
+# BIN_FROM=prebuilt (make up-go PREBUILT=1): the binary compiled on the host by make go-build, for a Docker whose disk
+# has no room for the Go image; the build stage is then skipped (BuildKit builds only the stages used).
+ARG BIN_FROM=build
+
 FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
 ARG TARGETOS
 ARG TARGETARCH
@@ -15,6 +19,12 @@ COPY go/internal ./internal
 # CGO off: pure Go SQLite (modernc.org/sqlite), a static binary that runs on alpine as on anything else.
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/organizer ./cmd/organizer
 
+FROM scratch AS prebuilt
+ARG TARGETARCH
+COPY go/bin/organizer-linux-${TARGETARCH} /out/organizer
+
+FROM ${BIN_FROM} AS bin
+
 FROM alpine:3.21
 
 ENV DATA_DIR=/data \
@@ -25,7 +35,7 @@ WORKDIR /app
 COPY package.json CHANGELOG.md ./
 COPY public ./public
 COPY thunderbird ./thunderbird
-COPY --from=build /out/organizer ./organizer
+COPY --from=bin /out/organizer ./organizer
 
 # uid/gid 1000 as the node user of the Node image: the data folder made by one is the other's (make restore chowns
 # to 1000:1000).

@@ -16,6 +16,7 @@ import (
 	"organizer/internal/documents"
 	"organizer/internal/entries"
 	"organizer/internal/events"
+	"organizer/internal/tokens"
 	"organizer/internal/util"
 	"organizer/internal/vis"
 )
@@ -205,6 +206,8 @@ func within(work func() any, what string) any {
 
 func init() {
 	documents.SendLinked = sendLinked
+	// A revoked token: the computer that connected with it stops serving folders at once.
+	tokens.OnRevoke(endStreamsOf)
 
 	// The folders of /api/sync and who they are shared with (the shares whatever the area, as api.js sent them).
 	api.Sync("folders", func(s *api.SyncReq) map[string]any {
@@ -266,7 +269,7 @@ func init() {
 		})
 		key := linkKey(c.User.WorkspaceID, f.Int("id"))
 		mu.Lock()
-		if l := links[key]; l != nil {
+		for _, l := range links[key] {
 			l.s.send("gone", db.NewRow("folder", f.Get("id")))
 		}
 		delete(links, key)
@@ -275,7 +278,8 @@ func init() {
 	}, api.Area("documenti"))
 
 	// ---------- the computer that has them ----------
-	// Its connection: ?ids= the folders it has here. The latest one wins (a connection lost and not noticed yet).
+	// Its connection: ?ids= the folders it has here. The latest one is asked (a connection lost and not noticed yet,
+	// or a second computer with the same folder); when it goes, the one before it takes over (see links).
 	api.Route("GET", "/api/folders/link", func(c *api.Ctx) any {
 		if c.User.Bot {
 			util.Fail(403, "Bots cannot connect folders")
@@ -291,43 +295,36 @@ func init() {
 		if len(mine) == 0 {
 			util.Fail(404, "Folder not found")
 		}
-		l := &link{s: newStream(), userID: c.User.ID}
+		l := &link{s: newStream(), userID: c.User.ID, token: c.User.APIToken}
 		mu.Lock()
 		for _, id := range mine {
-			links[linkKey(ws, id)] = l
+			links[linkKey(ws, id)] = append(links[linkKey(ws, id)], l)
 		}
 		mu.Unlock()
 		events.Bump(c.User.ID, ws)
 		l.s.serve(c.W, c.R, "event: hello\ndata: "+util.JSON(map[string]any{"ids": mine})+"\n\n")
 
-		lost := false
+		offline := false
 		var waiting []*job
 		mu.Lock()
 		for _, id := range mine {
-			if links[linkKey(ws, id)] == l {
-				delete(links, linkKey(ws, id))
-				lost = true
-			}
+			dropLink(linkKey(ws, id), l)
+			offline = offline || liveLink(linkKey(ws, id)) == nil
 		}
-		if lost {
-			for _, j := range jobs {
-				for _, id := range mine {
-					if j.ws == ws && j.folder == id {
-						waiting = append(waiting, j)
-						break
-					}
-				}
+		// The requests sent on this connection: the other computer never got them.
+		for _, j := range jobs {
+			if j.via == l {
+				waiting = append(waiting, j)
 			}
 		}
 		mu.Unlock()
-		if !lost {
-			return nil
-		}
 		// What was waiting for it is told now, not after the time limit.
 		for _, j := range waiting {
 			finish(j, outcome{err: notConnected(j.host)})
 		}
-		events.Bump(c.User.ID, ws)
+		if offline {
+			events.Bump(c.User.ID, ws)
+		}
 		return nil
 	}, api.Quiet, api.Area("documenti"))
 

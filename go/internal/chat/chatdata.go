@@ -20,6 +20,12 @@ import (
 // CHAT_IN_SYNC: last messages per channel in /api/sync; earlier ones with /api/chat?before=.
 const CHAT_IN_SYNC = 100
 
+// Reaches decides whether a message of from in the channel reaches to (its notification): mentioned, to was named in
+// it with +name (in a private chat every message counts as one). Set by package agents: a person writing in a channel
+// reaches someone else's agent only through a link, without being refused for it (the message is there for the
+// others). nil = everyone in the channel.
+var Reaches func(w *db.WS, from, to, channelID int64, mentioned bool) bool
+
 // MayDirect decides who may open a private chat with whom (set by package agents: the links between people and
 // agents); nil = the rule of 0.34 (a bot only with its owner).
 var MayDirect func(w *db.WS, me, other int64) bool

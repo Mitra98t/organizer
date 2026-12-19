@@ -32,6 +32,14 @@ var (
 	version     string
 )
 
+// revoked: what ends with a token, besides the token itself (package folders: the connections a computer opened with
+// it). Registered from init functions only, so read without a lock.
+var revoked []func(userID, tokenID int64)
+
+// OnRevoke registers fn, called after one of a person's tokens is revoked (DELETE /api/tokens/:id): what was opened
+// with it and still runs (a stream) must end now, not when it next makes a request.
+func OnRevoke(fn func(userID, tokenID int64)) { revoked = append(revoked, fn) }
+
 // Version is the app's version, from package.json (one source for the whole project, as in Node).
 func Version() string {
 	versionOnce.Do(func() {
@@ -137,6 +145,9 @@ func init() {
 			util.Fail(404, "Token not found")
 		}
 		access.Log(c.R, "token_revoked", access.Who{UserID: c.User.ID, Username: c.User.Username})
+		for _, fn := range revoked {
+			fn(c.User.ID, int64(id))
+		}
 		return nil
 	}, api.NoWS, api.Bound)
 }

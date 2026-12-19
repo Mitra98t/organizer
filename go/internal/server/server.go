@@ -95,7 +95,7 @@ func Handler() http.Handler {
 			devices.Refuse(w, r, lang)
 			return
 		}
-		if strings.HasPrefix(u.Path, "/api/") {
+		if api.IsAPI(u.Path) {
 			handleAPI(w, r, u, lang)
 			return
 		}
