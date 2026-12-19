@@ -189,8 +189,8 @@ func init() {
 - Any other panic is a 500 "Internal server error", logged with its stack; a SQLite constraint failure is 409
   "Conflict with existing data" (as index.js did).
 - New texts: add the English → Italian pair to `internal/i18n/it.json` (keys in English, `"Open||project status"`
-  for a context). `go generate ./internal/i18n` merges what is new in `server/locales/it.js` (needs Node) and
-  keeps the Go-only texts.
+  for a context). `go generate ./internal/i18n` merges what is new in `server/locales/it.js` (read with goja, no
+  Node; the step goes with server/) and keeps the Go-only texts.
 - Notifications are in the recipient's language: `notify.Notify(ids, notify.Note{WS: c.WS.ID, Kind: "mention",
   Title: notify.T("{actor} mentioned you", vars), Body: notify.Plain(text), URL: "#/v/12", Actor: c.User.ID})`.
 
