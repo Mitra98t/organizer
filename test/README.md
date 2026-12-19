@@ -1,6 +1,28 @@
-# Tests
+# Tests (the old Node suite: moved to Go)
 
-`npm test` (or `make test`, or plain `node --test`) runs everything in this folder with Node's test runner. About 20 seconds: each file starts its own server once and its tests share it, and the files run in parallel.
+**The tests are now in Go**: `make test` (go/README.md, *Tests*). The HTTP contract below is `go/contract/` (one
+package per area, the same scenarios and assertions, against the real `organizer` executable), the unit tests of the
+browser's JavaScript run in goja (`go/internal/parse`, `go/internal/webjs`), and what the Go tests compared with
+Node is recorded in `testdata` files. This folder, `server/`, `cli/` and `package.json` are deleted with Node; until
+then the old suite still runs with `make legacy-test-js` (Node server) and `make legacy-test-js-go` (Go binary).
+New tests go in Go, not here.
+
+| here | in Go |
+|---|---|
+| `contract-auth`, `contract-sync`, `contract-devices`, `access`, the HTTP test of `bots` | `go/contract/accounts` |
+| `contract-entries`, `contract-sharing`, `deps` | `go/contract/entries` |
+| `contract-inventory`, `history` (its HTTP tests) | `go/contract/inventory` |
+| `contract-mail`, `contract-chat` | `go/contract/mail` |
+| `contract-misc`, `webpage`, `folders` (a Go fake computer in place of the CLI), `ids` | `go/contract/misc` |
+| `cli` (what the CLI's commands did, as their HTTP requests) | `go/contract/cli` |
+| `parse`, `parse-vectors` (vectors now in `go/internal/parse/testdata/vectors.json`) | `go/internal/parse` (goja) |
+| `mailtext`, the schedule tests of `history` | `go/internal/webjs` (goja) |
+| `names`, `workspaces`, `push` | `go/internal/documents`, `go/internal/accounts`, `go/internal/push` |
+| `bots` (Node only), `acp` (the CLI's agent) | gone with the bots and the CLI: `go/internal/agents` |
+
+What follows describes the old suite.
+
+`npm test` (or `make legacy-test-js`, or plain `node --test`) runs everything in this folder with Node's test runner. About 20 seconds: each file starts its own server once and its tests share it, and the files run in parallel.
 
 ## The HTTP tests are the server's contract
 
@@ -32,8 +54,8 @@ Every route registered in `server/` is called by at least one of these tests.
 | `FOLDER_WAIT_MS` | (folders) how long to wait for the computer that has a folder |
 
 ```bash
-make test-go                                   # ORGANIZER_SERVER_BIN=go/bin/organizer npm test
-GO_SERVER=path/to/organizer make test-go
+make legacy-test-js-go                         # ORGANIZER_SERVER_BIN=go/bin/organizer npm test
+GO_SERVER=path/to/organizer make legacy-test-js-go
 ORGANIZER_SERVER_BIN=go/bin/organizer node --test test/contract-sync.test.js   # one file
 ```
 

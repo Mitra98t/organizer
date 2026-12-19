@@ -74,8 +74,8 @@ the same time can call each other by a name known in advance.
 | history.js | `history` | done; itemstate.js is `db.ItemSnapshot` / `db.StateKey`; `FlushHistory` is an `api.AfterWrite` (it also empties item_dirty) |
 | folders.js, folderstate.js | `folders` | done; sets `documents.SendLinked`; `FoldersSync(w, ws, uid)`, `Online(ws, id)`, `MimeOfName`. The computer's side (org files run) is described in `internal/folders/PROTOCOL.md` |
 | transfer.js | `transfer` | done |
-| webpage.js, remote.js | `webpage` | done. `FetchPublic` (fetchPublic) pins the checked IPs for the connection; `ParseURL`/`Abs` are JavaScript's URL class (WHATWG); `TestSameAsNode` compares the cleaning with Node's |
-| mail.js, maildata.js | `mail` | done; sets the entries hooks (below); `MailParts`, `OwnerSends`, `SendFile`, `NewThread`, `TouchThread`, `HandOverThread`, `FindThread`, `AutoLink`, `RelinkThread`, `ThreadsSync`…; the text functions are checked against Node's own (`testdata/vectors.mjs`) |
+| webpage.js, remote.js | `webpage` | done. `FetchPublic` (fetchPublic) pins the checked IPs for the connection; `ParseURL`/`Abs` are JavaScript's URL class (WHATWG); `TestSameAsNode` compares the cleaning with Node's (recorded: `testdata/node.json`) |
+| mail.js, maildata.js | `mail` | done; sets the entries hooks (below); `MailParts`, `OwnerSends`, `SendFile`, `NewThread`, `TouchThread`, `HandOverThread`, `FindThread`, `AutoLink`, `RelinkThread`, `ThreadsSync`…; the text functions are checked against Node's own answers (`testdata/vectors.json`, recorded by `testdata/vectors.mjs`) |
 | thunderbird.js | `thunderbird` | done; streams: `events.OpenMailExtStream`, `events.NotifyMailExt`; `MigrateInbox`/`RelinkAllActive` are `api.Startup` (`thunderbird-inbox`, `thunderbird-relink` 1.5 s later) |
 | chat.js, chatdata.js | `chat` | done. `core.ReadKey` is chatdata's readKey (the sync ETag); `DirectChannel(w, a, b)` (inside `w.Tx`), `MyChannels`, `ChannelReaders`, `CanManageChannels`, `ChatSync` |
 | notifications.js | `notifications` | done (also /api/push/*); the helpers of notify.js are in `notify` |
@@ -320,7 +320,39 @@ in both.
 
 ## Tests
 
-`go test ./...` (or `make go-test`). `apitest` runs a server on a temporary data folder:
+`make test` (= `make go-test`: `go vet ./...` + `go test ./...`). No Node is needed, nor any other runtime: the
+browser's JavaScript is tested in goja and Node's answers are recorded files (below). Three kinds of tests:
+
+- **Unit and module tests** in each package (`internal/…`, `cmd/organizer`), with `apitest` (below).
+- **The HTTP contract**, `contract/` (the port of the Node suite in `test/`): each scenario runs the real executable
+  on a fresh data folder and free port with the environment the JS suite gave it, and talks HTTP to it as the app,
+  the Thunderbird add-on and scripts do: statuses, the keys of every JSON object, texts. One package per area
+  (`accounts`, `entries`, `inventory`, `mail`, `misc`, `cli`: what `test/cli.test.js` checked through the Node CLI,
+  as the requests the CLI sent); each builds the server once (`ORGANIZER_SERVER_BIN=path` tests another build).
+  `contract.Start(t, contract.Opts{})`, `srv.JSON(t, method, path, body, opts…)`, `HasKeys`, `IsError`, `Equal`
+  (`contract/contract.go`). A change of behaviour visible over HTTP gets its assertion there.
+- **The browser's JavaScript**, in goja (`internal/jsmod` loads public/js's ES modules): the quick bar's parser
+  against the vectors it shares with the Go port (`internal/parse`), mailtext.js, schedule.js against the agents'
+  schedule and semver.js against the history's (`internal/webjs`).
+
+### Node's answers, recorded
+
+The tests that compared Go with Node read what Node answered from `testdata` files: the differential scenario
+(`internal/entries/testdata/node-answers.json`), data folders Node made and migrated, its backup, the visibility SQL
+and console.table (`cmd/organizer/testdata/node/`, databases gzipped), a Go password hash Node verified
+(`internal/auth/testdata`), the cleaning of pages (`internal/webpage/testdata/node.json`), the mail text functions
+(`internal/mail/testdata/vectors.json`), the app icons drawn by Node (`internal/appicons/testdata`). While Node is in
+the repository:
+
+```
+NODE_GOLDEN=1 go test ./...     # make go-golden: runs Node and records them again (git diff shows what changed)
+```
+
+That run also checks the way back (Node opening Go's data, restoring Go's backup), which means nothing once Node is
+gone. With server/ deleted, `NODE_GOLDEN` and the recording code (`internal/golden`'s Node, `cmd/organizer/node_test.go`'s
+nodeServer, the record functions, `internal/mail/testdata/vectors.mjs`) go; the files stay as the reference.
+
+`apitest` runs a server on a temporary data folder, in the test's process:
 
 ```go
 s := apitest.Start(t)
@@ -333,20 +365,20 @@ apitest.Path(v, "rows", 0, "event")
 ```
 
 A test in a module's package imports the packages whose routes it needs (`_ "organizer/internal/core"` for
-setup and login). Tests in `cmd/organizer` see every module. Those that compare with the Node server
-(`compat_test.go`, `migrate_test.go`, part of `auth_test.go`) run `node server/index.js` and skip without Node.
-The JS tests in `test/` that start a server take `ORGANIZER_SERVER_BIN=go/bin/organizer` to run against the Go
-binary (once they use the shared helper that spawns it).
+setup and login). Tests in `cmd/organizer` see every module. One `apitest` server at a time per test binary (the
+databases are global, as in the server): the contract's packages, with a process per scenario, run in parallel.
+Until it is deleted, the Node suite in `test/` still runs against the Go binary (`make legacy-test-js-go`).
 Examples in tests and docs are invented (`SCH-042`, `fede`, `test-password`), never real data.
 
 ### Approved devices in tests
 
 A new instance has approved devices on (package `devices`), the tests written before them do not expect it:
-`apitest.Start`/`Open` run with `DEVICES=off`, and so does `test/helpers/server.js` for the JS contract. A test of
+`apitest.Start`/`Open` run with `DEVICES=off`, and so does `contract.Start` (`Opts{Env: {"DEVICES": ""}}` turns
+them on). A test of
 devices uses `apitest.StartDevices(t)`: `Setup` then keeps the device cookie in `Client.Device` (answers that set
 `dev` update it, like a browser), `s.NewDevice(name)` is a client that said hello (its state, with the code, is the
-second value), `c.Login`/`c.Register` sign in on that client's device. `test/contract-devices.test.js` is the
-HTTP flow end to end (skipped with Node).
+second value), `c.Login`/`c.Register` sign in on that client's device. `contract/accounts/devices_test.go` is the
+HTTP flow end to end.
 
 ## Approved devices
 
