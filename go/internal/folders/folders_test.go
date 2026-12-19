@@ -110,10 +110,17 @@ func (pc *fakePC) reply(job map[string]any) {
 		return
 	}
 	id := job["id"].(string)
+	// The server may close an answer it no longer waits for (a piece read ahead and not needed, a request that timed
+	// out) without reading it: the real computer shrugs, and so does this one.
+	var res *http.Response
+	var err error
 	if b, ok := out.([]byte); ok {
-		pc.c.Do("POST", "/api/folders/jobs/"+id, b, map[string]string{"Content-Type": "application/octet-stream"}).Body.Close()
+		res, err = pc.c.Try("POST", "/api/folders/jobs/"+id, b, map[string]string{"Content-Type": "application/octet-stream"})
 	} else {
-		pc.c.Do("POST", "/api/folders/jobs/"+id, out).Body.Close()
+		res, err = pc.c.Try("POST", "/api/folders/jobs/"+id, out)
+	}
+	if err == nil {
+		res.Body.Close()
 	}
 }
 

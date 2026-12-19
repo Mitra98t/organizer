@@ -87,9 +87,20 @@ type Client struct {
 // Anon is a client without login.
 func (s *Server) Anon() *Client { return &Client{s: s, Headers: map[string]string{}} }
 
-// Do sends a request; body is JSON-encoded unless it is a []byte or a string (sent as it is).
+// Do sends a request; body is JSON-encoded unless it is a []byte or a string (sent as it is). A network error fails
+// the test.
 func (c *Client) Do(method, path string, body any, headers ...map[string]string) *http.Response {
 	c.s.t.Helper()
+	res, err := c.Try(method, path, body, headers...)
+	if err != nil {
+		c.s.t.Fatal(err)
+	}
+	return res
+}
+
+// Try is Do that gives back the network error instead of failing the test: for a fake client that, like the real one,
+// may be cut off by the server (an answer the server no longer waits for).
+func (c *Client) Try(method, path string, body any, headers ...map[string]string) (*http.Response, error) {
 	var rd io.Reader
 	switch b := body.(type) {
 	case nil:
@@ -103,7 +114,7 @@ func (c *Client) Do(method, path string, body any, headers ...map[string]string)
 	}
 	req, err := http.NewRequest(method, c.s.URL+path, rd)
 	if err != nil {
-		c.s.t.Fatal(err)
+		return nil, err
 	}
 	req.Header.Set("X-Requested-With", "organizer")
 	req.Header.Set("Content-Type", "application/json")
@@ -133,12 +144,12 @@ func (c *Client) Do(method, path string, body any, headers ...map[string]string)
 	}
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
-		c.s.t.Fatal(err)
+		return nil, err
 	}
 	if d := cookieOf(res, "dev"); d != "" {
 		c.Device = d
 	}
-	return res
+	return res, nil
 }
 
 // JSON sends a request and decodes the answer (nil for an empty body): status and value.
