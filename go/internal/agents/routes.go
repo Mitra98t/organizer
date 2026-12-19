@@ -176,8 +176,8 @@ func init() {
 			lang = "en"
 		}
 		// No password ('!' matches none), no Organizer tour (onboarded).
-		id := accounts.Acc.Exec(`INSERT INTO users (username, name, pass, created_at, kind, owner_id, onboarded_at, lang, workspace_id, description, vendor, policy)
-      VALUES (?, ?, '!', ?, 'agent', ?, ?, ?, ?, ?, ?, ?)`, username, name, util.Now(), c.User.ID, util.Now(), lang, c.WS.ID,
+		id := accounts.Acc.Exec(`INSERT INTO users (id, username, name, pass, created_at, kind, owner_id, onboarded_at, lang, workspace_id, description, vendor, policy)
+      VALUES (`+accounts.NEXT_USER_ID+`, ?, ?, '!', ?, 'agent', ?, ?, ?, ?, ?, ?, ?)`, username, name, util.Now(), c.User.ID, util.Now(), lang, c.WS.ID,
 			cleanText(b.Get("description"), 2000), checkVendor(b.Str("vendor", 40)), p.JSON()).LastInsertID
 		accounts.AddMember(ws, id, "member")
 		a := Load(id)

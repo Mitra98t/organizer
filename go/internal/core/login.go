@@ -128,7 +128,7 @@ func newAccount(b util.Obj) newAcc {
 }
 
 func insertAccount(q db.Q, u newAcc) int64 {
-	return q.Exec("INSERT INTO users (username, name, pass, created_at) VALUES (?, ?, ?, ?)", u.username, u.name, u.pass, util.Now()).LastInsertID
+	return q.Exec("INSERT INTO users (id, username, name, pass, created_at) VALUES ("+accounts.NEXT_USER_ID+", ?, ?, ?, ?)", u.username, u.name, u.pass, util.Now()).LastInsertID
 }
 
 func orNull(s string) any {

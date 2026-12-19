@@ -6,6 +6,7 @@ The history before 1.0.0 is in git.
 
 ## 1.0.1 — 2026-12-19
 - **macOS: the keychain stops asking after every update.** The app is signed with its own certificate, always the same, so the system recognises each new version as the same app. Updating to 1.0.1 asks one last time for what the app keeps in the keychain: choose **Always Allow**. The first open of a downloaded app still needs System Settings → Privacy & Security → Open anyway (the app is not notarized by Apple).
+- **An agent deleted and made again with the same name** works (it failed with "Conflict with existing data" and left the new one half made), and a new account never gets the number of one deleted, so it never inherits what the old one wrote. Schema version: accounts 22.
 - **Agents → Connect**: the command to paste has the new token in it (it had `$ORGANIZER_TOKEN`, empty in most terminals), names the server `organizer-<agent>` so that several agents sit side by side in the same Claude Code, and adds it for every folder (`-s user`).
 
 ## 1.0.0 — 2026-12-19

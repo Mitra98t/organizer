@@ -1,4 +1,4 @@
-user_version 21
+user_version 22
 index access_log_at on access_log: CREATE INDEX access_log_at ON access_log(at)
 index api_log_at on api_log: CREATE INDEX api_log_at ON api_log(at)
 index api_tokens_user on api_tokens: CREATE INDEX api_tokens_user ON api_tokens(user_id)
@@ -38,4 +38,5 @@ table sessions on sessions: CREATE TABLE sessions(token_hash TEXT PRIMARY KEY,us
 table usage_daily on usage_daily: CREATE TABLE usage_daily(user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,day TEXT NOT NULL,area TEXT NOT NULL,views INTEGER NOT NULL DEFAULT 0,writes INTEGER NOT NULL DEFAULT 0,first_at TEXT NOT NULL,last_at TEXT NOT NULL,PRIMARY KEY(user_id,day,area))
 table users on users: CREATE TABLE "users"(id INTEGER PRIMARY KEY,username TEXT NOT NULL COLLATE NOCASE,name TEXT NOT NULL DEFAULT '',pass TEXT NOT NULL,last_workspace_id INTEGER,created_at TEXT NOT NULL,mail_addresses TEXT NOT NULL DEFAULT '[]',onboarded_at TEXT,mail_backfill_at TEXT,mail_ignore TEXT NOT NULL DEFAULT '[]',lang TEXT NOT NULL DEFAULT 'en',kind TEXT NOT NULL DEFAULT 'person',owner_id INTEGER REFERENCES users ON DELETE SET NULL,workspace_id INTEGER REFERENCES workspaces ON DELETE CASCADE,agent_dir TEXT,agent_model TEXT,agent_effort TEXT,agent_conf TEXT,description TEXT NOT NULL DEFAULT '',vendor TEXT NOT NULL DEFAULT '',policy TEXT,paused INTEGER NOT NULL DEFAULT 0)
 table workspaces on workspaces: CREATE TABLE workspaces(id INTEGER PRIMARY KEY,name TEXT NOT NULL,file TEXT NOT NULL UNIQUE,created_by INTEGER REFERENCES users ON DELETE SET NULL,created_at TEXT NOT NULL,deleted_at TEXT,tour_of INTEGER REFERENCES users ON DELETE CASCADE,agent_rules TEXT)
+trigger users_gone on users: CREATE TRIGGER users_gone AFTER DELETE ON users BEGIN INSERT INTO instance_settings(key,value)VALUES('users_id_floor',OLD.id)ON CONFLICT(key)DO UPDATE SET value = MAX(CAST(value AS INTEGER),OLD.id); END
 row instance_settings: {"key":"devices","value":"on"}

@@ -24,6 +24,24 @@ func Open() {
 	db.RunMigrations(Acc, &Schema)
 }
 
+// NEXT_USER_ID is the id of a new account, in its INSERT: never one an account had before, also deleted (an agent's
+// copy among a workspace's members stays with its id, for what it wrote). users_id_floor is the highest id gone (the
+// trigger users_gone, and RaiseUserIDFloor for the copies made before it).
+const NEXT_USER_ID = `(SELECT MAX(IFNULL((SELECT MAX(id) FROM users), 0),
+    IFNULL((SELECT CAST(value AS INTEGER) FROM instance_settings WHERE key = 'users_id_floor'), 0)) + 1)`
+
+// RaiseUserIDFloor makes users_id_floor at least the highest id among the workspaces' copies of the members.
+func RaiseUserIDFloor() {
+	var top int64
+	for _, r := range Acc.All("SELECT file FROM workspaces WHERE deleted_at IS NULL") {
+		if n := db.OpenDataDB(r.Str("file")).Get("SELECT IFNULL(MAX(id), 0) AS n FROM users").Int("n"); n > top {
+			top = n
+		}
+	}
+	Acc.Exec(`INSERT INTO instance_settings (key, value) VALUES ('users_id_floor', ?)
+    ON CONFLICT(key) DO UPDATE SET value = MAX(CAST(value AS INTEGER), excluded.value)`, top)
+}
+
 // Close closes accounts.db (at shutdown).
 func Close() {
 	if Acc != nil {
@@ -122,6 +140,9 @@ func SyncMirror(ws *db.Row, userID int64) {
 	if bot {
 		owner = u.Get("owner_id")
 	}
+	// A former member's copy (a deleted agent's: it stays for what it wrote) gives its username up to the new account.
+	data.Exec("UPDATE users SET username = username || '~' || id WHERE username = ? COLLATE NOCASE AND id != ? AND member = 0",
+		u.Get("username"), u.Get("id"))
 	data.Exec(`INSERT INTO users (id, username, name, pass, is_admin, member, created_at, chat_read_id, bot, bot_owner)
     VALUES ($id, $username, $name, '', $admin, $member, $t, (SELECT IFNULL(MAX(id), 0) FROM chat_messages), $bot, $owner)
     ON CONFLICT(id) DO UPDATE SET username = $username, name = $name, is_admin = $admin, member = $member, bot = $bot, bot_owner = $owner`,

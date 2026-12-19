@@ -33,7 +33,7 @@ func ensureAccount(username, name string) *db.Row {
 	if found := acc.Get("SELECT id, username, name FROM users WHERE username = ?", username); found != nil {
 		return found
 	}
-	acc.Exec("INSERT INTO users (username, name, pass, created_at) VALUES (?, ?, ?, ?)", username, name, auth.HashPassword(DEMO_PASSWORD), util.Now())
+	acc.Exec("INSERT INTO users (id, username, name, pass, created_at) VALUES ("+accounts.NEXT_USER_ID+", ?, ?, ?, ?)", username, name, auth.HashPassword(DEMO_PASSWORD), util.Now())
 	return acc.Get("SELECT id, username, name FROM users WHERE username = ?", username)
 }
 

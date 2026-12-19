@@ -831,3 +831,27 @@ func TestRateLimitCountsWork(t *testing.T) {
 		t.Error("Free")
 	}
 }
+
+// An agent deleted and made again with the same username: its old copy among the members (kept for what it wrote)
+// gives the name up.
+func TestAgentMadeAgainWithItsName(t *testing.T) {
+	w := newWorld(t)
+	oldID, old := w.agent(t, w.fede, "fedebot", nil)
+	expect(t, "the old one writes", status(t, old, "POST", "/api/entries", map[string]any{"text": "count the relays"}), 200)
+	expect(t, "deleted", status(t, w.fede, "DELETE", fmt.Sprintf("/api/agents/%d", oldID), nil), 204)
+	newID, bot := w.agent(t, w.fede, "fedebot", nil)
+	expect(t, "the new one writes", status(t, bot, "POST", "/api/entries", map[string]any{"text": "count the fuses"}), 200)
+	if r := ws(t).Get("SELECT username FROM users WHERE id = ?", newID); r.Str("username") != "fedebot" {
+		t.Errorf("the new one's copy: %v", r)
+	}
+	if r := ws(t).Get("SELECT username, member FROM users WHERE id = ?", oldID); r.Str("username") != fmt.Sprintf("fedebot~%d", oldID) || r.Int("member") != 0 {
+		t.Errorf("the old one's copy: %v", r)
+	}
+	// Its id is never given again (it was the last one): what the old one wrote stays the old one's.
+	if newID <= oldID {
+		t.Errorf("the new one has id %d, the old one had %d", newID, oldID)
+	}
+	if n := ws(t).Get("SELECT COUNT(*) AS n FROM entries WHERE created_by = ?", newID).Int("n"); n != 1 {
+		t.Errorf("the new one's entries: %d", n)
+	}
+}

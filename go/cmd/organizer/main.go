@@ -30,6 +30,7 @@ func main() {
 		os.Exit(runCommand(os.Args[1:], os.Stdout, os.Stderr))
 	}
 	accounts.Open()
+	accounts.RaiseUserIDFloor()
 
 	names, tasks := api.StartupTasks()
 	for i, task := range tasks {

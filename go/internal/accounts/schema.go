@@ -261,5 +261,10 @@ var Schema = db.Schema{
 	Migrations: []db.Migration{
 		// 21: access_log.by_id, who did it to the account when it was someone else (an admin on someone's agent).
 		{SQL: "ALTER TABLE access_log ADD COLUMN by_id INTEGER REFERENCES users ON DELETE SET NULL;"},
+		// 22: an account's id is never given again (NEXT_USER_ID): the highest one deleted is kept.
+		{SQL: `CREATE TRIGGER users_gone AFTER DELETE ON users BEGIN
+    INSERT INTO instance_settings (key, value) VALUES ('users_id_floor', OLD.id)
+      ON CONFLICT(key) DO UPDATE SET value = MAX(CAST(value AS INTEGER), OLD.id);
+  END;`},
 	},
 }
