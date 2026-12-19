@@ -77,13 +77,13 @@ func jsString(o util.Obj, k string) string {
 func CheckLogin(r *http.Request, b util.Obj) *db.Row {
 	key := util.ClientIP(r) + "|" + strings.ToLower(jsString(b, "username"))
 	Throttle(key, func() { access.LogOnce(r, "login_blocked", key, access.Who{Username: b.Get("username")}) })
-	u := accounts.Acc.Get("SELECT id, pass, kind FROM users WHERE username = ? AND kind NOT IN ('bot', 'agent')", b.Str("username", 32))
-	// Agents (bots) have no password: they use only their tokens.
+	u := accounts.Acc.Get("SELECT id, pass, kind FROM users WHERE username = ? AND kind != 'agent'", b.Str("username", 32))
+	// Agents have no password: they use only their tokens.
 	pw := ""
 	if b.Truthy("password") {
 		pw = util.JSString(b.Get("password"))
 	}
-	if u == nil || accounts.IsAgentKind(u.Str("kind")) || !auth.VerifyPassword(pw, u.Str("pass")) {
+	if u == nil || u.Str("kind") == "agent" || !auth.VerifyPassword(pw, u.Str("pass")) {
 		access.Log(r, "login_failed", access.Who{UserID: u.Int("id"), Username: b.Get("username")})
 		if NoteFailure(key) {
 			access.AlertBlocked(r, b.Get("username"))

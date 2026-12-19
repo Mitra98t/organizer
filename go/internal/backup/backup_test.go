@@ -98,7 +98,7 @@ func TestRestore(t *testing.T) {
 	}
 }
 
-// A backup made by an older version: brought to the latest schema, then restored.
+// A backup from before 1.0 (older than the baseline), from a newer version, or not Organizer's: refused.
 func TestRestoreOldAndNewer(t *testing.T) {
 	s := apitest.Start(t)
 	fede := s.Setup("fede", "test-password")
@@ -106,21 +106,13 @@ func TestRestoreOldAndNewer(t *testing.T) {
 
 	old := filepath.Join(dir, "old.db")
 	d := db.OpenSqlite(old)
-	db.RunMigrations(d, db.MIGRATIONS[:20])
-	now := util.Now()
-	d.Exec("INSERT INTO entries (kind, title, created_at, updated_at) VALUES ('note', 'from version 20', ?, ?)", now, now)
+	d.Exec("CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT NOT NULL)")
+	d.Exec("PRAGMA user_version = 20")
 	d.Close()
 	data, _ := os.ReadFile(old)
 	st, v := fede.Obj("POST", "/api/admin/restore", data, map[string]string{"Content-Type": "application/octet-stream"})
-	if st != 200 {
-		t.Fatalf("old backup: %d %v", st, v)
-	}
-	ws := accounts.Scope(accounts.WorkspaceByID(1))
-	if ws.Get("SELECT 1 FROM entries WHERE title = 'from version 20'") == nil {
-		t.Error("the old backup's entry is not there")
-	}
-	if db.UserVersion(ws) != db.SchemaVersion {
-		t.Error("the workspace is not at the latest schema")
+	if st != 400 || v["error"] != "The backup comes from a version before 1.0: restore it with 0.36 first, then make a new one" {
+		t.Errorf("old: %d %v", st, v)
 	}
 
 	newer := filepath.Join(dir, "newer.db")

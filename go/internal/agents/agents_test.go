@@ -2,8 +2,6 @@ package agents_test
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -711,33 +709,6 @@ func TestAgentNamedTokens(t *testing.T) {
 	}
 }
 
-// What the migration of 0.34 left for the desktop app's runner: each owner gets their own agents of the workspace.
-func TestRunnerImport(t *testing.T) {
-	w := newWorld(t)
-	_, empty := w.fede.Obj("GET", "/api/agents/runner/import", nil)
-	if l := empty["agents"].([]any); len(l) != 0 {
-		t.Errorf("no file: %v", empty)
-	}
-	fbID, _ := w.agent(t, w.fede, "fedebot", nil)
-	mbID, _ := w.agent(t, w.marco, "marcobot", nil)
-	file := fmt.Sprintf(`{"version": 1, "agents": [
-  {"id": %d, "workspace_id": 1, "username": "fedebot", "owner_id": %d, "vendor": "claude", "dirs": ["/Users/someone/projects/boards"], "programs": ["kicad-cli"], "model": "opus"},
-  {"id": %d, "workspace_id": 1, "username": "marcobot", "owner_id": %d, "vendor": "codex", "dirs": []},
-  {"id": 99999, "workspace_id": 1, "username": "gone", "owner_id": %d, "vendor": "claude"}]}`, fbID, w.fedeID, mbID, w.marcoID, w.fedeID)
-	if err := os.WriteFile(filepath.Join(w.s.Dir, accounts.RunnerImport), []byte(file), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	_, mine := w.fede.Obj("GET", "/api/agents/runner/import", nil)
-	l := mine["agents"].([]any)
-	if len(l) != 1 || l[0].(map[string]any)["username"] != "fedebot" || l[0].(map[string]any)["model"] != "opus" {
-		t.Errorf("fede's: %v", mine)
-	}
-	_, his := w.marco.Obj("GET", "/api/agents/runner/import", nil)
-	if l := his["agents"].([]any); len(l) != 1 || l[0].(map[string]any)["username"] != "marcobot" {
-		t.Errorf("marco's: %v", his)
-	}
-}
-
 func TestApprovals(t *testing.T) {
 	w := newWorld(t)
 	botID, bot := w.agent(t, w.fede, "fedebot", nil) // approve: delete, share
@@ -838,13 +809,4 @@ func TestRateLimitCountsWork(t *testing.T) {
 	if agents.Free("GET /api/archive") || !agents.Free("inbox (wait)") {
 		t.Error("Free")
 	}
-}
-
-func TestGone(t *testing.T) {
-	w := newWorld(t)
-	st, v := w.fede.Obj("POST", "/api/admin/bots", map[string]any{"username": "claude"})
-	if st != 410 || !strings.Contains(v["error"].(string), "/api/agents") {
-		t.Errorf("POST /api/admin/bots: %d %v", st, v)
-	}
-	expect(t, "GET /api/bots/tasks", status(t, w.fede, "GET", "/api/bots/tasks", nil), 410)
 }

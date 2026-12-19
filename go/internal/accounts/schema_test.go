@@ -13,6 +13,6 @@ import (
 func TestSchema(t *testing.T) {
 	d := db.OpenSqlite(filepath.Join(t.TempDir(), "accounts.db"))
 	defer d.Close()
-	db.RunMigrations(d, MIGRATIONS)
+	db.RunMigrations(d, &Schema)
 	dbtest.CheckSchema(t, d, "testdata/schema.txt")
 }

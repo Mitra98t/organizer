@@ -1,9 +1,8 @@
-// Package backup: restoring a workspace's database backup (port of server/backup.js; the download is the core's
-// GET /api/admin/backup) and the consistent copy of the whole data folder (server/snapshot.js, the subcommand
-// `organizer snapshot`).
+// Package backup: restoring a workspace's database backup (the download is the core's GET /api/admin/backup) and the
+// consistent copy of the whole data folder (the subcommand `organizer snapshot`).
 //
-// A backup is the workspace's SQLite file as VACUUM INTO writes it, the same for Node and Go: either server restores
-// the other's. A backup older than the app is brought to the latest schema (db.Migrate) before its rows are copied.
+// A backup is the workspace's SQLite file as VACUUM INTO writes it. A backup older than the app is brought to the
+// latest schema (db.Migrate) before its rows are copied; one from before 1.0 (older than the baseline) is refused.
 package backup
 
 import (
@@ -104,6 +103,9 @@ func checkBackup(file string) {
 	}
 	if v > db.SchemaVersion {
 		util.Fail(400, "The backup comes from a newer version of the app: update the app first")
+	}
+	if db.TooOld(&db.WorkspaceSchema, v) {
+		util.Fail(400, "The backup comes from a version before 1.0: restore it with 0.36 first, then make a new one")
 	}
 	db.Migrate(src)
 }

@@ -392,27 +392,3 @@ func LevelOf(action string) string {
 	}
 	return "write"
 }
-
-// ---------- the bots of 0.34 ----------
-
-// FromBot is the policy of a 0.34 bot (users.agent_conf, its membership's permissions member, nil = everything, and
-// scope from its bot_access to its owner's things): the areas of its permissions, its approvals (ask: every change;
-// edits: deletions; all: nothing) as the actions to approve, maxPerHour kept.
-func FromBot(conf map[string]any, member perms.Perms, scope string) Policy {
-	p := Policy{Areas: map[string]string{}, Scope: scope, Approve: []string{}, MaxPerHour: 200}
-	for _, a := range perms.AREA_KEYS {
-		p.Areas[a] = level(member, a)
-	}
-	approvals, _ := conf["approvals"].(string)
-	switch approvals {
-	case "ask":
-		p.Approve = []string{"write", "delete", "share"}
-	case "all":
-	default: // edits, the default of 0.34
-		p.Approve = []string{"delete"}
-	}
-	if n := util.JSNumber(conf["maxPerHour"]); n >= 1 && n <= 5000 && n == math.Trunc(n) {
-		p.MaxPerHour = int(n)
-	}
-	return Complete(p)
-}

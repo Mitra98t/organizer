@@ -1,6 +1,5 @@
-// Package accounts: accounts and workspaces (port of server/accounts.js): users with passwords, sessions,
-// workspaces, memberships (admin or member), invites, API tokens. All in accounts.db; each workspace's data lives
-// in its own file (see package db).
+// Package accounts: accounts and workspaces: users with passwords, sessions, workspaces, memberships (admin or
+// member), invites, API tokens. All in accounts.db; each workspace's data lives in its own file (see package db).
 package accounts
 
 import (
@@ -8,28 +7,21 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
-	"log"
-	"os"
-	"path/filepath"
-	"strings"
 
 	"organizer/internal/auth"
-	"organizer/internal/config"
 	"organizer/internal/db"
 	"organizer/internal/perms"
 	"organizer/internal/util"
 )
 
-// Acc is accounts.db (Node's `acc`). Open sets it.
+// Acc is accounts.db. Open sets it.
 var Acc *db.DB
 
-// Open opens accounts.db in DATA_DIR, brings it to the latest schema and imports an installation from before the
-// workspaces (what loading accounts.js did in Node).
+// Open opens accounts.db in DATA_DIR and brings it to the latest schema.
 func Open() {
 	db.EnsureDirs()
 	Acc = db.OpenSqlite("accounts.db")
-	db.RunMigrations(Acc, MIGRATIONS)
-	importLegacy()
+	db.RunMigrations(Acc, &Schema)
 }
 
 // Close closes accounts.db (at shutdown).
@@ -41,136 +33,6 @@ func Close() {
 
 // Atx runs fn in a transaction of accounts.db (BEGIN IMMEDIATE): everything in it must go through q.
 func Atx(fn func(q db.Q)) { Acc.Tx(fn) }
-
-// v6: a bot belongs to one workspace (users.workspace_id, see bots). The username stays unique among people,
-// while bots of different workspaces may share one: two indexes instead of the UNIQUE of the column (the table is
-// rebuilt, with the foreign keys off so that nothing cascades). A bot that was in several workspaces becomes one
-// account per workspace: the new accounts take over its membership, tokens and notifications there and, in that
-// workspace's database, everything it wrote.
-func botsPerWorkspace(c *db.Conn, version int) {
-	c.Exec("PRAGMA foreign_keys = OFF")
-	defer c.Exec("PRAGMA foreign_keys = ON")
-	c.Exec("BEGIN")
-	ok := false
-	defer func() {
-		if !ok {
-			c.Exec("ROLLBACK")
-		}
-	}()
-	sql := c.Get("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'").Str("sql")
-	if !strings.Contains(sql, "UNIQUE COLLATE NOCASE") {
-		panic(fmt.Errorf("accounts: the users table is not as expected"))
-	}
-	c.Exec(strings.Replace(strings.Replace(sql, "CREATE TABLE users", "CREATE TABLE users_new", 1), "UNIQUE COLLATE NOCASE", "COLLATE NOCASE", 1))
-	c.Exec(`INSERT INTO users_new SELECT * FROM users; DROP TABLE users; ALTER TABLE users_new RENAME TO users;
-      ALTER TABLE users ADD COLUMN workspace_id INTEGER REFERENCES workspaces ON DELETE CASCADE;
-      CREATE UNIQUE INDEX users_person_name ON users(username COLLATE NOCASE) WHERE kind != 'bot';
-      CREATE UNIQUE INDEX users_bot_name ON users(username COLLATE NOCASE, workspace_id) WHERE kind = 'bot';`)
-	shared := c.All(`SELECT u.id FROM users u WHERE u.kind = 'bot' AND (SELECT COUNT(*) FROM memberships m JOIN workspaces w ON w.id = m.workspace_id
-      WHERE m.user_id = u.id AND w.deleted_at IS NULL) > 1`)
-	for _, s := range shared {
-		old := s.Int("id")
-		wss := c.All(`SELECT w.id, w.file FROM memberships m JOIN workspaces w ON w.id = m.workspace_id
-        WHERE m.user_id = ? AND w.deleted_at IS NULL ORDER BY m.created_at, w.id`, old)
-		for _, ws := range wss[1:] {
-			nu := c.Exec(`INSERT INTO users (username, name, pass, last_workspace_id, created_at, mail_addresses, onboarded_at, mail_backfill_at, mail_ignore, lang, kind, owner_id, workspace_id)
-          SELECT username, name, pass, ?, created_at, mail_addresses, onboarded_at, mail_backfill_at, mail_ignore, lang, kind, owner_id, ? FROM users WHERE id = ?`, ws.Get("id"), ws.Get("id"), old).LastInsertID
-			for _, tc := range [][2]string{{"memberships", "user_id"}, {"api_tokens", "user_id"}, {"notifications", "user_id"}, {"notifications", "actor_id"}, {"feedback", "user_id"}} {
-				c.Exec(fmt.Sprintf("UPDATE %s SET %s = ? WHERE %s = ? AND workspace_id = ?", tc[0], tc[1], tc[1]), nu, old, ws.Get("id"))
-			}
-			renumberUser(ws.Str("file"), old, nu)
-		}
-	}
-	c.Exec(`UPDATE users SET workspace_id = (SELECT MIN(m.workspace_id) FROM memberships m WHERE m.user_id = users.id) WHERE kind = 'bot' AND workspace_id IS NULL`)
-	c.Exec(fmt.Sprintf("PRAGMA user_version = %d", version))
-	c.Exec("COMMIT")
-	ok = true
-}
-
-// In a workspace's database, user old becomes nu: its copy in users and every column that points to users.
-func renumberUser(file string, old, nu int64) {
-	c := db.OpenDataDB(file).Conn()
-	defer c.Close()
-	c.Exec("PRAGMA foreign_keys = OFF")
-	defer c.Exec("PRAGMA foreign_keys = ON")
-	c.Exec("BEGIN")
-	ok := false
-	defer func() {
-		if !ok {
-			c.Exec("ROLLBACK")
-		}
-	}()
-	cols := [][2]string{{"mail_threads", "deleted_by"}, {"users", "bot_owner"}}
-	for _, t := range c.All("SELECT name FROM sqlite_master WHERE type = 'table'") {
-		name := t.Str("name")
-		for _, fk := range c.All(fmt.Sprintf(`PRAGMA foreign_key_list("%s")`, name)) {
-			if fk.Str("table") == "users" {
-				cols = append(cols, [2]string{name, fk.Str("from")})
-			}
-		}
-	}
-	for _, tc := range cols {
-		c.Exec(fmt.Sprintf(`UPDATE "%s" SET "%s" = ? WHERE "%s" = ?`, tc[0], tc[1], tc[1]), nu, old)
-	}
-	c.Exec("UPDATE users SET id = ? WHERE id = ?", nu, old)
-	c.Exec("COMMIT")
-	ok = true
-}
-
-// ---------- older installation (a single workspace) ----------
-
-// On the first start with workspaces: organizer.db becomes workspace 1 and its users become accounts, with the
-// admin role for whoever was admin. Passwords leave the data file.
-func importLegacy() {
-	if Acc.Get("SELECT COUNT(*) AS n FROM workspaces").Int("n") > 0 {
-		return
-	}
-	if _, err := os.Stat(filepath.Join(config.DataDir, "organizer.db")); err != nil {
-		return
-	}
-	data := db.OpenDataDB("organizer.db")
-	users := data.All("SELECT id, username, name, pass, is_admin, created_at FROM users WHERE pass != ''")
-	if len(users) == 0 {
-		return
-	}
-	t := util.Now()
-	name := config.WorkspaceName
-	Atx(func(q db.Q) {
-		// Users first: the workspace refers to whoever created it.
-		for _, u := range users {
-			q.Exec("INSERT INTO users (id, username, name, pass, last_workspace_id, created_at) VALUES (?, ?, ?, ?, 1, ?)",
-				u.Get("id"), u.Get("username"), u.Get("name"), u.Get("pass"), u.Get("created_at"))
-		}
-		creator := users[0].Get("id")
-		for _, u := range users {
-			if u.Truthy("is_admin") {
-				creator = u.Get("id")
-				break
-			}
-		}
-		q.Exec("INSERT INTO workspaces (id, name, file, created_by, created_at) VALUES (1, ?, ?, ?, ?)", name, "organizer.db", creator, t)
-		for _, u := range users {
-			role := "member"
-			if u.Truthy("is_admin") {
-				role = "admin"
-			}
-			q.Exec("INSERT INTO memberships (workspace_id, user_id, role, created_at) VALUES (1, ?, ?, ?)", u.Get("id"), role, t)
-		}
-		for _, s := range data.All("SELECT * FROM sessions") {
-			q.Exec("INSERT OR IGNORE INTO sessions (token_hash, user_id, workspace_id, created_at, last_seen) VALUES (?, ?, 1, ?, ?)",
-				s.Get("token_hash"), s.Get("user_id"), s.Get("created_at"), s.Get("last_seen"))
-		}
-		for _, i := range data.All("SELECT * FROM invites WHERE used_at IS NULL") {
-			q.Exec("INSERT OR IGNORE INTO invites (code, workspace_id, created_by, created_at, expires_at) VALUES (?, 1, ?, ?, ?)",
-				i.Get("code"), i.Get("created_by"), i.Get("created_at"), i.Get("expires_at"))
-		}
-	})
-	data.Exec("UPDATE users SET pass = ''; DELETE FROM sessions; DELETE FROM invites;")
-	// The migrations saw no users and turned approved devices on: this is an installation in use, its people would
-	// be locked out. Off until its owner turns it on (as for any existing instance).
-	Acc.Exec("UPDATE instance_settings SET value = 'off' WHERE key = 'devices'")
-	log.Printf("Workspace: existing installation imported as %q (%d users)", name, len(users))
-}
 
 // ---------- workspaces and members ----------
 
@@ -254,9 +116,8 @@ func SyncMirror(ws *db.Row, userID int64) {
 	role := RoleIn(ws.Get("id"), userID)
 	data := db.OpenDataDB(ws.Str("file"))
 	// Whoever joins the workspace finds the chat already read: earlier messages do not count as new.
-	// bot: an account used by a program (marked in the interface; what it creates is seen by the admins and by its
-	// owner, bot_owner: whoever made it).
-	bot := IsAgentKind(u.Str("kind"))
+	// bot: an agent (marked in the interface; what it creates is seen by the admins and by its owner, bot_owner).
+	bot := u.Str("kind") == "agent"
 	var owner any
 	if bot {
 		owner = u.Get("owner_id")
@@ -323,9 +184,9 @@ func RemoveMember(ws *db.Row, userID int64) {
 	Acc.Exec("UPDATE sessions SET workspace_id = NULL WHERE user_id = ? AND workspace_id = ?", userID, id)
 	Acc.Exec("DELETE FROM api_tokens WHERE user_id = ? AND workspace_id = ?", userID, id) // its tokens for there
 	SyncMirror(ws, userID)
-	// A bot belongs to this workspace only: with the membership its account goes too (the copy stays, for what it
+	// An agent belongs to this workspace only: with the membership its account goes too (the copy stays, for what it
 	// wrote).
-	if IsAgentKind(GetAccount(userID).Str("kind")) {
+	if GetAccount(userID).Str("kind") == "agent" {
 		Acc.Exec("DELETE FROM users WHERE id = ?", userID)
 	}
 }
