@@ -44,7 +44,7 @@ internal/tokens            tokens.js (+ /api/info, /api/changelog)
 internal/devices           Go only: approved devices (docs/design/DEVICES.md), the router's gate, `organizer devices`
 internal/accessapi         access-api.js
 internal/apitest           test server and clients
-internal/parse             public/js/parse.js, the quick bar's parser (vectors shared with the JS one: test/parse-vectors.json)
+internal/parse             public/js/parse.js, the quick bar's parser (vectors shared with the JS one: internal/parse/testdata/vectors.json)
 internal/entries           api.js: entries, projects, inventory, shares, refs, backlinks, archive, categories
 internal/documents         api.js: documents, uploads, revisions, doc kinds, notes on documents
 internal/contacts          contacts.js
