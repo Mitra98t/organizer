@@ -293,8 +293,10 @@ func MessageWork(w *db.WS, ownerID int64, ids []int64, now time.Time) []*db.Row 
 			continue
 		}
 		p := PendingOf(w, a, now)
-		if h, errs := Handled(w, a.ID); h.Max(p.Since) != h {
-			setHandled(w, a.ID, h.Max(p.Since), errs)
+		// Written only when an id moves (the times follow the cut, which moves at every look).
+		h, errs := Handled(w, a.ID)
+		if up := h.Max(p.Since); up.M != h.M || up.N != h.N || up.C != h.C || up.L != h.L || up.P != h.P {
+			setHandled(w, a.ID, up, errs)
 		}
 		if len(p.Items) == 0 {
 			continue

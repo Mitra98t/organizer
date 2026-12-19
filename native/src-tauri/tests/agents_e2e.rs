@@ -641,6 +641,33 @@ async fn answers_a_message_by_itself() {
     .await
     .unwrap();
 
+    // A few runs first, ended at once: the tests run side by side in one process, each server's runs from 1, and the
+    // other test looks for its run's folder by its id.
+    let task = page
+        .ok(
+            Method::POST,
+            "/agent-tasks",
+            Some(json!({ "title": "Count the relays", "agent_id": agent })),
+        )
+        .await["id"]
+        .as_i64()
+        .unwrap();
+    for _ in 0..5 {
+        let run = page
+            .ok(
+                Method::POST,
+                "/agents/runner/claim",
+                Some(json!({ "task_id": task, "runner": "elsewhere" })),
+            )
+            .await;
+        page.ok(
+            Method::POST,
+            "/agents/runner/end",
+            Some(json!({ "run_id": run["run_id"], "status": "skipped" })),
+        )
+        .await;
+    }
+
     // anna writes to her agent in a private chat.
     let dm = page
         .ok(Method::POST, "/chat/direct", Some(json!({ "user_id": agent })))
@@ -690,7 +717,13 @@ async fn answers_a_message_by_itself() {
     // Handled: a few looks later still one run.
     tokio::time::sleep(Duration::from_millis(1000)).await;
     let runs = page.ok(Method::GET, &format!("/agents/{agent}/runs"), None).await;
-    assert_eq!(runs.as_array().unwrap().len(), 1, "{runs}");
+    let answering = runs
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["reason"] == "messages")
+        .count();
+    assert_eq!(answering, 1, "{runs}");
     runner.shutdown(Duration::from_secs(5)).await;
 }
 

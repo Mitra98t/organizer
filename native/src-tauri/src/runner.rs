@@ -408,7 +408,8 @@ fn answer_prompt(w: &Work, run_id: i64, conf: &AgentConf, host: &str) -> String 
          {{\"since\": \"{since}\", \"until\": \"{until}\"}} (just what waits for you; when it says more, call it again \
          with the cursor it returns as since and the same until). Then handle each thing:\n\
          - a chat message (a private chat, or a channel where you are mentioned): answer with message_send in the same \
-         conversation (in a private chat to whoever wrote, in a channel to the channel, naming them with +username);\n\
+         conversation (in a private chat to whoever wrote, in a channel to the channel, naming them with +username; \
+         in a channel where you may not write, in a private chat with them);\n\
          - an entry assigned to you or shared with you, or an update on it: do what it asks if your permissions allow \
          it, and say what you did on it (entry_update with log, or done); if it is long work, make a task on your \
          owner's board with task_create and say so in your answer;\n\
