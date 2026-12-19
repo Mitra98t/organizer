@@ -13,8 +13,8 @@ import (
 	"organizer/internal/zip"
 )
 
-// SendLinked sends the file of a document that is a link to a file of a connected folder (folders.js sendLinked:
-// read there). Set by the folders package, which imports this one; until then such documents are not found.
+// SendLinked sends the file of a document that is a link to a file of a connected folder (read
+// there). Set by the folders package, which imports this one; until then such documents are not found.
 var SendLinked func(c *api.Ctx, d *db.Row, inline bool, name string)
 
 var (

@@ -7,7 +7,7 @@ import (
 )
 
 func init() {
-	// The entries, projects and inventory of /api/sync (api.js). Nothing is sent for areas that cannot be read
+	// The entries, projects and inventory of /api/sync. Nothing is sent for areas that cannot be read
 	// (entries by kind: todo/note, mail).
 	api.Sync("entries", func(s *api.SyncReq) map[string]any {
 		w, where, p := s.C.WS, s.Where, s.P
@@ -31,7 +31,7 @@ func init() {
 			// Dependencies of the entries sent (the app ignores those towards entries it does not have).
 			"entryDeps":  w.All(`SELECT d.entry_id, d.after_id FROM entry_deps d JOIN entries e ON e.id = d.entry_id WHERE `+where, p),
 			"entryItems": s.All("magazzino", `SELECT ei.entry_id, ei.item_id FROM entry_items ei JOIN entries e ON e.id = ei.entry_id WHERE `+where, p),
-			// head: the item's last point of history (history.js), to tell whether it changed since its last version.
+			// head: the item's last point of history, to tell whether it changed since its last version.
 			"items": s.All("magazzino", `SELECT i.*, (SELECT MAX(h.id) FROM item_history h WHERE h.item_id = i.id) AS head FROM items i
       WHERE i.deleted_at IS NULL ORDER BY i.code COLLATE NOCASE`),
 			"itemAliases": s.All("magazzino", `SELECT a.item_id, a.code FROM item_aliases a JOIN items i ON i.id = a.item_id

@@ -14,9 +14,9 @@ import (
 func TestPick(t *testing.T) {
 	s := apitest.Start(t)
 	fede := s.Setup("fede", "test-password")
-	_, tok := fede.Obj("POST", "/api/tokens", map[string]any{"name": "cli"})
-	cli := s.WithToken(tok["token"].(string))
-	res := cli.Do("GET", "/api/folders/computer?host=lab-pc&pick=1", nil)
+	_, tok := fede.Obj("POST", "/api/tokens", map[string]any{"name": "desktop app"})
+	app := s.WithToken(tok["token"].(string))
+	res := app.Do("GET", "/api/folders/computer?host=lab-pc&pick=1", nil)
 	defer res.Body.Close()
 	events := make(chan string, 10)
 	go func() {
@@ -31,7 +31,7 @@ func TestPick(t *testing.T) {
 	if _, v := fede.JSON("GET", "/api/folders/computers", nil); apitest.Path(v, 0, "host") != "lab-pc" || apitest.Path(v, 0, "pick") != true {
 		t.Fatalf("computers: %v", v)
 	}
-	if st, _ := cli.JSON("POST", "/api/folders/pick", map[string]any{"host": "lab-pc"}); st != 403 {
+	if st, _ := app.JSON("POST", "/api/folders/pick", map[string]any{"host": "lab-pc"}); st != 403 {
 		t.Errorf("with a token: %d", st)
 	}
 	if st, v := fede.JSON("POST", "/api/folders/pick", map[string]any{"host": "other-pc"}); st != 409 || errorOf(v) != "other-pc is no longer connected" {
@@ -50,7 +50,7 @@ func TestPick(t *testing.T) {
 	if st, _ := fede.JSON("POST", "/api/folders/pick", map[string]any{"host": "lab-pc"}); st != 409 {
 		t.Errorf("one window at a time: %d", st)
 	}
-	cli.JSON("POST", "/api/folders/pick/"+id, map[string]any{"folder": 3, "name": "Archive"})
+	app.JSON("POST", "/api/folders/pick/"+id, map[string]any{"folder": 3, "name": "Archive"})
 	if _, v := fede.Obj("GET", "/api/folders/pick/"+id, nil); v["status"] != "done" || v["name"] != "Archive" || v["folder"] != 3.0 || v["message"] != nil {
 		t.Errorf("done: %v", v)
 	}

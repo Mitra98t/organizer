@@ -2,7 +2,7 @@ package entries
 
 import "testing"
 
-// The lookaheads of api.js regexps, written by hand (Go's regexps have none).
+// The rules that need lookaheads, written by hand (Go's regexps have none).
 func TestCodeInText(t *testing.T) {
 	for _, c := range []struct {
 		text, code string

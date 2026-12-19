@@ -51,7 +51,7 @@ var (
 	edgesRe    = regexp.MustCompile(`^(?:[.]|` + util.JSSpace + `)+|(?:[.]|` + util.JSSpace + `)+$`)
 )
 
-// jsText is String(v ?? ""): what Node made of a value from the query or the body.
+// jsText is a value from the query or the body as text ("" for none).
 func jsText(v any) string {
 	if v == nil {
 		return ""
@@ -101,7 +101,7 @@ var MIME = map[string]string{
 	"json": "application/json", "xml": "application/xml", "zip": "application/zip",
 }
 
-// MimeOfName is folders.js mimeOfName.
+// MimeOfName is the MIME type of a file name, by its extension.
 func MimeOfName(name string) string {
 	ext := documents.Extname(name)
 	if ext != "" {
@@ -113,13 +113,13 @@ func MimeOfName(name string) string {
 	return "application/octet-stream"
 }
 
-// maxUpload and its MB as Node's MAX_UPLOAD >> 20 (a 32-bit shift), as in the documents' messages.
+// maxUpload and its MB as MAX_UPLOAD >> 20 (a 32-bit shift), as in the documents' messages.
 func maxUpload() float64 { return float64(documents.MaxUpload()) }
 func maxMB() int64       { return int64(int32(uint32(documents.MaxUpload())) >> 20) }
 
 func tooLarge() { util.Fail(413, "File too large (max {mb} MB)", map[string]any{"mb": maxMB()}) }
 
-// basename is Node's path.basename on Linux (posix).
+// basename is the last part of a posix path.
 func basename(p string) string {
 	p = strings.TrimRight(p, "/")
 	if p == "" {
@@ -157,7 +157,7 @@ func sendFile(c *api.Ctx, ws int64, f *db.Row, p string, inline bool, name strin
 	}
 }
 
-// sendLinked is folders.js sendLinked: a document that is a link to a file of a folder (GET /api/docs/:id/file),
+// sendLinked: a document that is a link to a file of a folder (GET /api/docs/:id/file),
 // only for who sees the folder.
 func sendLinked(c *api.Ctx, d *db.Row, inline bool, name string) {
 	f := c.WS.Get("SELECT f.* FROM folders f WHERE f.id = $id AND "+vis.FVIS, db.P{"id": d.Get("folder_id"), "uid": c.User.ID})
@@ -209,7 +209,7 @@ func init() {
 	// A revoked token: the computer that connected with it stops serving folders at once.
 	tokens.OnRevoke(endStreamsOf)
 
-	// The folders of /api/sync and who they are shared with (the shares whatever the area, as api.js sent them).
+	// The folders of /api/sync and who they are shared with (the shares whatever the area).
 	api.Sync("folders", func(s *api.SyncReq) map[string]any {
 		w := s.C.WS
 		folders := []*db.Row{}
@@ -231,8 +231,8 @@ func init() {
 	// From the computer that has the folder (the desktop app). One connected before with the same name comes back,
 	// with its links and shares.
 	api.Route("POST", "/api/folders", func(c *api.Ctx) any {
-		if c.User.Bot {
-			util.Fail(403, "Bots cannot connect folders")
+		if c.User.Agent {
+			util.Fail(403, "Agents cannot connect folders")
 		}
 		b := c.Body()
 		name := util.Slice16(cleanName(b.Get("name")), 0, 60)
@@ -281,8 +281,8 @@ func init() {
 	// Its connection: ?ids= the folders it has here. The latest one is asked (a connection lost and not noticed yet,
 	// or a second computer with the same folder); when it goes, the one before it takes over (see links).
 	api.Route("GET", "/api/folders/link", func(c *api.Ctx) any {
-		if c.User.Bot {
-			util.Fail(403, "Bots cannot connect folders")
+		if c.User.Agent {
+			util.Fail(403, "Agents cannot connect folders")
 		}
 		ws := c.User.WorkspaceID
 		mine := []int64{}

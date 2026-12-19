@@ -1,4 +1,4 @@
-// Package tokens: API tokens (port of server/tokens.js). Scripts and external programs (curl, Telegram bots) use the
+// Package tokens: API tokens. Scripts and external programs (curl, Telegram bots) use the
 // same endpoints as the app, authenticating with "Authorization: Bearer org_..." instead of the cookie. See
 // docs/API.md. Also /api/info and /api/changelog.
 package tokens
@@ -103,7 +103,7 @@ func init() {
 		}
 		b := c.Body()
 		var wsID int64
-		// +b.workspace: NaN and 0 are "no workspace", as in Node.
+		// workspace: not a number, or 0, is "no workspace".
 		if n := b.Num("workspace"); b.Truthy("workspace") && n == n && n != 0 {
 			if n != float64(int64(n)) || accounts.WorkspaceByID(n) == nil || accounts.RoleIn(int64(n), c.User.ID) == "" {
 				util.Fail(403, "You are not in workspace {ws}", map[string]any{"ws": n})
@@ -120,7 +120,7 @@ func init() {
 		return t
 	}, api.NoWS)
 
-	// From the CLI: username and password in exchange for a token. Same attempt limits as the login.
+	// A program signs in: username and password in exchange for a token. Same attempt limits as the login.
 	api.Route("POST", "/api/auth/token", func(c *api.Ctx) any {
 		b := c.Body()
 		u := core.CheckLogin(c.R, b)
@@ -129,7 +129,7 @@ func init() {
 		dev := devices.ForLogin(c, u.Int("id"))
 		name := b.Str("name", 60)
 		if name == "" {
-			name = "cli"
+			name = "script"
 		}
 		t := accounts.CreateAPITokenOn(u.Int("id"), name, 0, dev)
 		access.Log(c.R, "login", access.Who{UserID: u.Int("id"), Username: b.Get("username")})
@@ -137,8 +137,7 @@ func init() {
 		return t.Clone().Set("user", accounts.GetAccount(u.Get("id")))
 	}, api.AuthNone)
 
-	// The token in use names itself: the CLI signed in with a token made in the app ("cli") writes the computer's
-	// name.
+	// The token in use names itself (a program gives it the computer's name).
 	api.Route("PATCH", "/api/tokens/current", func(c *api.Ctx) any {
 		if c.User.APIToken == 0 {
 			util.Fail(400, "Only with a token")
@@ -152,7 +151,7 @@ func init() {
 	}, api.NoWS, api.Bound, api.Quiet)
 
 	api.Route("DELETE", "/api/tokens/:id", func(c *api.Ctx) any {
-		// Not a number: Node bound NaN (NULL), which revoked all of the person's tokens; here it is simply not found.
+		// Not a number: not found (never "all of them").
 		id := util.Num(c.Params["id"])
 		if id != float64(int64(id)) || accounts.RevokeAPITokens(c.User.ID, int64(id)) == 0 {
 			util.Fail(404, "Token not found")

@@ -1,8 +1,8 @@
 package chat
 
-// The chat's routes (chat.js). Each channel has its own people (or belongs to everyone), see chatdata.go. The last
+// The chat's routes. Each channel has its own people (or belongs to everyone), see chatdata.go. The last
 // messages of each channel arrive with /api/sync; earlier ones are read here. Without ?channel= the first channel
-// applies (for the old CLI).
+// applies (the first one the caller reads, or writes in).
 
 import (
 	"math"
@@ -187,7 +187,7 @@ func setMembers(w *db.WS, channelID int64, members []any) {
 	w.Exec("DELETE FROM chat_members WHERE channel_id = ?", channelID)
 	for _, x := range members {
 		if x == nil {
-			panic("TypeError: Cannot read properties of null (reading 'user_id')") // as Node: a 500
+			panic("TypeError: Cannot read properties of null (reading 'user_id')") // a null member: a 500
 		}
 		m, _ := x.(map[string]any)        // a member that is not an object has no user_id: skipped below
 		uid := util.Obj(m).Num("user_id") // +m.user_id: missing is NaN, never a user
@@ -216,7 +216,7 @@ func nameTaken(w *db.WS, name string, selfID any) bool {
 }
 
 func init() {
-	// ?before=ID: earlier ones (to scroll back); ?after=ID: later ones (for whoever follows the chat, e.g. org chat -f).
+	// ?before=ID: earlier ones (to scroll back); ?after=ID: later ones (for whoever follows the chat, e.g. MCP).
 	api.Route("GET", "/api/chat", func(c *api.Ctx) any {
 		var ref any
 		if v, ok := c.Query["channel"]; ok {
@@ -317,8 +317,8 @@ func init() {
 	}, api.Area("chat"), api.Level("read"), api.Quiet)
 
 	// ---------- private chats ----------
-	// Opens (making it the first time) the private chat with another member: a person, or one's own bot. A bot opens
-	// the one with its owner.
+	// Opens (making it the first time) the private chat with another member: a person, or one's own agent. An agent
+	// opens the one with its owner.
 	api.Route("POST", "/api/chat/direct", func(c *api.Ctx) any {
 		other := c.WS.Get("SELECT id, bot, bot_owner FROM users WHERE id = ? AND member = 1", c.Body().Num("user_id"))
 		if other == nil {
@@ -328,8 +328,8 @@ func init() {
 			util.Fail(400, "A private chat is with someone else")
 		}
 		me := c.WS.Get("SELECT bot, bot_owner FROM users WHERE id = ?", c.User.ID)
-		// Agents (users with bot = 1): who may talk to them privately is the agents module's (links); without it, the
-		// rule of 0.34 (only a bot's owner).
+		// Agents (users with bot = 1): who may talk to them privately is the agents module's (links); without it, only
+		// an agent's owner.
 		if MayDirect != nil {
 			if !MayDirect(c.WS, c.User.ID, other.Int("id")) {
 				name := c.WS.Get("SELECT username FROM users WHERE id = ?", other.Get("id")).Get("username")
@@ -337,10 +337,10 @@ func init() {
 			}
 		} else {
 			if other.Truthy("bot") && other.Int("bot_owner") != c.User.ID {
-				util.Fail(403, "A private chat with a bot is only for whoever owns it")
+				util.Fail(403, "A private chat with an agent is only for whoever owns it")
 			}
 			if me != nil && me.Truthy("bot") && other.Int("id") != me.Int("bot_owner") {
-				util.Fail(403, "A bot has a private chat only with whoever owns it")
+				util.Fail(403, "An agent has a private chat only with whoever owns it")
 			}
 		}
 		var out *db.Row
@@ -363,7 +363,7 @@ func init() {
 		if nameTaken(c.WS, f.name, nil) {
 			util.Fail(409, "#{name} already exists", map[string]any{"name": f.name})
 		}
-		// (b.members || []).filter(…): a members value that is not a list fails as in Node.
+		// A members value that is not a list fails.
 		var list []any
 		if b.Truthy("members") {
 			arr, ok := b.Get("members").([]any)

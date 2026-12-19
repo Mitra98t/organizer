@@ -1,6 +1,5 @@
-// Package demo loads the demo data (port of server/demo.js): projects, todos, mails, journal, inventory with
-// documents, the history with a release. It is the binary's subcommand `organizer demo` (make seed / make demo with
-// GO=1):
+// Package demo loads the demo data: projects, todos, mails, journal, inventory with documents, the history with a
+// release. It is the binary's subcommand `organizer demo` (make seed / make demo):
 //
 //	organizer demo                  refuses if the workspace already has entries or items
 //	organizer demo --force          adds them anyway
@@ -82,8 +81,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "Workspace \"%s\" already has %d entries and %d items. Run \"make reset\" first, or use --force.\n", ws.Str("name"), counts.Int("e"), counts.Int("i"))
 		return 1
 	}
-	// The demo acts as these two, outside any request: texts the server writes (log lines) are in English, as
-	// demo.js wrote them (no request, no language).
+	// The demo acts as these two, outside any request: texts the server writes (log lines) are in English
+	// (no request, no language).
 	user := func(a *db.Row) *api.User {
 		return &api.User{ID: a.Int("id"), Username: a.Str("username"), Name: a.Str("name"), WorkspaceID: ws.Int("id"), Lang: "en"}
 	}

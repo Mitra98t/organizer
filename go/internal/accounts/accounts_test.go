@@ -1,6 +1,6 @@
 package accounts
 
-// Port of test/workspaces.test.js: the data of two workspaces stays separate, roles per workspace.
+// The data of two workspaces stays separate, roles per workspace.
 
 import (
 	"path/filepath"
@@ -129,7 +129,7 @@ func TestWorkspaces(t *testing.T) {
 		}
 	})
 
-	t.Run("permissions are completed and stored in Node's order", func(t *testing.T) {
+	t.Run("permissions are completed and stored in the areas' order", func(t *testing.T) {
 		owner := newAccount("perm-owner")
 		guest := newAccount("perm-guest")
 		ws := CreateWorkspace("Perms", owner)

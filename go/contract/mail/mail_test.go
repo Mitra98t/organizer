@@ -3,7 +3,7 @@ package mail
 // Contract: mail. The app's side (mails written in Organizer, their attachments, the .eml, the package for the local
 // helper, conversations and topics) and the Thunderbird extension's side (thunderbird/background.js: the event
 // stream, the outbox, sent and incoming mails, the queues it reads). The payloads below are those the extension
-// sends. (test/contract-mail.test.js)
+// sends.
 
 import (
 	"encoding/json"

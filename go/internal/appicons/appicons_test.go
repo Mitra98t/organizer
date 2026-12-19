@@ -81,16 +81,15 @@ func TestIconsJSONIsTheApps(t *testing.T) {
 	}
 }
 
-// The same SVG and the same pixels as the Node server's appicons.js drew: testdata/node-icons.json, recorded while
-// Node was in the repository, with the descriptions the icons had then. An icon whose description changed since is no
-// longer compared (there is no Node to draw it again): look at the new picture instead (/icons/app/ID-512.png).
-func TestSameAsNode(t *testing.T) {
+// The same SVG and the same pixels as recorded in testdata/drawn.json, with the descriptions the icons had then. An
+// icon whose description changed since is no longer compared: look at the new picture instead (/icons/app/ID-512.png).
+func TestDrawn(t *testing.T) {
 	ids := []string{"organizer", "organizer-light", "min-dark", "min-green", "min-dot", "min-ring", "min-tile", "t-nord", "t-synthwave", "t-latte"}
 	var rec struct {
 		Icons []Icon `json:"icons"` // icons.json then
 		Drawn map[string]struct{ SVG, PNG, Mask string }
 	}
-	file := filepath.Join("testdata", "node-icons.json")
+	file := filepath.Join("testdata", "drawn.json")
 	golden.ReadJSON(t, file, &rec)
 	compared := 0
 	for _, id := range ids {
@@ -102,7 +101,7 @@ func TestSameAsNode(t *testing.T) {
 			}
 		}
 		if icon == nil || then == nil || !reflect.DeepEqual(*icon, *then) {
-			t.Logf("%s: changed since Node drew it, not compared", id)
+			t.Logf("%s: changed since it was recorded, not compared", id)
 			continue
 		}
 		r, ok := rec.Drawn[id]
@@ -110,20 +109,20 @@ func TestSameAsNode(t *testing.T) {
 			t.Fatalf("%s: not in %s", id, file)
 		}
 		if SVG(icon) != r.SVG {
-			t.Errorf("%s svg:\n go: %s\nnode: %s", id, SVG(icon), r.SVG)
+			t.Errorf("%s svg:\n got: %s\nwant: %s", id, SVG(icon), r.SVG)
 		}
-		nodePNG, _ := base64.StdEncoding.DecodeString(r.PNG)
-		nodeMask, _ := base64.StdEncoding.DecodeString(r.Mask)
-		samePixels(t, id, PNG(icon, 64, false), nodePNG)
-		samePixels(t, id+" maskable", PNG(icon, 48, true), nodeMask)
+		wantPNG, _ := base64.StdEncoding.DecodeString(r.PNG)
+		wantMask, _ := base64.StdEncoding.DecodeString(r.Mask)
+		samePixels(t, id, PNG(icon, 64, false), wantPNG)
+		samePixels(t, id+" maskable", PNG(icon, 48, true), wantMask)
 		compared++
 	}
 	if compared < len(ids)/2 {
-		t.Errorf("only %d of %d icons still as Node drew them: choose others to compare", compared, len(ids))
+		t.Errorf("only %d of %d icons still as recorded: choose others to compare", compared, len(ids))
 	}
 }
 
-// samePixels compares the decoded images (the compressed bytes may differ: Go's zlib is not Node's).
+// samePixels compares the decoded images (the compressed bytes may differ with the zlib that made them).
 func samePixels(t *testing.T, what string, got, want []byte) {
 	t.Helper()
 	a, _, err1 := image.Decode(bytes.NewReader(got))

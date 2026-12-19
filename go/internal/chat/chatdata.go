@@ -1,14 +1,14 @@
-// Package chat: the workspace chat with channels (port of server/chat.js and server/chatdata.js). Short messages
+// Package chat: the workspace chat with channels. Short messages
 // between members, with links to what is in the app (#CODE, @project, [[doc:ID]], [[voce:ID]], [[contatto:ID]])
 // written in the text and shown as links.
 //
-// Channels: who reads, who writes, how many unread messages (this file, chatdata.js).
+// Channels: who reads, who writes, how many unread messages (this file).
 //   - everyone = 1: all the workspace members read and write (e.g. "general");
 //   - otherwise chat_members, with can_write 0 for those who can only read;
-//   - direct = 1: a private chat between two members (a person and a person, or a person and their own bot), made
+//   - direct = 1: a private chat between two members (a person and a person, or a person and their own agent), made
 //     the first time one of them opens it; nobody else sees it, not even whoever manages the channels.
 //
-// The sync ETag's read marker (chatdata.js readKey) is core.ReadKey.
+// The sync ETag's read marker is core.ReadKey.
 package chat
 
 import (
@@ -27,7 +27,7 @@ const CHAT_IN_SYNC = 100
 var Reaches func(w *db.WS, from, to, channelID int64, mentioned bool) bool
 
 // MayDirect decides who may open a private chat with whom (set by package agents: the links between people and
-// agents); nil = the rule of 0.34 (a bot only with its owner).
+// agents); nil = an agent only with its owner.
 var MayDirect func(w *db.WS, me, other int64) bool
 
 // CanManageChannels: who creates, renames, deletes channels and picks their people: admins and whoever has the

@@ -1,4 +1,4 @@
-// Package folders: connected folders (port of server/folders.js and server/folderstate.js). A folder of somebody's
+// Package folders: connected folders. A folder of somebody's
 // computer (typically a file server, SMB or NFS, mounted there) browsed from Organizer and moved to and from the
 // inventory's items.
 //
@@ -22,16 +22,16 @@ import (
 )
 
 // mu guards everything kept in memory here: the connections of the computers (links, computers) and what is waiting
-// for them (jobs, picks). Node had one thread; here each request has its own goroutine.
+// for them (jobs, picks): each request has its own goroutine.
 var mu sync.Mutex
 
 // ---------- the streams towards the computers ----------
 
 // stream is an open event stream to a computer. Messages are queued and written by the request's own goroutine,
-// so whoever sends never waits for the network (Node's res.write did not either).
+// so whoever sends never waits for the network.
 type stream struct {
 	out  chan string
-	done chan struct{} // closed when the connection is over (Node's res.writableEnded)
+	done chan struct{} // closed when the connection is over
 	once sync.Once
 }
 
@@ -120,7 +120,7 @@ func (s *stream) serve(w http.ResponseWriter, r *http.Request, first string) {
 	}
 }
 
-// ---------- what the rest of the server needs (folderstate.js) ----------
+// ---------- what the rest of the server needs ----------
 
 // link is the open connection of a computer that has some folders.
 type link struct {
@@ -130,9 +130,8 @@ type link struct {
 }
 
 // links: "workspace:folder" → the connections of the computers that have the folder, the newest last. Two computers
-// may serve the same folder (the same share mounted on both, the desktop app and org on one computer): the newest
-// one is asked, and when it goes the one before it takes over, if it is still connected. Node kept only the newest,
-// so the folder looked offline until the other one reconnected.
+// may serve the same folder (the same share mounted on both): the newest one is asked, and when it goes the one before it
+// takes over, if it is still connected.
 var links = map[string][]*link{}
 
 func linkKey(ws, id int64) string { return fmt.Sprintf("%d:%d", ws, id) }
@@ -191,7 +190,7 @@ func endStreamsOf(userID, tokenID int64) {
 	}
 }
 
-// FoldersSync is folderstate.js foldersSync: the folders the user sees (FVIS) with whether they are online, as
+// FoldersSync: the folders the user sees (FVIS) with whether they are online, as
 // /api/sync and GET /api/folders send them.
 func FoldersSync(w *db.WS, ws, uid int64) []*db.Row {
 	rows := w.All(`SELECT f.id, f.name, f.host, f.can_write, f.created_by, f.shared_all, f.created_at

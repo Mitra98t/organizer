@@ -1,8 +1,8 @@
 # Connected folders: the computer's side
 
 What a program on the computer that has a folder must do to serve it to Organizer. Today that program is the desktop
-app (`native/src-tauri/src/foldershare.rs`, `computer.rs`; before it, the CLI of 0.35 did the same); this is the
-contract it follows with the server (`go/internal/folders`), for writing another one.
+app (`native/src-tauri/src/foldershare.rs`, `computer.rs`); this is the contract it follows with the server
+(`go/internal/folders`), for writing another one.
 
 Organizer never reaches the computer: the computer opens the connections, the server sends requests on them, the
 computer answers each with an HTTP call. Everything is under `/api`, with the user's token
@@ -105,6 +105,6 @@ registered (`POST /api/folders` in that workspace; a name taken by another folde
 the same path connected again keeps its name), or `{"problem": "cancelled" | "whole" | "failed"}` (`whole`: the root,
 the home or a folder containing the home, refused). 404: too late.
 
-The app's side (session only, not tokens or bots): `GET /api/folders/computers` → `[{"host", "pick"}]`,
+The app's side (session only, not tokens or agents): `GET /api/folders/computers` → `[{"host", "pick"}]`,
 `POST /api/folders/pick {"host", "read_only"}` → `{"id"}`, `GET /api/folders/pick/<id>` →
 `{"status": "waiting" | "done" | "error", "name", "folder", "message"}`, `DELETE /api/folders/pick/<id>`.

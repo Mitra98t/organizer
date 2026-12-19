@@ -1,12 +1,9 @@
 // Package contract: the HTTP contract of the server, as Go tests that talk to a real organizer process over HTTP,
-// the way the app, the Thunderbird add-on and scripts do. It is the port of the Node suite in test/ (the
-// contract-*.test.js files and the older HTTP files: access, deps, history, ids, webpage, folders, and what cli.test.js
-// checked through the Node CLI, here as direct HTTP calls), with the same scenarios and the same assertions on
-// statuses, JSON key sets and texts.
+// the way the app, the Thunderbird add-on, the desktop app and scripts do: statuses, JSON key sets and texts.
 //
 // Why a real process and not apitest (in-process): the contract is what the executable does, start-up included
 // (cmd/organizer/main.go: environment, start-up tasks, SIGTERM), with the environment of each scenario (DATA_DIR, PORT,
-// REMOTE_ALLOW_LAN, FOLDER_WAIT_MS, DEVICES) given to a fresh process exactly as the JS suite gave it; each scenario
+// REMOTE_ALLOW_LAN, FOLDER_WAIT_MS, DEVICES) given to a fresh process as a deployment gives it; each scenario
 // has its own server, so the packages run in parallel (apitest's databases are global: one server per test binary).
 // And it stays a black box: ORGANIZER_SERVER_BIN runs it against another build (the Raspberry's, an older release).
 //
@@ -51,7 +48,7 @@ import (
 // PASSWORD is everyone's password in the tests.
 const PASSWORD = "test-password"
 
-// Root is the repository's root (public/, CHANGELOG.md): the servers run there, as the JS suite ran them.
+// Root is the repository's root (public/, CHANGELOG.md): the servers run there.
 var Root = func() string {
 	_, file, _, _ := runtime.Caller(0)
 	return filepath.Clean(filepath.Join(filepath.Dir(file), "..", ".."))
@@ -375,7 +372,7 @@ func (s *Srv) JSON(t testing.TB, method, p string, body any, opts ...Opt) Res {
 	return Res{Status: res.StatusCode, Body: decode(data), Bytes: data, Header: res.Header}
 }
 
-// decode is the JS suite's parse: JSON, or the text when it is not JSON, nil when empty.
+// decode is an answer's body: JSON, or the text when it is not JSON, nil when empty.
 func decode(data []byte) any {
 	if len(data) == 0 {
 		return nil

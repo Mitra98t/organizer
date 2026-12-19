@@ -52,7 +52,7 @@ func serveStatic(w http.ResponseWriter, r *http.Request, pathname string) {
 	}
 	rel, err := util.DecodeURIComponent(pathname)
 	if err != nil {
-		panic(err) // URIError in Node: 500
+		panic(err) // a broken %-escape: 500
 	}
 	if strings.HasSuffix(rel, "/") {
 		rel += "index.html"
@@ -66,7 +66,7 @@ func serveStatic(w http.ResponseWriter, r *http.Request, pathname string) {
 	if err != nil || !st.Mode().IsRegular() {
 		util.Fail(404, "Not found")
 	}
-	// The same ETag as Node's: W/"size-mtimeMs in base 36" (mtimeMs has a fractional part, written as V8 does).
+	// The ETag: W/"size-mtimeMs in base 36" (mtimeMs has a fractional part, written as JavaScript's toString(36)).
 	mt := st.ModTime()
 	mtimeMs := float64(mt.Unix())*1e3 + float64(mt.Nanosecond())/1e6
 	etag := `W/"` + strconv.FormatInt(st.Size(), 10) + "-" + toRadix36(mtimeMs) + `"`

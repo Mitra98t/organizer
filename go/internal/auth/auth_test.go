@@ -8,14 +8,14 @@ import (
 	"organizer/internal/golden"
 )
 
-// Made by the Node server (its auth.js, hashPassword('test-password')).
-const nodeHash = "scrypt$ed6a4d612b6d325f2439fb563865a5c1$e46c7d16484d40bbf08c29339c9a8a782ba6ae85235729251e2697f8ecd9576608548a0e9451c7cb568696504de8100167ec9b9ca67791070e2f8446a5853879"
+// A stored hash of 'test-password', made by an earlier server: what accounts.db keeps must keep verifying.
+const storedHash = "scrypt$ed6a4d612b6d325f2439fb563865a5c1$e46c7d16484d40bbf08c29339c9a8a782ba6ae85235729251e2697f8ecd9576608548a0e9451c7cb568696504de8100167ec9b9ca67791070e2f8446a5853879"
 
-func TestNodeHashVerifiesInGo(t *testing.T) {
-	if !VerifyPassword("test-password", nodeHash) {
-		t.Fatal("Node's hash does not verify")
+func TestStoredHashVerifies(t *testing.T) {
+	if !VerifyPassword("test-password", storedHash) {
+		t.Fatal("the stored hash does not verify")
 	}
-	if VerifyPassword("test-passwore", nodeHash) {
+	if VerifyPassword("test-passwore", storedHash) {
 		t.Fatal("a wrong password verifies")
 	}
 	for _, bad := range []string{"", "x", "scrypt$$", "bcrypt$aa$bb", "scrypt$zz$" + strings.Repeat("ab", 64)} {
@@ -25,34 +25,33 @@ func TestNodeHashVerifiesInGo(t *testing.T) {
 	}
 }
 
-// A hash Go made verifies in Node: testdata/node-verify.json is a hash made by Go and what Node's verifyPassword
-// answered for it, recorded while Node was in the repository. Go verifies it the same way, and makes its hashes with
-// the same parameters (format, salt and key lengths), so what Node accepted then it accepts for any Go hash (the data
-// folder stays readable by the Node server of 0.35, should anyone go back to it).
-func TestGoHashVerifiesInGoAndNode(t *testing.T) {
+// A hash made here verifies, and verifies elsewhere: testdata/verify.json is a hash made by HashPassword and what an
+// independent scrypt verifier answered for it. It verifies the same way here, and new hashes are made with the same
+// parameters (format, salt and key lengths).
+func TestHashVerifies(t *testing.T) {
 	h := HashPassword("test-password")
 	if !strings.HasPrefix(h, "scrypt$") || len(strings.Split(h, "$")[1]) != 32 || len(strings.Split(h, "$")[2]) != 128 {
 		t.Fatalf("hash %q", h)
 	}
 	if !VerifyPassword("test-password", h) || VerifyPassword("other-password", h) {
-		t.Fatal("Go's hash does not verify in Go")
+		t.Fatal("a new hash does not verify")
 	}
 	type verified struct {
 		Hash  string `json:"hash"`
-		Right bool   `json:"right"` // Node's verifyPassword('test-password', hash)
-		Wrong bool   `json:"wrong"` // Node's verifyPassword('nope-nope', hash)
+		Right bool   `json:"right"` // the verifier, with 'test-password'
+		Wrong bool   `json:"wrong"` // the verifier, with 'nope-nope'
 	}
-	file := filepath.Join("testdata", "node-verify.json")
+	file := filepath.Join("testdata", "verify.json")
 	var v verified
 	golden.ReadJSON(t, file, &v)
 	if !v.Right || v.Wrong {
-		t.Fatalf("Node did not verify Go's hash: %+v", v)
+		t.Fatalf("the verifier did not verify the hash: %+v", v)
 	}
 	if VerifyPassword("test-password", v.Hash) != v.Right || VerifyPassword("nope-nope", v.Hash) != v.Wrong {
-		t.Fatalf("Go and Node verify %s differently", v.Hash)
+		t.Fatalf("%s verifies differently here", v.Hash)
 	}
 	if p, q := strings.Split(v.Hash, "$"), strings.Split(h, "$"); len(p) != len(q) || p[0] != q[0] || len(p[1]) != len(q[1]) || len(p[2]) != len(q[2]) {
-		t.Fatalf("Go's hashes are not made as the one Node verified: %s, %s", h, v.Hash)
+		t.Fatalf("new hashes are not made as the one verified: %s, %s", h, v.Hash)
 	}
 }
 

@@ -1,9 +1,8 @@
 package misc
 
 // Contract: contacts, feedback, the tour, usage, backup and restore, connected folders (the server's side: the
-// computer's side is in folders_test.go), PDFs of link documents downloaded by the server. (test/contract-misc.test.js;
-// its last test, the bots' approvals and scheduled tasks, was Node's only: the Go server has personal agents instead,
-// tested in go/internal/agents.)
+// computer's side is in folders_test.go), PDFs of link documents downloaded by the server. The agents' approvals
+// and scheduled tasks are tested in go/internal/agents.
 
 import (
 	"bytes"

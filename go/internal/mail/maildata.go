@@ -1,12 +1,12 @@
-// Package mail: mails written in the app and the mail conversations' data (port of server/mail.js and
-// server/maildata.js). Mails live in topics (mail_topics) that gather conversations (mail_threads); everything is
-// personal (owner_id): nobody else sees a person's mail, except the conversations they share (+person, "Visible
-// to": shares kind 'mail' and 'mailtopic'), which the others read and answer with drafts that the owner sends.
+// Package mail: mails written in the app and the mail conversations' data. Mails live in topics (mail_topics) that
+// gather conversations (mail_threads); everything is personal (owner_id): nobody else sees a person's mail, except
+// the conversations they share (+person, "Visible to": shares kind 'mail' and 'mailtopic'), which the others read
+// and answer with drafts that the owner sends.
 //   - a topic gathers one or more conversations; by default each conversation has its own;
 //   - a conversation is the tree of its messages (in_reply_to, refs) plus the mails written in Organizer;
 //   - archiving applies to the conversation; a topic is archived when all of its conversations are.
 //
-// The Thunderbird bridge (thunderbird.js) is package thunderbird, which calls the exported functions here.
+// The Thunderbird bridge is package thunderbird, which calls the exported functions here.
 //
 // Texts written in the data (a topic's "(no subject)") are in a language passed by the caller: the request's
 // (user.Lang) when there is one. The hooks set for the entries package have no request: they use the owner's
@@ -35,13 +35,13 @@ func init() {
 	entries.AutoLink = AutoLink
 	entries.RelinkItem = RelinkItem
 	entries.EnsureTopic = func(w *db.WS, threadID int64) { EnsureTopic(w, threadID, "") }
-	// The tour's mail conversations (tour.js calls newThread with the time each one last moved).
+	// The tour's mail conversations (package tour gives the time each one last moved).
 	tour.NewThread = func(w *db.WS, ownerID int64, subject, at string) int64 {
 		return NewThread(w, ownerID, subject, at, 0, "")
 	}
 }
 
-// CleanSubject is maildata.js cleanSubject ("Re: R: Fwd: I: subject" → "subject"): the entries package has it.
+// CleanSubject: the subject without "Re:", "Fwd:"… ("Re: R: Fwd: I: subject" → "subject"), the entries package's.
 func CleanSubject(s string) string { return entries.CleanSubject(s) }
 
 // langFor is the language for texts written for ownerID when no request language was given.
@@ -60,7 +60,7 @@ func subjectOr(s, lang string) string {
 	return i18n.TrIn(lang, "(no subject)", nil)
 }
 
-// NewTopic is a new topic of the owner's, with a number never used before (db.js freshId).
+// NewTopic is a new topic of the owner's, with a number never used before (WS.FreshID).
 func NewTopic(w *db.WS, ownerID int64, title, at, lang string) int64 {
 	if at == "" {
 		at = util.Now()
@@ -109,8 +109,8 @@ func ThreadHasMail(w *db.WS, id any) bool {
 	return w.Get("SELECT 1 FROM mail_messages WHERE thread_id = ?", id) != nil
 }
 
-// HandOverThread: a new mail sent by someone other than its conversation's owner (a draft handed over: by a bot to
-// its person, by a colleague to whoever sends it): the conversation becomes the sender's, since the replies arrive
+// HandOverThread: a new mail sent by someone other than its conversation's owner (a draft handed over: by an agent to
+// its owner, by a colleague to whoever sends it): the conversation becomes the sender's, since the replies arrive
 // in their mailbox and their Thunderbird follows it. Its topic goes with it when it holds only this conversation.
 // Whoever had it keeps seeing it, shared.
 func HandOverThread(w *db.WS, threadID, toID int64, lang string) {

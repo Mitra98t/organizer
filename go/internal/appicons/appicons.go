@@ -1,15 +1,14 @@
-// Package appicons: the app icons drawn on the fly (port of server/appicons.js; the descriptions are in
-// public/js/appicons.js, here as icons.json): SVG for the browser tab and PNG (180 for iPhone/iPad, 192 and 512 for
+// Package appicons: the app icons drawn on the fly (the descriptions are in public/js/appicons.js, here as
+// icons.json): SVG for the browser tab and PNG (180 for iPhone/iPad, 192 and 512 for
 // installation, 512 "maskable" for Android, which crops it to its own shape). The PNGs are rasterised from distances
-// to the shapes (soft edges), with the same arithmetic as Node, so the pixels are the same. Once drawn they stay in
-// memory.
+// to the shapes (soft edges), with fixed arithmetic, so the pixels never change. Once drawn they stay in memory.
 //
 //	GET /icons/app/ID.svg · /icons/app/ID-180.png · -192.png · -512.png · -512-maskable.png
 //	GET /manifest.webmanifest?icon=ID  → the manifest with those icons
 //
 // The base icons in public/icons (the static manifest's, the first opening's, the source of the native app's
-// `cargo tauri icon`) are committed files, drawn by hand with the first version and never generated from here: the
-// Node script that could redraw them (tools/make-icons.js) went with Node. Changing them is editing icon.svg and
+// `cargo tauri icon`) are committed files, drawn by hand with the first version and never generated from here.
+// Changing them is editing icon.svg and
 // exporting the PNGs at 180, 192 and 512 with any SVG tool.
 package appicons
 
@@ -188,7 +187,7 @@ func pixelOf(icon *Icon, maskable bool) func(x, y, px float64) [3]float64 {
 			paint(mark, roundBoxDist(x, y, 0.5, 0.5, 0.24, 0.08))
 			paint(bg, polyDist(x, y, check)-0.0375)
 		default:
-			var b [3]float64 // a classic icon without a box: undefined in Node, NaN, black
+			var b [3]float64 // a classic icon without a box: NaN, black
 			if box != nil {
 				b = *box
 			} else {

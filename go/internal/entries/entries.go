@@ -1,10 +1,9 @@
-// Package entries: entries (todo, mail, note), projects, the inventory, sharing, links and backlinks (port of the
-// parts of server/api.js that are not the core's nor the documents'). Other modules call the exported functions
-// with Node's names capitalised (EntryFor, CreateEntry, UpdateEntry, AddLog, AddShares, ShareTargets…).
+// Package entries: entries (todo, mail, note), projects, the inventory, sharing, links and backlinks. Other modules
+// call the exported functions (EntryFor, CreateEntry, UpdateEntry, AddLog, AddShares, ShareTargets…).
 //
 // The functions take the workspace (*db.WS: inside a transaction when the caller opened one) and the person who
 // acts (*api.User). Texts written in the data during a request (update lines such as "reply received") are in the
-// language of user.Lang: Node's tr() used the request's language, and the router puts it there.
+// language of user.Lang: the request's language, which the router puts there.
 package entries
 
 import (
@@ -31,11 +30,11 @@ var (
 const ARCHIVE_DAYS = 30
 
 // ---------- the mail side ----------
-// Entries written as mails live in mail conversations (maildata.js). The mail package imports this one (entryFor,
+// Entries written as mails live in mail conversations. The mail package imports this one (entryFor,
 // updateEntry…), so it cannot be imported from here: it sets these functions from its init. Until then a mail is
 // an entry without conversation and nothing is linked.
 var (
-	// EnsureEntryThread is maildata.js ensureEntryThread(e): every mail written in Organizer is in a conversation; if
+	// EnsureEntryThread: every mail written in Organizer is in a conversation; if
 	// it does not have one yet (just created) it gets one. Returns the conversation's id (0 = none).
 	EnsureEntryThread = func(w *db.WS, e *db.Row) int64 { return e.Int("thread_id") }
 	// AutoLink is autoLink(threadId, uid, text): the codes and projects written in the text become the
@@ -44,14 +43,14 @@ var (
 	// RelinkItem is relinkItem(itemId): an item whose codes changed is linked (or unlinked) in the active
 	// conversations.
 	RelinkItem = func(w *db.WS, itemID int64) {}
-	// EnsureTopic is ensureTopic(threadId): a conversation without a topic gets a new one (trash.js).
+	// EnsureTopic: a conversation without a topic gets a new one (used by the trash, when restoring).
 	EnsureTopic = func(w *db.WS, threadID int64) {}
 )
 
 var cleanSubjectRe = regexp.MustCompile(`^` + util.JSSpace + `*((?:[rR][eE]|[rR]|[fF][wW]|[fF][wW][dD]|[iI]|[aA][wW]|[sS][vV])` +
 	util.JSSpace + `*(\[\d+\])?` + util.JSSpace + `*:` + util.JSSpace + `*)+`)
 
-// CleanSubject is maildata.js cleanSubject: "Re: R: Fwd: I: subject" → "subject", the conversation's title.
+// CleanSubject: "Re: R: Fwd: I: subject" → "subject", the conversation's title.
 func CleanSubject(s string) string { return util.Trim(cleanSubjectRe.ReplaceAllString(s, "")) }
 
 // ---------- lookups ----------

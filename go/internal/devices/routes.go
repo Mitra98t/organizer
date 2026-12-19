@@ -107,11 +107,11 @@ func rows(c *api.Ctx, where string, args ...any) []*db.Row {
 // Mine: the person's devices, as GET /api/devices and /api/sync show them.
 func Mine(c *api.Ctx) []*db.Row { return rows(c, "d.user_id = ?", c.User.ID) }
 
-// withoutDevice: the people (not bots) who have no approved device, of a workspace (0 = all of the instance): with
+// withoutDevice: the people (not agents) who have no approved device, of a workspace (0 = all of the instance): with
 // the feature on they cannot sign in until a device of theirs is approved (by an admin, with a code).
 func withoutDevice(wsID int64) []*db.Row {
 	return accounts.Acc.All(`SELECT u.id, u.username, u.name FROM users u
-    WHERE u.kind NOT IN ('bot', 'agent') AND (? = 0 OR u.id IN (SELECT user_id FROM memberships WHERE workspace_id = ?))
+    WHERE u.kind != 'agent' AND (? = 0 OR u.id IN (SELECT user_id FROM memberships WHERE workspace_id = ?))
       AND NOT EXISTS (SELECT 1 FROM devices d WHERE d.user_id = u.id AND d.status = 'approved')
     ORDER BY u.name COLLATE NOCASE`, wsID, wsID)
 }
@@ -158,9 +158,9 @@ func reload(d *Device) *Device {
 func personID(v any) int64 {
 	var u *db.Row
 	if n := util.JSNumber(v); n == n && n > 0 {
-		u = accounts.Acc.Get("SELECT id FROM users WHERE id = ? AND kind NOT IN ('bot', 'agent')", n)
+		u = accounts.Acc.Get("SELECT id FROM users WHERE id = ? AND kind != 'agent'", n)
 	} else {
-		u = accounts.Acc.Get("SELECT id FROM users WHERE username = ? AND kind NOT IN ('bot', 'agent')", util.Str(v, 32))
+		u = accounts.Acc.Get("SELECT id FROM users WHERE username = ? AND kind != 'agent'", util.Str(v, 32))
 	}
 	if u == nil {
 		util.Fail(404, "User not found")

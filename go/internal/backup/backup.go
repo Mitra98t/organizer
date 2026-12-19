@@ -1,9 +1,8 @@
-// Package backup: restoring a workspace's database backup (port of server/backup.js; the download is the core's
-// GET /api/admin/backup) and the consistent copy of the whole data folder (server/snapshot.js, the subcommand
-// `organizer snapshot`).
+// Package backup: restoring a workspace's database backup (the download is the core's GET /api/admin/backup) and the
+// consistent copy of the whole data folder (the subcommand `organizer snapshot`).
 //
-// A backup is the workspace's SQLite file as VACUUM INTO writes it, the same for Node and Go: either server restores
-// the other's. A backup older than the app is brought to the latest schema (db.Migrate) before its rows are copied.
+// A backup is the workspace's SQLite file as VACUUM INTO writes it. A backup older than the app is brought to the
+// latest schema (db.Migrate) before its rows are copied; one from before 1.0 (older than the baseline) is refused.
 package backup
 
 import (
@@ -26,11 +25,10 @@ import (
 // keepSafetyCopies: how many pre-restore copies of a workspace stay in DATA_DIR.
 const keepSafetyCopies = 3
 
-// skip: accounts, sessions and invites are no longer in the workspace's data (see accounts.js): they are not
-// restored.
+// skip: sessions and invites are in accounts.db, not in the workspace's data: they are not restored.
 var skip = map[string]bool{"sessions": true, "mail_tokens": true, "invites": true}
 
-// saveUpload writes the request's body in UPLOAD_DIR under a random name (api.js saveUpload, the part restore uses).
+// saveUpload writes the request's body in UPLOAD_DIR under a random name.
 // TODO(documents): use documents.SaveUpload once that package is merged.
 func saveUpload(c *api.Ctx) string {
 	max := int64(config.MaxUploadMB * 1048576)
@@ -104,6 +102,9 @@ func checkBackup(file string) {
 	}
 	if v > db.SchemaVersion {
 		util.Fail(400, "The backup comes from a newer version of the app: update the app first")
+	}
+	if db.TooOld(&db.WorkspaceSchema, v) {
+		util.Fail(400, "The backup comes from a version before 1.0: restore it with 0.36 first, then make a new one")
 	}
 	db.Migrate(src)
 }
@@ -214,7 +215,7 @@ func init() {
 	}, api.AuthAdmin)
 }
 
-// Snapshot is snapshot.js: a consistent copy of the data while the app keeps running (scripts/backup.sh, the
+// Snapshot is a consistent copy of the data while the app keeps running (scripts/backup.sh, the
 // automatic backups): each SQLite database is copied with VACUUM INTO into out, the other files (uploads, keys,
 // feedback) are linked there; then `tar -h` archives the folder with the same layout as `make backup`, so `make
 // restore` takes it as it is.

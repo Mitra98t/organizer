@@ -100,7 +100,7 @@ func SetRules(wsID int64, r policy.Rules) {
 func (a *Agent) OwnerIn() bool { return accounts.RoleIn(a.WorkspaceID, a.OwnerID) != "" }
 
 // Perms are what the agent may do per area: its policy ∧ its owner's permissions ∧ the workspace's ceiling ∧ its
-// own membership's (policy.Effective). Never a capability (channels, agents, bots).
+// own membership's (policy.Effective). Never a capability (canali, agenti, bot).
 func (a *Agent) Perms() perms.Perms {
 	return policy.Effective(a.Policy, accounts.PermsIn(a.WorkspaceID, a.OwnerID), a.OwnerIn(), RulesOf(a.WorkspaceID),
 		accounts.PermsIn(a.WorkspaceID, a.ID))

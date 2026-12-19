@@ -13,7 +13,7 @@ import (
 
 func errorOf(v any) string { s, _ := apitest.Path(v, "error").(string); return s }
 
-// The rules of index.js handleApi: CSRF header, tokens and their workspace, admins, translated errors.
+// The router's rules: CSRF header, tokens and their workspace, admins, translated errors.
 func TestRouterRules(t *testing.T) {
 	s := apitest.Start(t)
 	fede := s.Setup("fede", "test-password")
@@ -35,7 +35,7 @@ func TestRouterRules(t *testing.T) {
 	if st, v := bound.JSON("GET", "/api/me", nil, map[string]string{"X-Workspace": "7"}); st != 403 || errorOf(v) != "This token works only in its own workspace" {
 		t.Errorf("bound token elsewhere: %d %v", st, v)
 	}
-	_, tok2 := fede.Obj("POST", "/api/tokens", map[string]any{"name": "cli"})
+	_, tok2 := fede.Obj("POST", "/api/tokens", map[string]any{"name": "script"})
 	free := s.WithToken(tok2["token"].(string))
 	if st, v := free.JSON("GET", "/api/me", nil, map[string]string{"X-Workspace": "7", "X-Lang": "it"}); st != 403 || errorOf(v) != "Non fai parte del workspace 7" {
 		t.Errorf("not in workspace: %d %v", st, v)

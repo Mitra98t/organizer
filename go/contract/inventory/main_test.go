@@ -1,6 +1,6 @@
 // Package inventory: the contract of the inventory (items, alternative codes, assemblies, categories, quantities),
 // projects, the items' history, versions and releases, documents (files and links, revisions, downloads, kinds) and
-// the notes on them (test/contract-inventory.test.js, test/history.test.js).
+// the notes on them.
 package inventory
 
 import (

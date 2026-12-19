@@ -1,9 +1,9 @@
 package accounts
 
-// Contract: approved devices (docs/design/DEVICES.md), a feature of the Go server only. The HTTP flow end to end,
-// as a browser lives it: the device cookie set by the server, the gate in front of an unknown device (only the
-// pairing page and its endpoints), hello → pending with a code → paired from a device already approved → the app;
-// an invite that approves the device registering with it; revocation. (test/contract-devices.test.js)
+// Contract: approved devices (docs/design/DEVICES.md). The HTTP flow end to end, as a browser lives it: the device
+// cookie set by the server, the gate in front of an unknown device (only the pairing page and its endpoints), hello →
+// pending with a code → paired from a device already approved → the app; an invite that approves the device
+// registering with it; revocation.
 
 import (
 	"bytes"
@@ -244,8 +244,8 @@ func TestDevices(t *testing.T) {
 		Equal(t, r.Body, map[string]any{"error": "This device is not approved for this account"})
 	})
 
-	// The 10-minute rule for approving (else the password) needs an old session: the Go tests cover it
-	// (internal/devices). Here the owner's settings and an approval for nobody.
+	// The 10-minute rule for approving (else the password) needs an old session: the package's own
+	// tests cover it (internal/devices). Here the owner's settings and an approval for nobody.
 	t.Run("the owner's settings; approving a code for someone who does not exist", func(t *testing.T) {
 		tablet := newBrowser(srv)
 		hello := tablet.call(t, "POST", "/api/devices/hello", map[string]any{})

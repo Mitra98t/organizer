@@ -8,7 +8,7 @@ import (
 	"organizer/internal/util"
 )
 
-// The cases of cli/lib/schedule.js, on tasks as agent_tasks keeps them.
+// When tasks are due, on tasks as agent_tasks keeps them.
 func TestDueReason(t *testing.T) {
 	rome, _ := time.LoadLocation("Europe/Rome")
 	at := func(s string) time.Time {

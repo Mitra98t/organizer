@@ -1,6 +1,6 @@
 package webpage
 
-// The routes of webpage.js: the little browser (/api/web), the saved copies of link documents (doc_pages: notes stay
+// The routes: the little browser (/api/web), the saved copies of link documents (doc_pages: notes stay
 // where they were put even if the site changes, and the page is still there if the site removes it; "Update"
 // downloads it again), uploaded .html files shown cleaned, or run with their scripts in an origin of their own.
 

@@ -1,4 +1,4 @@
-package cli
+package scripts
 
 import (
 	"bytes"
@@ -459,7 +459,7 @@ func contains(l []float64, v float64) bool {
 	return false
 }
 
-// truthy is JavaScript's truthiness for a JSON value.
+// truthy: a JSON value that is not null, false, 0 or "".
 func truthy(v any) bool {
 	switch x := v.(type) {
 	case nil:

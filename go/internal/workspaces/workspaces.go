@@ -1,4 +1,4 @@
-// Package workspaces: each workspace has its own data and members (port of server/workspaces.js). Anyone can create
+// Package workspaces: each workspace has its own data and members. Anyone can create
 // one (and becomes its admin); the others are joined with an invite.
 package workspaces
 

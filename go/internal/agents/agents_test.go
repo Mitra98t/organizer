@@ -2,8 +2,6 @@ package agents_test
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -85,7 +83,7 @@ func ws(t *testing.T) *db.WS {
 
 // asAgent is how the MCP server calls this package's functions for an agent: its api.User as the router makes it.
 func asAgent(id, owner int64) *api.User {
-	return &api.User{ID: id, Agent: true, Bot: true, OwnerID: owner, WorkspaceID: 1}
+	return &api.User{ID: id, Agent: true, OwnerID: owner, WorkspaceID: 1}
 }
 
 func asPerson(id int64) *api.User { return &api.User{ID: id, WorkspaceID: 1} }
@@ -131,7 +129,7 @@ func TestAgentsBelongToTheirOwner(t *testing.T) {
 	w := newWorld(t)
 	botID, bot := w.agent(t, w.fede, "fedebot", nil)
 
-	// Its token: an agent of workspace 1, bound to it, marked like the bots in the members' copy.
+	// Its token: an agent of workspace 1, bound to it, marked (bot = 1) in the members' copy.
 	_, me := bot.Obj("GET", "/api/me", nil)
 	if apitest.Path(me, "user", "kind") != "agent" || apitest.Path(me, "bound") != 1.0 || apitest.Path(me, "user", "owner_id") != float64(w.fedeID) {
 		t.Errorf("the agent's /api/me: %v", me)
@@ -173,10 +171,10 @@ func TestAgentsBelongToTheirOwner(t *testing.T) {
 	}
 	// Agents are managed from the app: not with a token, the agent's nor a person's.
 	expect(t, "an agent makes an agent", status(t, bot, "POST", "/api/agents", map[string]any{"username": "child"}), 403)
-	_, tok := w.fede.Obj("POST", "/api/tokens", map[string]any{"name": "cli"})
-	cli := w.s.WithToken(tok["token"].(string))
-	expect(t, "a person's token makes an agent", status(t, cli, "POST", "/api/agents", map[string]any{"username": "child"}), 403)
-	expect(t, "a person's token lists agents", status(t, cli, "GET", "/api/agents", nil), 403)
+	_, tok := w.fede.Obj("POST", "/api/tokens", map[string]any{"name": "script"})
+	script := w.s.WithToken(tok["token"].(string))
+	expect(t, "a person's token makes an agent", status(t, script, "POST", "/api/agents", map[string]any{"username": "child"}), 403)
+	expect(t, "a person's token lists agents", status(t, script, "GET", "/api/agents", nil), 403)
 
 	// The same username: refused in the workspace, or when a person has it.
 	expect(t, "same agent twice", status(t, w.fede, "POST", "/api/agents", map[string]any{"username": "fedebot"}), 409)
@@ -570,7 +568,7 @@ func TestRunner(t *testing.T) {
 		t.Fatalf("claim: %d %v", st, run)
 	}
 	expect(t, "second claim", status(t, w.fede, "POST", "/api/agents/runner/claim", map[string]any{"task_id": task, "runner": "laptop"}), 409)
-	expect(t, "step", status(t, w.fede, "POST", "/api/agents/runner/steps", map[string]any{"run_id": run["run_id"], "kind": "run", "text": "org inventory --low"}), 204)
+	expect(t, "step", status(t, w.fede, "POST", "/api/agents/runner/steps", map[string]any{"run_id": run["run_id"], "kind": "run", "text": "inventory --low"}), 204)
 	expect(t, "marco's step", status(t, w.marco, "POST", "/api/agents/runner/steps", map[string]any{"run_id": run["run_id"], "text": "x"}), 404)
 	expect(t, "end", status(t, w.fede, "POST", "/api/agents/runner/end", map[string]any{"run_id": run["run_id"], "status": "ok", "summary": "3 items low"}), 204)
 	expect(t, "end twice", status(t, w.fede, "POST", "/api/agents/runner/end", map[string]any{"run_id": run["run_id"], "status": "ok"}), 409)
@@ -711,33 +709,6 @@ func TestAgentNamedTokens(t *testing.T) {
 	}
 }
 
-// What the migration of 0.34 left for the desktop app's runner: each owner gets their own agents of the workspace.
-func TestRunnerImport(t *testing.T) {
-	w := newWorld(t)
-	_, empty := w.fede.Obj("GET", "/api/agents/runner/import", nil)
-	if l := empty["agents"].([]any); len(l) != 0 {
-		t.Errorf("no file: %v", empty)
-	}
-	fbID, _ := w.agent(t, w.fede, "fedebot", nil)
-	mbID, _ := w.agent(t, w.marco, "marcobot", nil)
-	file := fmt.Sprintf(`{"version": 1, "agents": [
-  {"id": %d, "workspace_id": 1, "username": "fedebot", "owner_id": %d, "vendor": "claude", "dirs": ["/Users/someone/projects/boards"], "programs": ["kicad-cli"], "model": "opus"},
-  {"id": %d, "workspace_id": 1, "username": "marcobot", "owner_id": %d, "vendor": "codex", "dirs": []},
-  {"id": 99999, "workspace_id": 1, "username": "gone", "owner_id": %d, "vendor": "claude"}]}`, fbID, w.fedeID, mbID, w.marcoID, w.fedeID)
-	if err := os.WriteFile(filepath.Join(w.s.Dir, accounts.RunnerImport), []byte(file), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	_, mine := w.fede.Obj("GET", "/api/agents/runner/import", nil)
-	l := mine["agents"].([]any)
-	if len(l) != 1 || l[0].(map[string]any)["username"] != "fedebot" || l[0].(map[string]any)["model"] != "opus" {
-		t.Errorf("fede's: %v", mine)
-	}
-	_, his := w.marco.Obj("GET", "/api/agents/runner/import", nil)
-	if l := his["agents"].([]any); len(l) != 1 || l[0].(map[string]any)["username"] != "marcobot" {
-		t.Errorf("marco's: %v", his)
-	}
-}
-
 func TestApprovals(t *testing.T) {
 	w := newWorld(t)
 	botID, bot := w.agent(t, w.fede, "fedebot", nil) // approve: delete, share
@@ -838,13 +809,4 @@ func TestRateLimitCountsWork(t *testing.T) {
 	if agents.Free("GET /api/archive") || !agents.Free("inbox (wait)") {
 		t.Error("Free")
 	}
-}
-
-func TestGone(t *testing.T) {
-	w := newWorld(t)
-	st, v := w.fede.Obj("POST", "/api/admin/bots", map[string]any{"username": "claude"})
-	if st != 410 || !strings.Contains(v["error"].(string), "/api/agents") {
-		t.Errorf("POST /api/admin/bots: %d %v", st, v)
-	}
-	expect(t, "GET /api/bots/tasks", status(t, w.fede, "GET", "/api/bots/tasks", nil), 410)
 }

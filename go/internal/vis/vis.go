@@ -1,5 +1,5 @@
-// Package vis: who sees what, as SQL conditions (port of the visibility block of server/api.js and of FVIS in
-// server/folderstate.js). Shared by every module that lists entries, projects, contacts, notes, mail or folders.
+// Package vis: who sees what, as SQL conditions. Shared by every module that lists entries, projects, contacts,
+// notes, mail or folders.
 //
 // Everything is private to whoever creates it, except inventory and documents. Entries, projects, contacts and
 // notes on documents are shared with some people (+person, shares table) or with everyone (+all, shared_all). This
@@ -50,19 +50,15 @@ var (
     UNION SELECT tl.target_id FROM mail_topic_links tl WHERE tl.topic_id = t.topic_id AND tl.kind = 'progetto'`)
 )
 
-// AgentPart writes the part of a condition about agents: area (the SQL of the area, as the bots of 0.34 had it per
-// area), owner (the row's owner column), by (its author column), sees (the row as seen by someone, given that
-// someone's SQL) and inProjects (the agent's projects). Package vis uses agentPart; the compatibility test writes
-// Node's bots' part instead, to check that the rest is still Node's character by character.
-type AgentPart func(area, owner, by string, sees func(who string) string, inProjects string) string
-
-func agentPart(area, owner, by string, sees func(who string) string, inProjects string) string {
+// agentPart is the part of a condition about agents: owner (the row's owner column), by (its author column), sees
+// (the row as seen by someone, given that someone's SQL) and inProjects (the agent's projects).
+func agentPart(owner, by string, sees func(who string) string, inProjects string) string {
 	return agentSees(owner, by, sees("g.owner_id"), inProjects)
 }
 
-func sharedWith(part AgentPart, kind, a, area, inProjects string) string {
+func sharedWith(kind, a, inProjects string) string {
 	return "(" + sharedBase(kind, a, "$uid") + " OR " + botMade(a) + " OR " +
-		part("'"+area+"'", a+".created_by", a+".created_by", func(who string) string { return sharedBase(kind, a, who) }, inProjects) + ")"
+		agentPart(a+".created_by", a+".created_by", func(who string) string { return sharedBase(kind, a, who) }, inProjects) + ")"
 }
 
 // TRASH_ALONE: entries to list on their own in the trash: not subtasks deleted with their parent, nor mails deleted
@@ -89,22 +85,16 @@ func threadBase(who string) string {
     OR EXISTS (SELECT 1 FROM shares s WHERE s.kind = 'mailtopic' AND s.obj_id = tp.id AND s.user_id = ` + who + "))))"
 }
 
-// Conditions builds the conditions with part as the agents' part: VIS_ANY, PVIS_ANY, CVIS_ANY, NVIS_ANY, TVIS_ANY.
-func Conditions(part AgentPart) (visAny, pvisAny, cvisAny, nvisAny, tvisAny string) {
-	visAny = "(" + entrySees("$uid") + " OR " + botMade("e") + " OR " + part("e.kind", "e.created_by", "e.created_by", entrySees, entryProjects) + ")"
-	pvisAny = sharedWith(part, "project", "p", "projects", projectProjects)
-	// Contacts and notes on documents: a list of projects does not limit them.
-	cvisAny = sharedWith(part, "contact", "c", "contacts", "1")
-	nvisAny = sharedWith(part, "docnote", "n", "docnotes", "1")
-	tvisAny = "(" + threadBase("$uid") + " OR " + part("'mail'", "t.owner_id", "t.owner_id", threadBase, threadProjects) + ")"
-	return
-}
-
 var (
 	// VIS_ANY: entries (alias e); PVIS_ANY: projects (alias p); CVIS_ANY: contacts (alias c); NVIS_ANY: notes on
 	// documents (alias n); TVIS_ANY: mail conversations (alias t: an agent sees its owner's by its scope, in its
-	// projects, the conversation's or its topic's, when it has a list).
-	VIS_ANY, PVIS_ANY, CVIS_ANY, NVIS_ANY, TVIS_ANY = Conditions(agentPart)
+	// projects, the conversation's or its topic's, when it has a list). A list of projects does not limit contacts
+	// and notes on documents.
+	VIS_ANY  = "(" + entrySees("$uid") + " OR " + botMade("e") + " OR " + agentPart("e.created_by", "e.created_by", entrySees, entryProjects) + ")"
+	PVIS_ANY = sharedWith("project", "p", projectProjects)
+	CVIS_ANY = sharedWith("contact", "c", "1")
+	NVIS_ANY = sharedWith("docnote", "n", "1")
+	TVIS_ANY = "(" + threadBase("$uid") + " OR " + agentPart("t.owner_id", "t.owner_id", threadBase, threadProjects) + ")"
 	// VIS: entries not in the trash.
 	VIS = "e.deleted_at IS NULL AND " + VIS_ANY
 	// PVIS: projects not in the trash.

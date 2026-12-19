@@ -51,7 +51,7 @@ func TestEncryptRFC8291Example(t *testing.T) {
 	}
 }
 
-// A push sent to a fake push service: the body decrypts with the device's key, the headers are those of push.js, the
+// A push sent to a fake push service: the body decrypts with the device's key, the headers are Web Push's, the
 // VAPID JWT verifies with the public key "k" and is for the push service's origin.
 func TestSendPushVAPID(t *testing.T) {
 	t.Setenv("DATA_DIR", t.TempDir())
@@ -107,7 +107,7 @@ func TestSendPushVAPID(t *testing.T) {
 		t.Errorf("claims %v", claims)
 	}
 
-	// The keys were written as Node writes them, and read back the same at the next start.
+	// The keys were written as a JWK, and read back the same at the next start.
 	data, err := os.ReadFile(filepath.Join(config.DataDir, "vapid.json"))
 	if err != nil || !bytes.HasPrefix(data, []byte(`{"kty":"EC","x":"`)) {
 		t.Fatalf("vapid.json %s, %v", data, err)
@@ -119,8 +119,8 @@ func TestSendPushVAPID(t *testing.T) {
 	}
 }
 
-// A vapid.json written by Node (a JWK made by crypto.generateKeyPairSync): the same public key.
-func TestNodeVapidFile(t *testing.T) {
+// A vapid.json made elsewhere (a JWK, its public key in x and y): the same public key.
+func TestVapidFile(t *testing.T) {
 	t.Setenv("DATA_DIR", t.TempDir())
 	config.Load()
 	keysOnce = sync.Once{}

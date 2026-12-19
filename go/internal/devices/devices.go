@@ -5,8 +5,6 @@
 // A device is a browser or an app install. It introduces itself (POST /api/devices/hello) and gets a secret, kept in
 // the HttpOnly cookie `dev` (the database has its sha256 only), and a pairing code that its person types on a device
 // of theirs already approved. Sessions and API tokens remember the device they were made on and die with it.
-//
-// Not in Node: the Node server knows nothing of devices (it opens the same accounts.db and ignores the tables).
 package devices
 
 import (
@@ -363,7 +361,7 @@ func approve(id, uid, by int64) {
 }
 
 // attachTokens: tokens made before the feature (no device) are listed under their person's first approved device,
-// so revoking it ends them too. Bots' tokens have no device (bots have none).
+// so revoking it ends them too. Agents' tokens have no device (agents have none).
 func attachTokens(uid int64) {
 	if !Enabled() {
 		return
@@ -495,8 +493,6 @@ func ResetLimits() {
 func NameFromAgent(ua string) string {
 	browser := ""
 	switch {
-	case strings.Contains(ua, "organizer-cli"):
-		return "CLI"
 	case strings.Contains(ua, "Edg/"):
 		browser = "Edge"
 	case strings.Contains(ua, "Firefox/"):

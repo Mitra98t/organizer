@@ -1,14 +1,9 @@
 package agents
 
 import (
-	"encoding/json"
-	"os"
-	"path/filepath"
 	"time"
 
-	"organizer/internal/accounts"
 	"organizer/internal/api"
-	"organizer/internal/config"
 	"organizer/internal/db"
 	"organizer/internal/events"
 	"organizer/internal/util"
@@ -82,41 +77,6 @@ func init() {
 		EndRun(c.WS, c.User, b.Get("run_id"), b.Str("status", 10), summary)
 		return nil
 	})
-
-	// The settings of the caller's agents of this workspace that 0.34 kept for the computer that ran them as bots
-	// (folders, programs, engine, model…), from the file the migration wrote (accounts.RunnerImport): the desktop
-	// app's runner imports them. Only the caller's own agents, still theirs and still here; {agents: []} when there
-	// is nothing.
-	api.Route("GET", "/api/agents/runner/import", func(c *api.Ctx) any {
-		fromRunner(c)
-		return map[string]any{"agents": RunnerImportOf(c.WS.ID, c.User.ID)}
-	}, api.Quiet)
-}
-
-// RunnerImportOf is the part of DATA_DIR/agents-runner-import.json about the owner's agents in the workspace (agents
-// deleted or given to someone else since are left out).
-func RunnerImportOf(wsID, ownerID int64) []map[string]any {
-	out := []map[string]any{}
-	data, err := os.ReadFile(filepath.Join(config.DataDir, accounts.RunnerImport))
-	if err != nil {
-		return out
-	}
-	var file struct {
-		Agents []map[string]any `json:"agents"`
-	}
-	if json.Unmarshal(data, &file) != nil {
-		return out
-	}
-	mine := map[int64]bool{}
-	for _, a := range OfOwner(wsID, ownerID) {
-		mine[a.ID] = true
-	}
-	for _, a := range file.Agents {
-		if mine[int64(util.JSNumber(a["id"]))] && int64(util.JSNumber(a["workspace_id"])) == wsID {
-			out = append(out, a)
-		}
-	}
-	return out
 }
 
 // location is a time zone by its IANA name (the server's own when empty or unknown).

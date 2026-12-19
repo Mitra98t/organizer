@@ -1,7 +1,7 @@
 package accounts
 
 // Access log: logins, failed attempts, blocks, refused tokens; usage per person; API requests. Seen only by whoever
-// runs the instance. (test/access.test.js)
+// runs the instance.
 
 import (
 	"fmt"
@@ -143,13 +143,13 @@ func TestAccess(t *testing.T) {
 	})
 
 	t.Run("API requests: with a token and without login (refused, unknown endpoints) are written; the app is only counted", func(t *testing.T) {
-		token := srv.JSON(t, "POST", "/tokens", map[string]any{"name": "test bot"}).Str("token")
-		bot := func(p string) Res {
+		token := srv.JSON(t, "POST", "/tokens", map[string]any{"name": "test script"}).Str("token")
+		script := func(p string) Res {
 			t.Helper()
-			return srv.JSON(t, "GET", p, nil, Token(token), Header("User-Agent", "test-bot/1.0"))
+			return srv.JSON(t, "GET", p, nil, Token(token), Header("User-Agent", "test-script/1.0"))
 		}
-		Equal(t, bot("/sync").Status, 200)
-		Equal(t, bot("/entries/999999").Status, 404)
+		Equal(t, script("/sync").Status, 200)
+		Equal(t, script("/entries/999999").Status, 404)
 		// Without login: refused, an endpoint that does not exist, and the routine ones that are not written.
 		Equal(t, anon(t, "/sync").Status, 401)
 		Equal(t, anon(t, "/wp-admin").Status, 404)
@@ -170,12 +170,12 @@ func TestAccess(t *testing.T) {
 		}
 		var viaBot []any
 		for _, x := range rows {
-			if Path(x, "token_name") == "test bot" {
+			if Path(x, "token_name") == "test script" {
 				viaBot = append(viaBot, x)
 			}
 		}
 		True(t, some(viaBot, func(x map[string]any) bool {
-			return x["path"] == "/api/sync" && x["status"] == 200.0 && x["route"] == "/api/sync" && x["agent"] == "test-bot/1.0"
+			return x["path"] == "/api/sync" && x["status"] == 200.0 && x["route"] == "/api/sync" && x["agent"] == "test-script/1.0"
 		}), "the token's sync")
 		True(t, some(viaBot, func(x map[string]any) bool { return x["route"] == "/api/entries/:id" && x["status"] == 404.0 }), "the token's 404")
 		wp := Find(rows, "path", "/api/wp-admin")
@@ -189,7 +189,7 @@ func TestAccess(t *testing.T) {
 		True(t, some(r.List("tokens"), func(x map[string]any) bool {
 			n, _ := x["n"].(float64)
 			e, _ := x["errors"].(float64)
-			return x["token_name"] == "test bot" && n >= 2 && e >= 1
+			return x["token_name"] == "test script" && n >= 2 && e >= 1
 		}), "the token's counts")
 		anonOnly := srv.JSON(t, "GET", "/admin/requests?who=anon&errors=1", nil).List("rows")
 		True(t, len(anonOnly) > 0 && !some(anonOnly, func(x map[string]any) bool {

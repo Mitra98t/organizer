@@ -63,12 +63,12 @@ func expect(t *testing.T, events <-chan string, want string) {
 	}
 }
 
-// bot adds a bot account to workspace 1 as bots.js does (that package is not ported yet): its client.
+// bot adds an agent to workspace 1 (package agents is not loaded here: no policy): its client.
 func bot(t *testing.T, s *apitest.Server, owner int64) (*apitest.Client, int64) {
 	t.Helper()
 	now := util.Now()
-	bid := accounts.Acc.Exec(`INSERT INTO users (username, name, pass, created_at, kind, owner_id, onboarded_at, lang, workspace_id, agent_conf)
-    VALUES ('scribe', 'Scribe', '!', ?, 'bot', ?, ?, 'en', 1, '{"callers":[]}')`, now, owner, now).LastInsertID
+	bid := accounts.Acc.Exec(`INSERT INTO users (username, name, pass, created_at, kind, owner_id, onboarded_at, lang, workspace_id)
+    VALUES ('scribe', 'Scribe', '!', ?, 'agent', ?, ?, 'en', 1)`, now, owner, now).LastInsertID
 	ws := accounts.WorkspaceByID(1)
 	accounts.AddMember(ws, bid, "member")
 	b := s.WithToken(accounts.CreateAPIToken(bid, "bot", 1).Str("token"))
@@ -76,8 +76,8 @@ func bot(t *testing.T, s *apitest.Server, owner int64) (*apitest.Client, int64) 
 	return b, bid
 }
 
-// 0.35.0-rc.3: a new mail is sent by whoever it was handed to and the conversation becomes theirs; a reply in a
-// conversation with mail leaves only from its owner; a bot never sends.
+// A new mail is sent by whoever it was handed to and the conversation becomes theirs; a reply in a conversation with
+// mail leaves only from its owner; an agent never sends.
 func TestHandOver(t *testing.T) {
 	s := apitest.Start(t)
 	fede := s.Setup("fede", "test-password")
@@ -89,14 +89,14 @@ func TestHandOver(t *testing.T) {
 
 	st, m := scribe.Obj("POST", "/api/entries", map[string]any{"text": "m: samples of SCH-042 for the bench +fede"})
 	if st != 200 {
-		t.Fatalf("bot's mail: %d %v", st, m)
+		t.Fatalf("agent's mail: %d %v", st, m)
 	}
 	mid := id(m["id"])
 	scribe.JSON("PATCH", "/api/entries/"+mid, map[string]any{"contact": "lab@supplier.example", "mail_subject": "Samples"})
 	_, e := fede.Obj("GET", "/api/entries/"+mid, nil)
 	tid := id(e["thread_id"])
-	if st, v := scribe.Obj("POST", "/api/entries/"+mid+"/compose", nil); st != 403 || v["error"] != "A bot does not send mail: it writes the draft and shares it with whoever sends it" {
-		t.Fatalf("a bot never sends: %d %v", st, v)
+	if st, v := scribe.Obj("POST", "/api/entries/"+mid+"/compose", nil); st != 403 || v["error"] != "An agent does not send mail: it writes the draft and shares it with whoever sends it" {
+		t.Fatalf("an agent never sends: %d %v", st, v)
 	}
 
 	events := stream(t, s, fede, "1.9")
@@ -136,7 +136,7 @@ func TestHandOver(t *testing.T) {
 	}
 	st, seen := scribe.Obj("GET", "/api/mail/threads/"+tid, nil)
 	if st != 200 || len(seen["messages"].([]any)) != 1 {
-		t.Fatalf("the bot that wrote it still sees it: %d %v", st, seen)
+		t.Fatalf("the agent that wrote it still sees it: %d %v", st, seen)
 	}
 	msg := id(seen["messages"].([]any)[0].(map[string]any)["id"])
 	_, d := scribe.Obj("POST", "/api/mail/messages/"+msg+"/reply", map[string]any{"all": false})

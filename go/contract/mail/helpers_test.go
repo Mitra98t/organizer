@@ -1,6 +1,6 @@
 package mail
 
-// Small helpers for the lists of decoded JSON, as the JS suite wrote them with filter/some/map.
+// Small helpers for the lists of decoded JSON (filter, some, map).
 
 import (
 	"bufio"
@@ -59,7 +59,7 @@ func ids(list any) []any {
 	return out
 }
 
-// sortedNums is a list of numbers sorted (the JS suite sorted both sides to compare them as sets).
+// sortedNums is a list of numbers sorted (both sides sorted, to compare them as sets).
 func sortedNums(xs ...any) []float64 {
 	out := make([]float64, 0, len(xs))
 	for _, x := range xs {

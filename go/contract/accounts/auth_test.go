@@ -1,7 +1,7 @@
 package accounts
 
 // Contract: accounts and sessions (setup, login, logout, invites, the account), the CSRF header, the error answers,
-// API tokens, workspaces, the admin's people. (test/contract-auth.test.js)
+// API tokens, workspaces, the admin's people.
 
 import (
 	"fmt"
@@ -15,8 +15,7 @@ import (
 )
 
 // GET /api/me → user: the account.
-var ACCOUNT = []string{"agent_conf", "agent_dir", "agent_effort", "agent_model", "id", "kind", "lang", "last_workspace_id", "name", "owner_id",
-	"username", "workspace_id"}
+var ACCOUNT = []string{"id", "kind", "lang", "last_workspace_id", "name", "owner_id", "username", "workspace_id"}
 
 var TOKEN_ROW = []string{"created_at", "current", "hint", "id", "last_agent", "last_used_at", "name", "workspace_id", "workspace_name"}
 
@@ -92,7 +91,7 @@ func TestAuth(t *testing.T) {
 		IsError(t, srv.JSON(t, "DELETE", "/sync", nil), 404, "No such endpoint") // a known path with another method
 		IsError(t, srv.JSON(t, "POST", "/entries", nil, Raw("{not json", "application/json")), 400, "Invalid JSON")
 		IsError(t, srv.JSON(t, "GET", "/entries/999999", nil), 404, "Entry not found")
-		// The language: X-Lang (the app, the CLI), otherwise Accept-Language.
+		// The language: X-Lang (the app, programs), otherwise Accept-Language.
 		IsError(t, srv.JSON(t, "GET", "/sync", nil, NoCookie, Lang("it")), 401, "Accesso richiesto")
 		IsError(t, srv.JSON(t, "GET", "/sync", nil, NoCookie, Header("Accept-Language", "it-IT,it;q=0.9")), 401, "Accesso richiesto")
 		IsError(t, srv.JSON(t, "GET", "/entries/999999", nil, Lang("it")), 404, "Voce non trovata")
@@ -206,14 +205,14 @@ func TestAuth(t *testing.T) {
 		True(t, IsISO(row["last_used_at"]), "last_used_at is ISO")
 		Equal(t, Find(srv.JSON(t, "GET", "/tokens", nil).Body, "id", id)["current"], false) // from the app
 
-		// The token in use renames itself (the CLI writes the computer's name).
+		// The token in use renames itself (a program writes the computer's name).
 		Equal(t, srv.JSON(t, "PATCH", "/tokens/current", map[string]any{"name": "lab-pc"}, Token(token)).Body, map[string]any{"id": id, "name": "lab-pc"})
 		IsError(t, srv.JSON(t, "PATCH", "/tokens/current", map[string]any{"name": "x"}), 400, "Only with a token")
 
-		// With username and password (the CLI's login): the token and the account.
-		cli := srv.JSON(t, "POST", "/auth/token", map[string]any{"username": "fede", "password": PASSWORD, "name": "cli"}, NoCookie)
-		HasKeys(t, cli.Body, []string{"id", "name", "token", "user", "workspace_id"}, "auth/token")
-		HasKeys(t, cli.Get("user"), ACCOUNT, "auth/token user")
+		// With username and password (a program signing in): the token and the account.
+		signin := srv.JSON(t, "POST", "/auth/token", map[string]any{"username": "fede", "password": PASSWORD, "name": "script"}, NoCookie)
+		HasKeys(t, signin.Body, []string{"id", "name", "token", "user", "workspace_id"}, "auth/token")
+		HasKeys(t, signin.Get("user"), ACCOUNT, "auth/token user")
 		IsError(t, srv.JSON(t, "POST", "/auth/token", map[string]any{"username": "fede", "password": "wrong-password"}, NoCookie), 401, "Wrong credentials")
 
 		// Bound to a workspace: only there.

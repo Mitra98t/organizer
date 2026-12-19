@@ -1,8 +1,7 @@
 package webpage
 
-// The cleaning and the addresses against Node's own functions (the Node server's webpage.js, JavaScript's URL class):
-// the same inputs must give the same text. Node's answers are in testdata/node.json with the inputs they were given,
-// recorded while Node was in the repository.
+// The cleaning and the addresses against frozen answers: testdata/cleaning.json holds the inputs and what each
+// function must give for them (the addresses as JavaScript's URL class gives them).
 
 import (
 	"encoding/base64"
@@ -15,7 +14,7 @@ import (
 	"organizer/internal/golden"
 )
 
-type nodeOut struct {
+type expected struct {
 	URLs    []*string `json:"urls"`
 	Clean   []string  `json:"clean"`
 	FixCss  []string  `json:"fixCss"`
@@ -95,27 +94,27 @@ var byteCases = [][2]string{
 	{base64.StdEncoding.EncodeToString([]byte{0xff, 0xfe, 'h', 0, 'i', 0}), "text/html; charset=utf-16le"},
 }
 
-// recorded is testdata/node.json: the inputs and Node's answers to them.
+// recorded is testdata/cleaning.json: the inputs and the answers to them.
 type recorded struct {
 	Input json.RawMessage `json:"input"`
-	Out   nodeOut         `json:"out"`
+	Out   expected        `json:"out"`
 }
 
-func TestSameAsNode(t *testing.T) {
+func TestCleaningAndAddresses(t *testing.T) {
 	var urls [][2]any
 	urls = append(urls, urlCases...)
 	var pages [][4]any
 	pages = append(pages, pageCases...)
 	in, _ := json.Marshal(map[string]any{"urls": urls, "pages": pages, "css": cssCases, "bytes": byteCases})
-	file := filepath.Join("testdata", "node.json")
+	file := filepath.Join("testdata", "cleaning.json")
 	var rec recorded
 	golden.ReadJSON(t, file, &rec)
 	var a, b any
 	json.Unmarshal(in, &a)
 	json.Unmarshal(rec.Input, &b)
 	if !reflect.DeepEqual(a, b) {
-		t.Fatal("the cases are not those Node answered (testdata/node.json): a new case goes in both, its answer " +
-			"written by hand there (go/README.md, \"Node's answers, recorded\")")
+		t.Fatal("the cases are not those of testdata/cleaning.json: a new case goes in both, its answer written by " +
+			"hand there (go/README.md, \"Recorded answers\")")
 	}
 	want := rec.Out
 	for i, c := range urlCases {
@@ -134,34 +133,34 @@ func TestSameAsNode(t *testing.T) {
 			}
 		}
 		if (got == nil) != (want.URLs[i] == nil) || (got != nil && *got != *want.URLs[i]) {
-			t.Errorf("URL %q base %v: got %v, node %v", c[0], c[1], deref(got), deref(want.URLs[i]))
+			t.Errorf("URL %q base %v: got %v, want %v", c[0], c[1], deref(got), deref(want.URLs[i]))
 		}
 	}
 	for i, c := range pageCases {
 		sheets := c[2].(map[string]string)
 		got := CleanPage(c[0].(string), c[1].(string), sheets, c[3].(string))
 		if got != want.Clean[i] {
-			t.Errorf("cleanPage %d:\n go: %s\nnode: %s", i, got, want.Clean[i])
+			t.Errorf("cleanPage %d:\n got: %s\nwant: %s", i, got, want.Clean[i])
 		}
 		if n := NeedsScripts(c[0].(string)); n != want.Needs[i] {
-			t.Errorf("needsScripts %d: go %v, node %v", i, n, want.Needs[i])
+			t.Errorf("needsScripts %d: got %v, want %v", i, n, want.Needs[i])
 		}
 		if p := Preview(CleanPage(c[0].(string), c[1].(string), nil, ""), func(s string) string { return s }); p != want.Preview[i] {
-			t.Errorf("preview %d:\n go: %s\nnode: %s", i, p, want.Preview[i])
+			t.Errorf("preview %d:\n got: %s\nwant: %s", i, p, want.Preview[i])
 		}
 	}
 	for i, c := range cssCases {
 		if got := FixCss(c); got != want.FixCss[i] {
-			t.Errorf("fixCss %d:\n go: %s\nnode: %s", i, got, want.FixCss[i])
+			t.Errorf("fixCss %d:\n got: %s\nwant: %s", i, got, want.FixCss[i])
 		}
 		if got := AbsCss(c, "https://s.example/css/main.css"); got != want.AbsCss[i] {
-			t.Errorf("absCss %d:\n go: %s\nnode: %s", i, got, want.AbsCss[i])
+			t.Errorf("absCss %d:\n got: %s\nwant: %s", i, got, want.AbsCss[i])
 		}
 	}
 	for i, c := range byteCases {
 		b, _ := base64.StdEncoding.DecodeString(c[0])
 		if got := DecodeHtml(b, c[1]); got != want.Decode[i] {
-			t.Errorf("decodeHtml %d: go %q, node %q", i, got, want.Decode[i])
+			t.Errorf("decodeHtml %d: got %q, want %q", i, got, want.Decode[i])
 		}
 	}
 }

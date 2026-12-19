@@ -1,7 +1,7 @@
-// Package push: push notifications (Web Push, port of server/push.js) with the standard library only: message
-// encryption (RFC 8291, aes128gcm) and the VAPID signature (RFC 8292, an ES256 JWT). The VAPID keys are created the
-// first time and stay in DATA_DIR/vapid.json, the same file the Node server reads and writes (a JWK of the private
-// key): if they changed, devices already subscribed would stop receiving and would have to be turned on again.
+// Package push: push notifications (Web Push) with the standard library only: message encryption (RFC 8291,
+// aes128gcm) and the VAPID signature (RFC 8292, an ES256 JWT). The VAPID keys are created the first time and stay in
+// DATA_DIR/vapid.json (a JWK of the private key): if they changed, devices already subscribed would stop receiving
+// and would have to be turned on again.
 // The package sets notify.SendPush; the routes (/api/push/...) are in package notifications.
 package push
 
@@ -38,7 +38,7 @@ import (
 
 var b64u = base64.RawURLEncoding
 
-// unb64u decodes base64url as Node's Buffer.from(s, 'base64url') does: padding and whitespace are tolerated.
+// unb64u decodes base64url leniently: padding and whitespace are tolerated.
 func unb64u(s string) []byte {
 	s = strings.TrimRight(strings.Map(func(r rune) rune {
 		if r == ' ' || r == '\n' || r == '\r' || r == '\t' {
@@ -46,17 +46,17 @@ func unb64u(s string) []byte {
 		}
 		return r
 	}, s), "=")
-	// Node also accepts the standard alphabet in 'base64url'.
+	// The standard alphabet too.
 	s = strings.NewReplacer("+", "-", "/", "_").Replace(s)
 	out, err := b64u.DecodeString(s)
 	if err != nil {
-		// Node decodes what it can and drops the rest; a broken key fails later anyway (ECDH refuses it).
+		// A broken key fails later anyway (ECDH refuses it).
 		return nil
 	}
 	return out
 }
 
-// jwk is vapid.json: the private key as Node's crypto exports it ({kty, x, y, crv, d}, in this order).
+// jwk is vapid.json: the private key as a JWK ({kty, x, y, crv, d}, in this order).
 type jwk struct {
 	Kty string `json:"kty"`
 	X   string `json:"x"`
@@ -76,18 +76,18 @@ func loadKeys() {
 	data, err := os.ReadFile(file)
 	var k jwk
 	if err == nil && json.Unmarshal(data, &k) == nil {
-		// A file that is there but holds no usable key stops here, as createPrivateKey stopped Node: keys the devices
-		// were subscribed with are never overwritten.
+		// A file that is there but holds no usable key stops here: keys the devices were subscribed with are never
+		// overwritten.
 		key, err := ecdsa.ParseRawPrivateKey(elliptic.P256(), unb64u(k.D))
 		if err != nil {
 			panic(fmt.Sprintf("vapid.json: %v", err))
 		}
 		vapidKey = key
-		// Node takes the public key from x and y of the file.
+		// The public key is x and y of the file.
 		vapidPubl = b64u.EncodeToString(append(append([]byte{4}, unb64u(k.X)...), unb64u(k.Y)...))
 		return
 	}
-	// Missing or not JSON (Node's catch): a new pair, written for the next start.
+	// Missing or not JSON: a new pair, written for the next start.
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		panic(err)
@@ -113,7 +113,7 @@ func VapidPublic() string {
 }
 
 func init() {
-	// As Node did when push.js was loaded: vapid.json is there from the first start.
+	// vapid.json is there from the first start.
 	api.Startup("push", func() { keys() })
 	notify.SendPush = func(sub, data *db.Row) (int, error) {
 		return SendPush(Sub{Endpoint: sub.Str("endpoint"), P256dh: sub.Str("p256dh"), Auth: sub.Str("auth"), Origin: sub.Str("origin")}, data)
@@ -154,7 +154,7 @@ func VapidHeader(endpoint, origin string) (string, error) {
 	return "vapid t=" + head + "." + claims + "." + b64u.EncodeToString(sig) + ", k=" + VapidPublic(), nil
 }
 
-// sign is ES256: ECDSA P-256 over SHA-256, the signature as r || s of 32 bytes each (JWS, Node's ieee-p1363).
+// sign is ES256: ECDSA P-256 over SHA-256, the signature as r || s of 32 bytes each (JWS, IEEE P1363).
 func sign(key *ecdsa.PrivateKey, input string) ([]byte, error) {
 	h := sha256.Sum256([]byte(input))
 	r, s, err := ecdsa.Sign(rand.Reader, key, h[:])
@@ -215,7 +215,7 @@ func encrypt(uaPublic, authSecret, payload []byte, as *ecdh.PrivateKey, salt []b
 	if err != nil {
 		return nil, err
 	}
-	// Header: salt (16), record size (4, 4096 as Node), key id length (1), key id = the sender's public key.
+	// Header: salt (16), record size (4: 4096), key id length (1), key id = the sender's public key.
 	header := make([]byte, 21, 21+len(asPublic))
 	copy(header, salt)
 	binary.BigEndian.PutUint32(header[16:], 4096)
@@ -225,7 +225,7 @@ func encrypt(uaPublic, authSecret, payload []byte, as *ecdh.PrivateKey, salt []b
 	return gcm.Seal(header, nonce, append(append([]byte{}, payload...), 2), nil), nil
 }
 
-// Decrypt reverses Encrypt with the device's private key (for tests, as push.js decryptForTest).
+// Decrypt reverses Encrypt with the device's private key (for tests).
 func Decrypt(body []byte, ua *ecdh.PrivateKey, authSecret []byte) ([]byte, error) {
 	if len(body) < 21 {
 		return nil, errors.New("short body")
@@ -264,7 +264,7 @@ func Decrypt(body []byte, ua *ecdh.PrivateKey, authSecret []byte) ([]byte, error
 var client = &http.Client{Timeout: 10 * time.Second}
 
 // SendPush sends data (as JSON) to the device: the HTTP status (201 = delivered to the push service; 404/410 =
-// expired subscription). TTL a day, normal urgency, as push.js.
+// expired subscription). TTL a day, normal urgency.
 func SendPush(sub Sub, data any) (int, error) {
 	auth, err := VapidHeader(sub.Endpoint, sub.Origin)
 	if err != nil {

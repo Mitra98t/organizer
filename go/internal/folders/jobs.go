@@ -158,7 +158,7 @@ func ask(ws int64, f *db.Row, op string, args *db.Row, wait time.Duration, src *
 	return j
 }
 
-// rowOf is the answer as an object (Node read its fields whatever it was: a missing one is undefined).
+// rowOf is the answer as an object (whatever it was: a missing field reads as none).
 func rowOf(v any) *db.Row {
 	r, _ := v.(*db.Row)
 	return r

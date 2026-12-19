@@ -8,7 +8,7 @@ import (
 
 func init() {
 	// Versions and releases of the inventory, without the states (read on demand), and the trees of the projects
-	// (api.js sync). The items' head (their last point of history) is in entries' items.
+	// (on demand). The items' head (their last point of history) is in entries' items.
 	api.Sync("history", func(s *api.SyncReq) map[string]any {
 		trees := []*db.Row{}
 		if s.Can("magazzino") {

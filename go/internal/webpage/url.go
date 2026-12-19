@@ -1,12 +1,12 @@
 package webpage
 
-// The addresses of web pages as JavaScript's URL class reads and writes them (the WHATWG URL standard): remote.js
-// checks `new URL(raw)` and webpage.js makes every address of a page absolute with `new URL(u, base).href`. Go's
-// net/url parses and escapes differently (no IPv4 in hex or as one number, other characters percent-encoded, no
-// default port dropped, "http://a" without the "/"), so the saved pages and the addresses checked would differ from
-// Node's. This is the standard's parser for what pages contain: special schemes (http, https, ws, wss, ftp, file),
+// The addresses of web pages as JavaScript's URL class reads and writes them (the WHATWG URL standard), as
+// browsers do: remote.go checks the links, clean.go makes every address of a page absolute. Go's net/url parses and
+// escapes differently (no IPv4 in hex or as one number, other characters percent-encoded, no default port dropped,
+// "http://a" without the "/"), so the saved pages and the addresses checked would differ from a browser's. This is
+// the standard's parser for what pages contain: special schemes (http, https, ws, wss, ftp, file),
 // relative addresses, opaque ones (data:, mailto:, javascript:), hosts as domains (IDNA), IPv4 in all its forms and
-// IPv6. Encodings other than UTF-8 for the query are not supported (Node's URL class does not either).
+// IPv6. Encodings other than UTF-8 for the query are not supported.
 
 import (
 	"net/netip"
@@ -102,7 +102,7 @@ func inSpecialQuery(c rune) bool {
 	return inQuery(c) || c == '\''
 }
 
-// The path set of Node 22 (before the standard added "^").
+// The path percent-encode set, "^" left as it is (as before the standard added it).
 func inPath(c rune) bool { return inQuery(c) || strings.ContainsRune("?`{}", c) }
 func inUserinfo(c rune) bool {
 	return inPath(c) || strings.ContainsRune("/:;=@[\\]^|", c)
@@ -800,7 +800,7 @@ func serializeIPv6(b [16]byte) string {
 	return s.String()
 }
 
-// Abs is webpage.js abs(): new URL(u, base).href, or "" when it throws (null in Node).
+// Abs is new URL(u, base).href, or "" when that fails.
 func Abs(u, base string) string {
 	b := ParseURL(base, nil)
 	if b == nil {

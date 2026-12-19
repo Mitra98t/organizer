@@ -81,7 +81,7 @@ func TestTwoComputersOneFolder(t *testing.T) {
 	eventually(t, "offline", func() bool { return !Online(1, 1) })
 }
 
-// computerStream opens the stream of a computer (as the desktop app or org do) and gives its events.
+// computerStream opens the stream of a computer (as the desktop app does) and gives its events.
 func computerStream(t *testing.T, c *apitest.Client, host string) (*http.Response, chan string) {
 	t.Helper()
 	res := c.Do("GET", "/api/folders/computer?host="+host+"&pick=1", nil)
@@ -105,12 +105,12 @@ func computerStream(t *testing.T, c *apitest.Client, host string) (*http.Respons
 	return res, events
 }
 
-// The same computer twice (the desktop app and org): the window to choose a folder opens on the newest; when it goes
+// The same computer twice (two programs): the window to choose a folder opens on the newest; when it goes
 // the older one is still there.
 func TestComputerTwice(t *testing.T) {
 	s := apitest.Start(t)
 	fede := s.Setup("fede", "test-password")
-	_, t1 := fede.Obj("POST", "/api/tokens", map[string]any{"name": "org"})
+	_, t1 := fede.Obj("POST", "/api/tokens", map[string]any{"name": "script"})
 	_, t2 := fede.Obj("POST", "/api/tokens", map[string]any{"name": "desktop app"})
 	_, older := computerStream(t, s.WithToken(t1["token"].(string)), "lab-pc")
 	newerRes, newer := computerStream(t, s.WithToken(t2["token"].(string)), "lab-pc")
@@ -140,12 +140,12 @@ func TestRevokedTokenEndsStreams(t *testing.T) {
 	s := apitest.Start(t)
 	fede := s.Setup("fede", "test-password")
 	fede.Obj("POST", "/api/folders", map[string]any{"name": "Archive", "host": "lab-pc"})
-	_, tok := fede.Obj("POST", "/api/tokens", map[string]any{"name": "org"})
+	_, tok := fede.Obj("POST", "/api/tokens", map[string]any{"name": "desktop app"})
 	_, other := fede.Obj("POST", "/api/tokens", map[string]any{"name": "laptop"})
-	cli := s.WithToken(tok["token"].(string))
-	connect(t, cli, "1", files(cli, map[string][]byte{}))
-	_, comp := computerStream(t, cli, "lab-pc")
-	connect(t, s.WithToken(other["token"].(string)), "1", files(cli, map[string][]byte{}))
+	app := s.WithToken(tok["token"].(string))
+	connect(t, app, "1", files(app, map[string][]byte{}))
+	_, comp := computerStream(t, app, "lab-pc")
+	connect(t, s.WithToken(other["token"].(string)), "1", files(app, map[string][]byte{}))
 	if st, _ := fede.JSON("DELETE", fmt.Sprintf("/api/tokens/%v", other["id"]), nil); st != 204 {
 		t.Fatalf("revoke: %d", st)
 	}

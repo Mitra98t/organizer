@@ -1,5 +1,5 @@
-// Package zip: minimal ZIP archives (port of server/zip.js), deflate and UTF-8 names, with the same headers as Node
-// wrote (the deflated bytes differ, zlib and Go compress differently): they pack the Thunderbird extension (an .xpi is a zip), the data export and an item's documents.
+// Package zip: minimal ZIP archives, deflate and UTF-8 names: they pack the Thunderbird extension (an .xpi is a
+// zip), the data export and an item's documents.
 // Unzip reads archives without encryption or ZIP64 (those made here, or with the common tools).
 package zip
 

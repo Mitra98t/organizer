@@ -1,5 +1,5 @@
-// Package notifications: the routes of the bell (port of server/notifications.js, the helpers are in package
-// notify): read, the list, opening from a system notification, push subscriptions of the devices.
+// Package notifications: the routes of the bell (the helpers are in package notify): read, the list, opening from
+// a system notification, push subscriptions of the devices.
 package notifications
 
 import (
@@ -64,7 +64,7 @@ func init() {
 		return nil
 	}, api.NoWS, api.Bound)
 
-	// The list (CLI, programs): the latest 40, or only the unread ones (unread=1). A bound token: only its workspace.
+	// The list (scripts, programs): the latest 40, or only the unread ones (unread=1). A bound token: only its workspace.
 	api.Route("GET", "/api/notifications", func(c *api.Ctx) any {
 		ws := bound(c.User)
 		unread := ""

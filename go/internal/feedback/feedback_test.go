@@ -10,7 +10,7 @@ import (
 	_ "organizer/internal/core"
 )
 
-// A feedback with a screenshot, exported as feedback-export.js did: one folder per feedback, feedback.md + images.
+// A feedback with a screenshot, exported: one folder per feedback, feedback.md + images.
 func TestExport(t *testing.T) {
 	s := apitest.Start(t)
 	fede := s.Setup("fede", "test-password")

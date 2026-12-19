@@ -1,8 +1,4 @@
-package cli
-
-// test/cli.test.js: tokens, entries, documents, Thunderbird, sharing, notifications, the tour, chat, feedback,
-// permissions, app icons, export and import, mail from the CLI. Each `org …` of the JS is written here as the
-// requests that command sent (cli/lib/cmd-*.js), named in a comment.
+package scripts
 
 import (
 	"bytes"
@@ -19,7 +15,7 @@ import (
 	. "organizer/contract"
 )
 
-func TestCLI(t *testing.T) {
+func TestScripts(t *testing.T) {
 	t.Parallel()
 	x := &env{srv: Start(t, Opts{NoSetup: true})}
 	if r := x.call(t, "POST", "/setup", map[string]any{"username": "fede", "password": PASSWORD}); r.Status != 200 {
@@ -54,42 +50,37 @@ func TestCLI(t *testing.T) {
 		{"thunderbird: mails read in Organizer are marked read in Thunderbird (and unread again)", x.reads},
 		{"thunderbird: a reply loaded afterwards (first load) closes the wait of the mails sent before it", x.lateReply},
 		{"answers compressed with gzip when the client accepts it (sync, scripts), plain otherwise", x.gzip},
-		{"mail from the CLI: conversations, reading one, preparing the reply with its text", x.mailCLI},
+		{"mail with a token: conversations, reading one, preparing the reply with its text", x.mailWithToken},
 	} {
 		t.Run(s.name, s.run)
 	}
 }
 
 func (x *env) login1(t *testing.T) {
-	// org login URL -u fede --password-stdin
 	x.login(t, "fede", PASSWORD)
-	// (The CLI's "fede on …" line and its Italian "fede su …" are its own texts.) ORG_LANG=it: the server's errors
-	// in Italian too (X-Lang). org whoami: /api/me; org show 999: /api/entries/999.
+	// X-Lang: it: the server's errors in Italian too.
 	Equal(t, x.apiOK(t, "GET", "/me", nil, Lang("it")).Get("user", "username"), "fede", "whoami")
 	IsError(t, x.api(t, "GET", "/entries/999", nil, Lang("it")), 404, regexp.MustCompile(`non trovat`))
 	Match(t, x.cfg.token, `^org_`, "the saved token")
-	// (cli.json readable only by its user, 0600: the CLI's own file.)
-	IsError(t, x.srv.JSON(t, "POST", "/auth/token", map[string]any{"username": "fede", "password": "sbagliata", "name": "cli test"}, NoCookie, Lang("en"), ua),
+	IsError(t, x.srv.JSON(t, "POST", "/auth/token", map[string]any{"username": "fede", "password": "sbagliata", "name": "script test"}, NoCookie, Lang("en"), ua),
 		401, "Wrong credentials")
 }
 
 func (x *env) entries(t *testing.T) {
-	// org add 'flash fw #SCH-042 @rover' -d tomorrow --json
+	// A todo from the quick-bar text, due tomorrow.
 	id := x.apiOK(t, "POST", "/entries", map[string]any{"text": "flash fw #SCH-042 @rover !tomorrow", "today": today()}).Num("id")
-	// org show ID --json
 	e := x.apiOK(t, "GET", fmt.Sprintf("/entries/%v", id), nil)
 	Equal(t, e.Get("title"), "flash fw #SCH-042")
 	Equal(t, Pluck(e.Get("projects"), "tag"), []any{"rover"})
 	Equal(t, Pluck(e.Get("items"), "code"), []any{"SCH-042"})
 	True(t, e.Str("due") != "", "a due date")
 
-	// org due ID no
+	// No due date.
 	x.apiOK(t, "PATCH", fmt.Sprintf("/entries/%v", id), map[string]any{"due": "no", "today": today()})
-	// mv does not create projects (a typo must not invent one): org mv ID greenhouse finds no @greenhouse in /api/sync.
+	// A project is looked up in /api/sync before moving an entry to it (a typo must not invent one).
 	True(t, Find(x.sync(t).Get("projects"), "tag", "greenhouse") == nil, "@greenhouse not found")
-	// org proj add 'Greenhouse IoT' --tag greenhouse
 	x.apiOK(t, "POST", "/projects", map[string]any{"name": "Greenhouse IoT", "tag": "greenhouse"})
-	// org mv ID greenhouse: the other projects removed, the chosen one added.
+	// Moved to the project: the other projects removed, the chosen one added.
 	pid := num(Find(x.sync(t).Get("projects"), "tag", "greenhouse")["id"])
 	for _, p := range x.apiOK(t, "GET", fmt.Sprintf("/entries/%v", id), nil).List("projects") {
 		if pp := num(p.(map[string]any)["id"]); pp != pid {
@@ -97,13 +88,13 @@ func (x *env) entries(t *testing.T) {
 		}
 	}
 	x.apiOK(t, "POST", fmt.Sprintf("/entries/%v/projects", id), map[string]any{"project_id": pid})
-	// org done ID
+	// Done.
 	x.apiOK(t, "PATCH", fmt.Sprintf("/entries/%v", id), map[string]any{"done": true})
 	after := x.apiOK(t, "GET", fmt.Sprintf("/entries/%v", id), nil)
 	Equal(t, after.Get("due"), nil)
 	Equal(t, Pluck(after.Get("projects"), "tag"), []any{"greenhouse"})
 	True(t, after.Str("done_at") != "", "done")
-	// org ls (open todos and mails) and org ls --done, from /api/sync.
+	// Open todos and mails, and the done ones, from /api/sync.
 	entries := x.sync(t).Get("entries")
 	listed := func(done bool) bool {
 		return some(entries, func(e map[string]any) bool {
@@ -118,7 +109,7 @@ func (x *env) entries(t *testing.T) {
 func (x *env) documents(t *testing.T) {
 	src := []byte{0, 1, 2, 3, 255}
 	itemOf := func(code string) map[string]any { return Find(x.sync(t).Get("items"), "code", code) }
-	// org doc up SCH-042 fw_1.1.bin -V 1.1 --json: the kind from the extension (.bin: firmware).
+	// A document uploaded to SCH-042 with its version; the kind from the extension (.bin: firmware).
 	up := func(itemID any, kind, name string, data []byte, ctype, version string) float64 {
 		q := "kind=" + url.QueryEscape(kind) + "&name=" + url.QueryEscape(name)
 		if version != "" {
@@ -128,17 +119,16 @@ func (x *env) documents(t *testing.T) {
 	}
 	item := itemOf("SCH-042")
 	id := up(item["id"], "firmware", "fw_1.1.bin", src, "application/octet-stream", "1.1")
-	// org item show SCH-042 --json: the item and its documents from /api/sync.
+	// The item and its documents from /api/sync.
 	s := x.sync(t)
 	item = Find(s.Get("items"), "code", "SCH-042")
 	Equal(t, item["firmware"], "1.1")
 	itemDocs := filter(s.Get("docs"), func(d map[string]any) bool { return d["item_id"] == item["id"] })
-	// Status "being evaluated" (from the CLI as "evaluation"); an unknown status is refused.
-	x.apiOK(t, "PATCH", fmt.Sprintf("/items/%v", item["id"]), map[string]any{"status": "evaluation"}) // org item set SCH-042 -s evaluation
+	// Status "being evaluated" ("evaluation"); an unknown status is refused.
+	x.apiOK(t, "PATCH", fmt.Sprintf("/items/%v", item["id"]), map[string]any{"status": "evaluation"})
 	Equal(t, itemOf("SCH-042")["status"], "evaluation")
-	// (org item show prints it as "being evaluated": the CLI's label.)
 	Equal(t, x.call(t, "PATCH", fmt.Sprintf("/items/%v", item["id"]), map[string]any{"status": "whatever"}, Token(x.cfg.token)).Status, 400)
-	x.apiOK(t, "PATCH", fmt.Sprintf("/items/%v", item["id"]), map[string]any{"status": ""}) // org item set SCH-042 -s ok
+	x.apiOK(t, "PATCH", fmt.Sprintf("/items/%v", item["id"]), map[string]any{"status": ""})
 	Equal(t, itemDocs[0]["kind"], "firmware")
 
 	// Notes on the document: general ones first, then by page with the pin numbers; resolved ones only with --all.
@@ -168,12 +158,12 @@ func (x *env) documents(t *testing.T) {
 			q = n
 		}
 	}
-	Equal(t, q["quote"], "output voltage 12 V") // (org doc notes prints it as «output voltage 12 V»)
+	Equal(t, q["quote"], "output voltage 12 V")
 	Equal(t, decodeJSON(t, str(q["marks"])), marks)
 	bad := note(map[string]any{"text": "x", "page": 1, "x": 0.1, "y": 0.1, "quote": "x", "marks": [][]any{{0, 0.1, 0.1, 2, 0.1}}})
 	Equal(t, bad.Status, 400)
 
-	// 3D models: the point also has z (0..1 in the model's box). org doc up SCH-042 bracket.stl -k altro --json
+	// 3D models: the point also has z (0..1 in the model's box).
 	stl := []byte("solid bracket\nendsolid bracket\n")
 	mid := up(item["id"], "altro", "bracket.stl", stl, "application/octet-stream", "")
 	n3 := x.call(t, "POST", fmt.Sprintf("/docs/%v/notes", mid), map[string]any{"text": "M3 hole", "page": 1, "x": 0.2, "y": 0.4, "z": 1}, Token(x.cfg.token))
@@ -183,16 +173,16 @@ func (x *env) documents(t *testing.T) {
 	for _, n := range x.docNotes(t, mid, false).pinned {
 		got = append(got, []any{n["text"], n["x"], n["z"]})
 	}
-	Equal(t, got, [][]any{{"M3 hole", 0.3, 0.7}}) // (the CLI titles them "On the model" because z is set)
+	Equal(t, got, [][]any{{"M3 hole", 0.3, 0.7}})
 
-	// org doc rename ID 'relay firmware'; org doc get ID -o DIR: the name from Content-Disposition.
+	// Renamed, then downloaded: the name from Content-Disposition.
 	x.apiOK(t, "PATCH", fmt.Sprintf("/docs/%v", id), map[string]any{"label": "relay firmware"})
 	file := x.apiOK(t, "GET", fmt.Sprintf("/docs/%v/file", id), nil)
 	Equal(t, safeName(file.Header.Get("Content-Disposition"), "x"), "relay firmware.bin")
 	True(t, bytes.Equal(file.Bytes, src), "the file as uploaded")
 
 	// Download all: the item's files in a .zip, with the app's names; two equal names do not overwrite each other.
-	up(item["id"], "altro", "bracket.stl", stl, "application/octet-stream", "") // org doc up SCH-042 bracket.stl -k altro
+	up(item["id"], "altro", "bracket.stl", stl, "application/octet-stream", "")
 	zr := x.call(t, "GET", fmt.Sprintf("/items/%v/docs.zip", item["id"]), nil, Token(x.cfg.token))
 	Equal(t, zr.Status, 200)
 	Match(t, zr.Header.Get("Content-Disposition"), `SCH-042-documents\.zip`)
@@ -205,8 +195,8 @@ func (x *env) documents(t *testing.T) {
 
 type docNotes struct{ general, pinned []map[string]any }
 
-// docNotes is `org doc notes ID [--all] --json` (cmd-docs.js): the document's notes from /api/sync, the general ones by
-// time, the pinned ones by page, top to bottom, numbered as in the app.
+// docNotes are the document's notes from /api/sync (all: the resolved ones too), the general ones by time, the pinned
+// ones by page, top to bottom, numbered as in the app.
 func (x *env) docNotes(t *testing.T, doc float64, all bool) docNotes {
 	t.Helper()
 	shown := filter(x.sync(t).Get("docNotes"), func(n map[string]any) bool {
@@ -246,8 +236,7 @@ type jsonRaw string
 
 func (j jsonRaw) MarshalJSON() ([]byte, error) { return []byte(j), nil }
 
-// feedbackExport runs `organizer feedback-export DIR` on the server's data folder (the Go counterpart of
-// server/feedback-export.js, which the JS ran only with the Node server).
+// feedbackExport runs `organizer feedback-export DIR` on the server's data folder.
 func (x *env) feedbackExport(t *testing.T) string {
 	t.Helper()
 	out := filepath.Join(t.TempDir(), "fb")

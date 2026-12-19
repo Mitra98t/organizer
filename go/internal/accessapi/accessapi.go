@@ -1,5 +1,5 @@
-// Package accessapi: the access log, the usage and the API requests for whoever runs the instance (port of
-// server/access-api.js; see packages access and usage).
+// Package accessapi: the access log, the usage and the API requests for whoever runs the instance (see packages
+// access and usage).
 package accessapi
 
 import (
@@ -86,7 +86,7 @@ func init() {
 		return map[string]any{"days": days, "since": since, "users": users}
 	}, api.NoWS)
 
-	// API requests: with a token (CLI, bots, Thunderbird) and without login (refused, nonexistent endpoints,
+	// API requests: with a token (scripts, agents, Thunderbird) and without login (refused, nonexistent endpoints,
 	// logins), newest first; who = token | anon, errors = 1 only those that ended with an error. With a summary per
 	// token (7 days) and of the requests without login (24 hours: how many, from how many addresses, the most
 	// frequent ones).

@@ -1,13 +1,13 @@
 package misc
 
-// A fake computer that has connected folders: what `org files run` (cli/lib/foldershare.js, cli/lib/cmd-files.js) did
-// for test/folders.test.js, written after go/internal/folders/PROTOCOL.md. It serves real folders of the disk with the
+// A fake computer that has connected folders, as the desktop app runs it (native/src-tauri/src/computer.rs), written
+// after go/internal/folders/PROTOCOL.md. It serves real folders of the disk with the
 // computer's own rules (whatever the server asks): only what is really inside the folder (links resolved and
 // checked), no hidden or system files, reads in pieces checked against the size and time the server saw, writes that
 // never overwrite, read only refusing to write, and "Connect a folder" from the app with a window replaced by a
 // channel (choice).
 //
-// The streams start again whenever its folders change (the CLI looked every 4 s), as the CLI's did.
+// The streams start again whenever its folders change.
 
 import (
 	"bufio"
@@ -45,7 +45,7 @@ const (
 
 var hidden = regexp.MustCompile(`(?i)^(\.|~\$|@eaDir$|#recycle$|\$RECYCLE\.BIN$|System Volume Information$|Thumbs\.db$|desktop\.ini$)`)
 
-// pcFolder is what the computer keeps of a folder (folders.json for the CLI): the path never leaves it.
+// pcFolder is what the computer keeps of a folder: the path never leaves it.
 type pcFolder struct {
 	ID      float64
 	Name    string
@@ -124,7 +124,7 @@ func (pc *computer) local() []pcFolder {
 	return append([]pcFolder{}, pc.folders...)
 }
 
-// names are the names of the folders kept here (the CLI's folders.json).
+// names are the names of the folders kept here.
 func (pc *computer) names() []string {
 	var out []string
 	for _, f := range pc.local() {
@@ -175,7 +175,7 @@ func tooMuch(real string) bool {
 	return real == "/" || real == h || strings.HasPrefix(h, real+string(filepath.Separator))
 }
 
-// connectFolder registers a folder in a workspace and keeps it here (cmd-files.js connectFolder).
+// connectFolder registers a folder in a workspace and keeps it here.
 func (pc *computer) connectFolder(ctx context.Context, ws float64, real, name string, write bool) (map[string]any, error) {
 	st, v, err := pc.call(ctx, "POST", "/folders", ws, map[string]any{"name": name, "host": pc.host, "write": write})
 	if err != nil {
@@ -189,7 +189,8 @@ func (pc *computer) connectFolder(ctx context.Context, ws float64, real, name st
 	return r, nil
 }
 
-// connect is `org files connect DIR [--name NAME] [--read-only]`, in the workspace of the token's user.
+// connect connects a folder of this computer (by its path, with a name, read only or not), in the workspace of the
+// token's user.
 func (pc *computer) connect(dir, name string, write bool) (map[string]any, error) {
 	real, err := filepath.EvalSymlinks(dir)
 	if err == nil {
@@ -222,7 +223,7 @@ func (pc *computer) connect(dir, name string, write bool) (map[string]any, error
 	return pc.connectFolder(ctx, ws, real, name, write)
 }
 
-// disconnect is `org files disconnect NAME`: out of Organizer and of this computer.
+// disconnect takes a folder (by name or id) out of Organizer and of this computer.
 func (pc *computer) disconnect(name string) error {
 	for _, f := range pc.local() {
 		if strings.EqualFold(f.Name, name) || fmt.Sprint(f.ID) == name {
@@ -237,7 +238,7 @@ func (pc *computer) disconnect(name string) error {
 	return fmt.Errorf("No folder of this computer called %s", name)
 }
 
-// ---------- running: `org files run` ----------
+// ---------- running ----------
 
 // run keeps the folders connected and waits for the app's "Connect a folder", until kill.
 func (pc *computer) run() {
@@ -311,7 +312,7 @@ func events(body io.Reader, fn func(typ string, data map[string]any) bool) {
 	}
 }
 
-// serve keeps the stream of a workspace's folders open and answers its jobs (foldershare.js serve).
+// serve keeps the stream of a workspace's folders open and answers its jobs.
 func (pc *computer) serve(ctx context.Context, ws float64, list []pcFolder) {
 	ids := make([]string, len(list))
 	for i, f := range list {
@@ -346,7 +347,7 @@ func (pc *computer) serve(ctx context.Context, ws float64, list []pcFolder) {
 	}
 }
 
-// waitForPicks is this computer, ready for the app's "Connect a folder" (cmd-files.js waitForPicks).
+// waitForPicks is this computer, ready for the app's "Connect a folder".
 func (pc *computer) waitForPicks(ctx context.Context) {
 	var mu sync.Mutex
 	var open struct {
@@ -387,7 +388,7 @@ func (pc *computer) waitForPicks(ctx context.Context) {
 	}
 }
 
-// choose: the folder chosen in the window takes its own name, or "name (2)" when it is taken (cmd-files.js choose).
+// choose: the folder chosen in the window takes its own name, or "name (2)" when it is taken.
 func (pc *computer) choose(win context.Context, job map[string]any) map[string]any {
 	ws, _ := job["workspace"].(float64)
 	write, _ := job["write"].(bool)
@@ -442,7 +443,7 @@ func (pc *computer) choose(win context.Context, job map[string]any) map[string]a
 	return map[string]any{"folder": r["id"], "name": r["name"]}
 }
 
-// ---------- the answers (foldershare.js answer) ----------
+// ---------- the answers ----------
 
 type problem string
 

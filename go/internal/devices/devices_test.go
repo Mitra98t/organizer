@@ -263,7 +263,7 @@ func TestApprovalNeedsARecentLogin(t *testing.T) {
 		t.Errorf("with the password: %d %v", st, v)
 	}
 	// An API token cannot approve devices.
-	_, tok := fede.Obj("POST", "/api/tokens", map[string]any{"name": "cli"})
+	_, tok := fede.Obj("POST", "/api/tokens", map[string]any{"name": "script"})
 	_, state = s.NewDevice("tablet")
 	if st, _ := s.WithToken(tok["token"].(string)).Obj("POST", "/api/devices/approve", map[string]any{"code": state["code"], "password": pw}); st != 403 {
 		t.Errorf("approve with a token: %d", st)
@@ -427,15 +427,15 @@ func TestRevokingEndsSessionsAndTokens(t *testing.T) {
 func TestTokensComeFromAnApprovedDevice(t *testing.T) {
 	s := apitest.StartDevices(t)
 	fede := s.Setup("fede", pw)
-	// The CLI with the password: only as a device (hello, paired from the app).
-	cli, state := s.NewDevice("cli")
+	// A program with the password: only as a device (hello, paired from the app).
+	script, state := s.NewDevice("script")
 	fede.Obj("POST", "/api/devices/approve", map[string]any{"code": state["code"]})
-	st, tok := cli.Obj("POST", "/api/auth/token", map[string]any{"username": "fede", "password": pw, "name": "cli"})
+	st, tok := script.Obj("POST", "/api/auth/token", map[string]any{"username": "fede", "password": pw, "name": "script"})
 	if st != 200 || tok["token"] == nil {
-		t.Fatalf("token from the paired CLI: %d %v", st, tok)
+		t.Fatalf("token from the paired program: %d %v", st, tok)
 	}
-	if d := accounts.Acc.Get("SELECT device_id FROM api_tokens WHERE name = 'cli'").Int("device_id"); d == 0 {
-		t.Error("the CLI's token has no device")
+	if d := accounts.Acc.Get("SELECT device_id FROM api_tokens WHERE name = 'script'").Int("device_id"); d == 0 {
+		t.Error("the program's token has no device")
 	}
 	// A token cannot make tokens, nor log in as a device.
 	if st, _ := s.WithToken(tok["token"].(string)).Obj("POST", "/api/tokens", map[string]any{"name": "x"}); st != 403 {
@@ -593,8 +593,7 @@ func TestNames(t *testing.T) {
 		"Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:133.0) Gecko/20100101 Firefox/133.0":                                      "Firefox on macOS",
 		"Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/604.1": "Safari on iOS",
 		"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36 Edg/131.0":     "Edge on Windows",
-		"organizer-cli/0.35.0": "CLI",
-		"":                     "Device",
+		"": "Device",
 	} {
 		if got := devices.NameFromAgent(ua); got != want {
 			t.Errorf("%q: %q, want %q", ua, got, want)

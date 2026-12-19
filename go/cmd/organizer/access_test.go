@@ -1,7 +1,6 @@
 package main
 
-// Port of test/access.test.js: logins, failed attempts, blocks and refused tokens, seen only by whoever runs the
-// instance. The parts that need the entries (POST /api/entries, GET /api/entries/:id) run once that module is in.
+// The access log: logins, failed attempts, blocks and refused tokens, seen only by whoever runs the instance.
 
 import (
 	"fmt"

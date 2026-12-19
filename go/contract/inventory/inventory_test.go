@@ -2,7 +2,6 @@ package inventory
 
 // Contract: inventory (items, alternative codes, assemblies, categories, quantities), projects, the items' history,
 // versions and releases, documents (files and links, revisions, downloads, kinds) and the notes on them.
-// (test/contract-inventory.test.js)
 
 import (
 	"encoding/json"
@@ -351,7 +350,7 @@ func TestInventory(t *testing.T) {
 		// Deleted: to the trash, restored.
 		Equal(t, req(t, "DELETE", f("/docs/%v", other), nil).Status, 204)
 		True(t, docOf(other) == nil, "the document is out of the sync")
-		// In the trash it is out of reach, its file too (0.35.0-rc.4).
+		// In the trash it is out of reach, its file too.
 		IsError(t, req(t, "GET", f("/docs/%v/file", other), nil), 404, "Document not found")
 		IsError(t, req(t, "PATCH", f("/docs/%v", other), map[string]any{"label": "x"}), 404, "Document not found")
 		tr := Find(req(t, "GET", "/trash", nil).Get("docs"), "id", other)

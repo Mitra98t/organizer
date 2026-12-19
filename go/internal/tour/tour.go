@@ -1,4 +1,4 @@
-// Package tour is the Organizer tour (port of server/tour.js): a demo workspace of your own ("Organizer tour"),
+// Package tour is the Organizer tour: a demo workspace of your own ("Organizer tour"),
 // full of fake content, on which the app shows its parts one step at a time (public/js/tour.js). You can write in
 // it; at the end it is deleted with a click. It also has two fake people (Anna and Luca) who exist only in that
 // workspace: they have no account and receive nothing. The content is created in the language of whoever starts
@@ -30,7 +30,7 @@ import (
 	"organizer/internal/util"
 )
 
-// NewThread is maildata.js newThread(ownerId, subject, at): a new mail conversation (in a topic of its own) whose
+// NewThread is mail.NewThread(w, ownerID, subject, at): a new mail conversation (in a topic of its own) whose
 // last activity is at; its id. The mail package sets it (it imports what the tour imports, so the tour cannot
 // import it). Until then the tour has no mail conversations: the delivery mail's messages and the received mail
 // are left out.
@@ -87,7 +87,7 @@ func samplePdf(tr func(string) string) []byte {
 }
 
 // jsHypot is V8's Math.hypot (finite values): scaled by the largest, summed with Kahan's compensation, so a normal
-// is divided by the same length as in Node, to the last bit.
+// is divided by the same length as in JavaScript, to the last bit.
 func jsHypot(xs ...float64) float64 {
 	top := 0.0
 	for _, x := range xs {
@@ -146,7 +146,7 @@ func sampleStl() []byte {
 		u := v3{b[0] - a[0], b[1] - a[1], b[2] - a[2]}
 		w := v3{c[0] - a[0], c[1] - a[1], c[2] - a[2]}
 		// float64(…) rounds each product, as JavaScript does: without it Go may fuse a*b - c*d into one instruction
-		// (FMA, on arm64) and a normal that is 0 in Node comes out as 1e-19.
+		// (FMA, on arm64) and a normal that is 0 in JavaScript comes out as 1e-19.
 		n := v3{float64(u[1]*w[2]) - float64(u[2]*w[1]), float64(u[2]*w[0]) - float64(u[0]*w[2]), float64(u[0]*w[1]) - float64(u[1]*w[0])}
 		l := jsHypot(n[0], n[1], n[2])
 		if l == 0 {

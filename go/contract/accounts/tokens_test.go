@@ -1,9 +1,5 @@
 package accounts
 
-// The one test of test/bots.test.js that ran against the Go server and talks to it over HTTP. The others were the
-// Node server's bots (skipped with Go: the personal agents replace them, go/internal/agents) or unit tests of the
-// Node CLI's modules (cli/lib/cmd-agent.js: botStreak, explainRefs), which go away with the CLI.
-
 import (
 	"fmt"
 	"testing"
@@ -11,12 +7,12 @@ import (
 	. "organizer/contract"
 )
 
-func TestBots(t *testing.T) {
+func TestTokensAndTopicShares(t *testing.T) {
 	t.Parallel()
 	srv := Start(t, Opts{})
 
-	t.Run("tokens of a person can be bound to one workspace too", func(t *testing.T) {
-		// A second workspace (in the JS file the first test made it).
+	t.Run("tokens of a person can be bound to one workspace", func(t *testing.T) {
+		// A second workspace.
 		if len(srv.JSON(t, "GET", "/me", nil).List("workspaces")) < 2 {
 			a := srv.JSON(t, "GET", "/me", nil).Get("workspace", "id")
 			srv.JSON(t, "POST", "/workspaces", map[string]any{"name": "Lab B"})
@@ -35,8 +31,6 @@ func TestBots(t *testing.T) {
 		Equal(t, srv.JSON(t, "GET", "/sync", nil, Token(free), WS(b)).Status, 200)
 	})
 
-	// In the JS file a bot's test (skipped with Go): sharing a whole topic is not about bots, and nothing else
-	// covered it on the Go server. Here with a person, anna, in the bot's place: the same assertions.
 	t.Run("a whole mail topic shared: all its conversations, also those that join it later", func(t *testing.T) {
 		annaP := srv.AddUser(t, "anna")
 		anna := Cookie(annaP.Cookie)

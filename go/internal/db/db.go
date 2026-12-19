@@ -1,16 +1,14 @@
-// Package db: the SQLite databases (port of server/db.js). accounts.db holds users, sessions and workspaces (see
-// package accounts); each workspace has its own data file (organizer.db for the first, ws-<id>.db for the others),
-// all in DATA_DIR. The schema and the migrations are the Node server's, verbatim, and the version is kept in the same
-// place (PRAGMA user_version), so the Node and the Go server can open the same data folder.
+// Package db: the SQLite databases. accounts.db holds users, sessions and workspaces (see package accounts); each
+// workspace has its own data file (organizer.db for the first, ws-<id>.db for the others), all in DATA_DIR. The
+// version of a schema is PRAGMA user_version (see Schema).
 //
-// The API mirrors node:sqlite's synchronous one: Exec, Get, All panic on errors (like Node throws), and the router
-// turns the panic into the JSON error (a constraint failure becomes 409, as in index.js).
+// Exec, Get, All panic on errors, and the router turns the panic into the JSON error (a constraint failure becomes
+// 409).
 //
-// Node used a single connection per file, one request at a time; here each file has a pool of connections, so
-// requests run in parallel: reads go on during a write (WAL), writers wait for each other (busy_timeout). A
-// transaction holds one connection: everything in it must go through the Q it hands out (or the request's WS,
-// which follows its transaction by itself). Writing through the pool while a transaction of the same request is
-// open waits for that very transaction and fails after busy_timeout.
+// Each file has a pool of connections, so requests run in parallel: reads go on during a write (WAL), writers wait
+// for each other (busy_timeout). A transaction holds one connection: everything in it must go through the Q it hands
+// out (or the request's WS, which follows its transaction by itself). Writing through the pool while a transaction
+// of the same request is open waits for that very transaction and fails after busy_timeout.
 package db
 
 import (
@@ -31,7 +29,7 @@ import (
 )
 
 // Q is what runs SQL: a database (*DB, the pool), a transaction, a workspace scope (*WS). Arguments are positional
-// (?) or, with a single P, named ($uid in the SQL, P{"uid": 1}), like node:sqlite's .run(...) and .run({ uid }).
+// (?) or, with a single P, named ($uid in the SQL, P{"uid": 1}).
 type Q interface {
 	Exec(query string, args ...any) Result
 	Get(query string, args ...any) *Row
@@ -41,7 +39,7 @@ type Q interface {
 // P holds named parameters: P{"uid": 3} binds $uid (also :uid and @uid).
 type P map[string]any
 
-// Result of Exec: node:sqlite's { changes, lastInsertRowid }.
+// Result of Exec: the rows changed and the last inserted rowid.
 type Result struct {
 	Changes      int64
 	LastInsertID int64
@@ -58,7 +56,7 @@ func (e *Error) Unwrap() error { return e.Err }
 
 var constraintRe = regexp.MustCompile(`(?i)constraint`)
 
-// IsConstraint: a SQLite error whose message mentions a constraint (index.js: ERR_SQLITE_ERROR + /constraint/i).
+// IsConstraint: a SQLite error whose message mentions a constraint.
 func IsConstraint(err error) bool {
 	var se *sqlite.Error
 	return errors.As(err, &se) && constraintRe.MatchString(err.Error())
@@ -73,7 +71,7 @@ type DB struct {
 }
 
 // OpenSqlite opens a file of DATA_DIR (or an absolute path) with the server's pragmas: WAL, foreign keys, 5 seconds
-// of patience when another writer holds the lock. Transactions start with BEGIN IMMEDIATE (like tx() in db.js).
+// of patience when another writer holds the lock. Transactions start with BEGIN IMMEDIATE.
 func OpenSqlite(file string) *DB {
 	path := file
 	if !filepath.IsAbs(path) {
@@ -109,9 +107,8 @@ type runner interface {
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
 }
 
-// bindArgs converts the arguments as node:sqlite would see them: a P becomes named parameters, integral numbers
-// are bound as integers (Node binds every number as a double; SQLite stores them the same in INTEGER columns),
-// booleans as 1/0, NaN as NULL.
+// bindArgs converts the arguments: a P becomes named parameters, integral numbers (JSON's float64 too) are bound as
+// integers, booleans as 1/0, NaN as NULL.
 func bindArgs(args []any) []any {
 	if len(args) == 1 {
 		if p, ok := args[0].(P); ok {
@@ -291,7 +288,7 @@ func CloseAll() {
 	}
 }
 
-// UploadDir makes sure DATA_DIR/uploads exists (db.js creates it when loaded).
+// EnsureDirs makes sure DATA_DIR/uploads exists.
 func EnsureDirs() {
 	if err := os.MkdirAll(config.UploadDir, 0o755); err != nil {
 		panic(err)

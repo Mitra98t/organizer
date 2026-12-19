@@ -1,7 +1,7 @@
 package webjs
 
 // The names of the inventory's versions: the app proposes the next one with public/js/semver.js, the server makes it
-// with internal/history (BumpTag, its port). The same tags must give the same name.
+// with internal/history (BumpTag). The same tags must give the same name.
 
 import (
 	"encoding/json"
@@ -31,7 +31,7 @@ func TestSemverAsTheApp(t *testing.T) {
 			json.Unmarshal(got, &js)
 			goBump := bump
 			if bump == "" {
-				goBump = "minor" // the JS default
+				goBump = "minor" // semver.js's default
 			}
 			if g := history.BumpTag(tags, goBump); g != js {
 				t.Errorf("bumpTag(%q, %q): app %q, server %q", tags, bump, js, g)

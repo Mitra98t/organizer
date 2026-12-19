@@ -2,7 +2,7 @@ package misc
 
 // Out of reach once gone: a document in the trash is not downloaded, the number of a mail topic or conversation
 // deleted for good is never given to a new one (links like #/t/12 would lead elsewhere). And the server's messages
-// speak the request's language. (test/ids.test.js)
+// speak the request's language.
 
 import (
 	"fmt"

@@ -11,9 +11,9 @@ import (
 	_ "organizer/internal/history"
 )
 
-// Two people change items at the same moment: each change is written in the history with its own author. Node served
-// one request at a time; here requests run in parallel, and without the workspace's writer (db.WS.Locking) one
-// request's flush could take the other's items and sign them.
+// Two people change items at the same moment: each change is written in the history with its own author. Requests
+// run in parallel, and without the workspace's writer (db.WS.Locking) one request's flush could take the other's
+// items and sign them.
 func TestAuthorsOfParallelChanges(t *testing.T) {
 	s := apitest.Start(t)
 	fede := s.Setup("fede", "test-password")

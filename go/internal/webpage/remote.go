@@ -1,13 +1,13 @@
-// Package webpage: web pages and PDFs from external links (port of server/webpage.js and server/remote.js).
+// Package webpage: web pages and PDFs from external links.
 //
-// remote.js: PDFs from external links (e.g. datasheets on a distributor's site): the browser cannot read them
+// remote.go: PDFs from external links (e.g. datasheets on a distributor's site): the browser cannot read them
 // directly from another domain, so the server downloads them and passes them to the viewer.
 // Protections: only http/https to public addresses (the server must not become a way to reach machines on the local
 // network, unless REMOTE_ALLOW_LAN=1), redirects re-checked one by one, limited time and size, PDFs only.
 //
-// One protection more than Node: the connection goes to the very addresses that were checked. Node looked the name up
-// to check it and fetch() looked it up again to connect, so a name answering first with a public address and then
-// with 127.0.0.1 (DNS rebinding) got through; here the checked addresses are pinned for the connection.
+// The connection goes to the very addresses that were checked: looking the name up again to connect would let a name
+// answering first with a public address and then with 127.0.0.1 (DNS rebinding) through, so the checked addresses
+// are pinned for the connection.
 package webpage
 
 import (
@@ -38,8 +38,8 @@ const (
 
 func maxBytesDefault() int64 { return int64(config.RemoteMaxMB * 1048576) }
 
-// IsPrivate: an address of the local network, of this machine or not meant for the internet. remote.js isPrivate()
-// for IPv4; for IPv6 also what Node's string checks let through: multicast, site-local, and the IPv4 addresses
+// IsPrivate: an address of the local network, of this machine or not meant for the internet; for IPv6 also
+// multicast, site-local, and the IPv4 addresses
 // carried inside IPv6 (IPv4-compatible ::a.b.c.d, NAT64 64:ff9b::/96, 6to4 2002::/16) when that IPv4 is private.
 func IsPrivate(ip netip.Addr) bool {
 	ip = ip.Unmap() // ::ffff:a.b.c.d is the IPv4 address
@@ -101,7 +101,7 @@ type checked struct {
 	addrs []netip.Addr
 }
 
-// CheckURL is remote.js checkUrl(): the address parsed, http/https without credentials, its name resolved, and no
+// CheckURL: the address parsed, http/https without credentials, its name resolved, and no
 // private address among the results (unless REMOTE_ALLOW_LAN=1). The addresses are kept for the connection.
 func CheckURL(raw string) checked {
 	u := ParseURL(raw, nil)
@@ -111,8 +111,7 @@ func CheckURL(raw string) checked {
 	if (u.Scheme != "http" && u.Scheme != "https") || u.Username != "" || u.Password != "" {
 		util.Fail(400, "Only http/https links are allowed")
 	}
-	// Node gave url.hostname to dns.lookup, which does not understand "[::1]" (an IPv6 address in a link was never
-	// reachable there); without the brackets it is the address itself, checked like the others.
+	// An IPv6 address in a link ("[::1]"): without the brackets it is the address itself, checked like the others.
 	name := strings.TrimSuffix(strings.TrimPrefix(u.Hostname(), "["), "]")
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -146,7 +145,7 @@ type Fetched struct {
 }
 
 // pinnedClient connects only to the addresses checked for the name (each tried in turn), never to what a second
-// lookup would say. No proxy from the environment (Node's fetch used none) and no redirects followed by itself.
+// lookup would say. No proxy from the environment and no redirects followed by itself.
 func pinnedClient(c checked) (*http.Client, *http.Transport) {
 	port := c.url.Port
 	if port == "" {
@@ -175,8 +174,8 @@ func pinnedClient(c checked) (*http.Client, *http.Transport) {
 	}, tr
 }
 
-// why is the reason Node gave in "The site does not answer ({why})": its fetch said "fetch failed" for anything
-// that went wrong on the network, "terminated" when the body broke off.
+// why is the reason in "The site does not answer ({why})": "timed out", otherwise fallback ("fetch failed" for
+// anything that went wrong on the network, "terminated" when the body broke off).
 func why(ctx context.Context, err error, fallback string) string {
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) || errors.Is(err, context.DeadlineExceeded) {
 		return "timed out"
@@ -184,7 +183,7 @@ func why(ctx context.Context, err error, fallback string) string {
 	return fallback
 }
 
-// FetchPublic is remote.js fetchPublic(): downloads a public http/https address, redirects followed one by one (each
+// FetchPublic downloads a public http/https address, redirects followed one by one (each
 // checked again), limited time and size.
 func FetchPublic(raw string, o FetchOpts) Fetched {
 	if o.Accept == "" {
@@ -236,7 +235,7 @@ func FetchPublic(raw string, o FetchOpts) Fetched {
 		}
 		next := ParseURL(loc, target.url)
 		if next == nil {
-			panic(errors.New("Invalid URL: " + loc)) // new URL(loc, url) threw a TypeError: a 500 in Node too
+			panic(errors.New("Invalid URL: " + loc)) // a Location that is no address: a 500
 		}
 		target = CheckURL(next.Href())
 	}

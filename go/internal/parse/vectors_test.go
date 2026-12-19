@@ -13,14 +13,14 @@ import (
 )
 
 // testdata/vectors.json: inputs and what the JavaScript parser (public/js/parse.js, the web app's) answers to them.
-// TestJSParserAnswersTheVectors runs that parser (in goja, no Node) and checks it still answers that; TestVectors
-// checks that the port answers the same. After a change to the parser, or new inputs (add them with any "out"):
+// TestJSParserAnswersTheVectors runs that parser (in goja) and checks it still answers that; TestVectors
+// checks that the Go parser answers the same. After a change to the parser, or new inputs (add them with any "out"):
 //
 //	UPDATE_PARSE_VECTORS=1 go test -run TestJSParserAnswersTheVectors ./internal/parse
 //
-// writes the JavaScript parser's answers, then TestVectors says what the port must change. Inputs on which
+// writes the JavaScript parser's answers, then TestVectors says what the Go parser must change. Inputs on which
 // JavaScript answers NaN-NaN-NaN ("!constructor": the names of Object's prototype found among the date words) are
-// left out: the port does not reproduce that.
+// left out: the Go parser does not reproduce that.
 const vectorsFile = "testdata/vectors.json"
 
 type vector struct {
@@ -129,7 +129,7 @@ func TestJSParserAnswersTheVectors(t *testing.T) {
 	if err := json.Unmarshal(data, &v); err != nil {
 		t.Fatal(err)
 	}
-	// Each function as the JS test called it (test/parse-vectors.test.js, compute()), in the file's order.
+	// Each function as called on its cases, in the file's order.
 	funcs := []struct{ name, call string }{
 		{"parseQuick", `p.parseQuick(c.text, { today: c.today, kind: c.kind })`},
 		{"parseDate", `p.parseDate(c.tok, c.base, { past: c.past })`},

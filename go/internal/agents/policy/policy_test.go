@@ -73,19 +73,6 @@ func TestApprovals(t *testing.T) {
 	}
 }
 
-func TestFromBot(t *testing.T) {
-	p := FromBot(map[string]any{"approvals": "ask", "maxPerHour": 50.0}, perms.Perms{"voci": "write", "mail": "none"}, "owner-own")
-	if p.Scope != "owner-own" || p.MaxPerHour != 50 || !p.NeedsApproval("write") || p.Areas["mail"] != "none" || p.Areas["chat"] != "write" {
-		t.Errorf("ask: %+v", p)
-	}
-	if p := FromBot(map[string]any{"approvals": "all"}, nil, "own"); p.NeedsApproval("delete") || p.MaxPerHour != 200 {
-		t.Errorf("all: %+v", p)
-	}
-	if p := FromBot(map[string]any{}, nil, "owner"); !p.NeedsApproval("delete") || p.NeedsApproval("write") {
-		t.Errorf("edits (default): %+v", p)
-	}
-}
-
 func TestRules(t *testing.T) {
 	r := ParseRules(`{"crossOwner":"off","areasMax":{"mail":"none"}}`)
 	if r.CrossOwner != "off" || !r.Channels || r.MaxAgentsPerPerson != 5 || r.AreasMax["mail"] != "none" || r.AreasMax["voci"] != "write" {

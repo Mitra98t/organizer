@@ -1,9 +1,9 @@
 package misc
 
 // Web pages: link documents with their saved copy, against a small local site (the server runs with
-// REMOTE_ALLOW_LAN=1, otherwise it would refuse 127.0.0.1), and uploaded .html pages. (test/webpage.test.js: its first
-// tests called server/webpage.js and server/remote.js directly; their Go counterparts are in go/internal/webpage:
-// clean_contract_test.go (cleaning, cards), remote_test.go TestCheckURL (local network, only http) and TestRunToken.)
+// REMOTE_ALLOW_LAN=1, otherwise it would refuse 127.0.0.1), and uploaded .html pages. The cleaning and the checks
+// of addresses are tested in go/internal/webpage: clean_contract_test.go (cleaning, cards), remote_test.go
+// TestCheckURL (local network, only http) and TestRunToken.
 
 import (
 	"fmt"

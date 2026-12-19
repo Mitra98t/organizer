@@ -56,12 +56,12 @@ func init() {
 			util.Fail(404, "Not a member of this workspace")
 		}
 		targetID := int64(target)
-		isBot := accounts.IsAgentKind(accounts.GetAccount(targetID).Str("kind"))
-		if isBot && b.Truthy("is_admin") {
-			util.Fail(400, "A bot cannot be admin")
+		isAgent := accounts.GetAccount(targetID).Str("kind") == "agent"
+		if isAgent && b.Truthy("is_admin") {
+			util.Fail(400, "An agent cannot be admin")
 		}
-		if isBot && b.Truthy("reset_password") {
-			util.Fail(400, "Bots have no password: give them a new token")
+		if isAgent && b.Truthy("reset_password") {
+			util.Fail(400, "Agents have no password: give them a new token")
 		}
 		if b.Has("is_admin") {
 			if targetID == c.User.ID && !b.Truthy("is_admin") && accounts.AdminCount(wsID) == 1 {
@@ -85,15 +85,15 @@ func init() {
 			default:
 				util.Fail(400, "Invalid permissions")
 			}
-			// A bot never manages the agents (not even its own).
-			if m, ok := p.(map[string]any); ok && isBot {
+			// An agent never manages the agents (not even its own).
+			if m, ok := p.(map[string]any); ok && isAgent {
 				cp := map[string]any{}
 				for k, v := range m {
 					cp[k] = v
 				}
 				cp["agenti"] = "none"
 				p = cp
-			} else if _, ok := p.([]any); ok && isBot {
+			} else if _, ok := p.([]any); ok && isAgent {
 				p = map[string]any{"agenti": "none"}
 			}
 			accounts.SetPerms(wsID, targetID, p)
@@ -117,7 +117,7 @@ func init() {
 		return nil
 	}, api.AuthAdmin)
 
-	// Removes the person from the workspace (their account and other workspaces stay); a bot is deleted with it.
+	// Removes the person from the workspace (their account and other workspaces stay); an agent is deleted with it.
 	api.Route("DELETE", "/api/admin/users/:id", func(c *api.Ctx) any {
 		ws := activeWs(c)
 		target := util.Num(c.Params["id"])

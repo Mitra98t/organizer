@@ -3,7 +3,6 @@ package entries
 // Contract: entries (todos, mails, notes). Created from the quick-bar text, which the server interprets (#CODE @project
 // !date +person ++person +all >contact ^ID t: m: n:), changed, done, with updates, projects, dependencies, offline
 // creation (client_id), the archive, the links between things ([[kind:ID]], /api/refs, backlinks).
-// (test/contract-entries.test.js)
 
 import (
 	"fmt"

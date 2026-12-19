@@ -6,10 +6,9 @@ import (
 	"errors"
 )
 
-// WS is the workspace a piece of work runs in, with its database: what Node did with withWorkspace() and the `db`
-// proxy (AsyncLocalStorage). The router gives each request its own (api.Ctx.WS); background work makes one with
-// Workspace(). Its queries go to the open transaction when there is one (Tx), otherwise to the pool, so helper
-// functions can take a *WS and work inside or outside a transaction, as Node's did with `db`.
+// WS is the workspace a piece of work runs in, with its database. The router gives each request its own
+// (api.Ctx.WS); background work makes one with Workspace(). Its queries go to the open transaction when there is one
+// (Tx), otherwise to the pool, so helper functions can take a *WS and work inside or outside a transaction.
 // A WS belongs to one goroutine (one request).
 type WS struct {
 	ID   int64
@@ -17,9 +16,9 @@ type WS struct {
 	db   *DB
 	tx   *sql.Tx
 	// Locking (the router's scope of a request): from its first write the request holds the workspace's writer
-	// until Release, after the history has been written. Node served one request at a time, so what a request
-	// changed in the items (item_dirty) was written in the history with its author; with requests in parallel another
-	// request's flush could take those items and give them its own author. Reads never wait, and a request waits
+	// until Release, after the history has been written: what a request changed in the items (item_dirty) is
+	// written in the history with its author, while with requests writing in parallel another request's flush could
+	// take those items and give them its own author. Reads never wait, and a request waits
 	// only once it starts writing (an upload's body is read before).
 	Locking bool
 	holding bool
@@ -41,10 +40,10 @@ func (w *WS) Release() {
 	}
 }
 
-// Workspace opens (and migrates, the first time) the workspace's database: withWorkspace(ws, …) in Node.
+// Workspace opens (and migrates, the first time) the workspace's database.
 func Workspace(id int64, file string) *WS { return &WS{ID: id, File: file, db: OpenDataDB(file)} }
 
-// ErrNoWorkspace is Node's "No active workspace for this operation": a route without a workspace that touched the
+// ErrNoWorkspace: a route without a workspace that touched the
 // workspace's data.
 var ErrNoWorkspace = errors.New("No active workspace for this operation")
 
@@ -86,7 +85,7 @@ func (w *WS) DB() *DB {
 // InTx: a transaction is open.
 func (w *WS) InTx() bool { return w != nil && w.tx != nil }
 
-// Tx is db.js tx(): fn runs in a transaction (BEGIN IMMEDIATE) and everything that goes through w in the meantime
+// Tx: fn runs in a transaction (BEGIN IMMEDIATE) and everything that goes through w in the meantime
 // is part of it. Committed when fn returns, rolled back when it panics. A transaction inside another fails, as in
 // SQLite ("cannot start a transaction within a transaction").
 func (w *WS) Tx(fn func()) {

@@ -1,8 +1,7 @@
 package feedback
 
-// Export (feedback-export.js): the feedback into a folder, one per subfolder (feedback.md + the images), to review
-// it from the terminal or hand it to whoever fixes the app. `make feedback` runs the Node script for now; the
-// binary's subcommands (cli.js) will call this.
+// Export: the feedback into a folder, one per subfolder (feedback.md + the images), to review it from the terminal
+// or hand it to whoever fixes the app (`organizer feedback-export`, `make feedback`).
 
 import (
 	"fmt"
@@ -17,7 +16,7 @@ import (
 
 var unsafeName = regexp.MustCompile(`[^\w.\-]+`)
 
-// Export writes the open feedback (all: the resolved ones too) into out, emptied first; the message Node printed.
+// Export writes the open feedback (all: the resolved ones too) into out, emptied first; the message to print.
 func Export(out string, all bool) (string, error) {
 	if err := os.RemoveAll(out); err != nil {
 		return "", err

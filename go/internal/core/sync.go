@@ -28,7 +28,7 @@ func GetUser(w *db.WS, id any) *db.Row {
 	return u
 }
 
-// ReadKey is the chat read marker (chatdata.js readKey): it changes without notifications (it only concerns the
+// ReadKey is the chat read marker: it changes without notifications (it only concerns the
 // reader), so it is part of the sync ETag.
 func ReadKey(w *db.WS, uid int64) int64 {
 	return w.Get("SELECT COALESCE(SUM(read_id), 0) AS n FROM chat_reads WHERE user_id = ?", uid).Int("n")

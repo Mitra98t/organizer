@@ -1,4 +1,4 @@
-// Package feedback: feedback about the app (port of server/feedback.js and server/feedback-export.js). Anyone
+// Package feedback: feedback about the app. Anyone
 // reports a bug or an idea, with text and screenshots; page, version and browser are added automatically. Whoever
 // runs the instance (admin of the first workspace, see accounts.IsOwner) reviews them on the app's Feedback page,
 // or from the terminal (Export, `make feedback`).
@@ -58,7 +58,7 @@ func nullID(id int64) any {
 }
 
 func init() {
-	// As Node when feedback.js was loaded: the folder is there from the start.
+	// The folder is there from the start.
 	api.Startup("feedback", func() { os.MkdirAll(Dir(), 0o755) })
 
 	api.Route("POST", "/api/feedback", func(c *api.Ctx) any {
@@ -78,7 +78,7 @@ func init() {
 	api.Route("POST", "/api/feedback/:id/files", func(c *api.Ctx) any {
 		f := getFeedback(c.Params["id"])
 		created, ok := util.ParseISO(f.Str("created_at"))
-		// An unreadable date is NaN in Node: the hour is then never over.
+		// An unreadable date: the hour is never over.
 		if f.Int("user_id") != c.User.ID || (ok && time.Since(created) > time.Hour) {
 			util.Fail(403, "You cannot add files to this feedback")
 		}

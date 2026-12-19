@@ -383,7 +383,7 @@ A bridge to Telegram: follow `/api/events`, on each `change` read `/api/chat?aft
 
 ## Devices
 
-**Approved devices** (the design: [design/DEVICES.md](design/DEVICES.md)). With the feature on, a server answers only the devices its people approved: a password alone is not enough. On for a new instance, off for one already in use until its owner turns it on; `DEVICES=off` in the server's environment turns it off whatever the setting says (a server reachable only at home, or the way back in). `organizer devices [on | off | approve CODE USER]` does the same from the server's terminal.
+**Approved devices** (the design: [design/DEVICES.md](design/DEVICES.md)). With the feature on, a server answers only the devices its people approved: a password alone is not enough. On for a new instance; its owner turns it off or on from the app; `DEVICES=off` in the server's environment turns it off whatever the setting says (a server reachable only at home, or the way back in). `organizer devices [on | off | approve CODE USER]` does the same from the server's terminal.
 
 A **device** (a browser, an app install, a program that paired itself) is known by a secret the server gives it in the cookie `dev` (`HttpOnly; SameSite=Strict`, `Secure` over HTTPS, 400 days, renewed once a day while in use); the server keeps only its hash. A device that is not approved reaches only:
 
@@ -393,8 +393,8 @@ A **device** (a browser, an app install, a program that paired itself) is known 
 
 Everything else → `403 {"error": "Device not approved", "device": "pending"}` (`"revoked"` for a revoked device): no login, no setup (after the first account), no invite, no API, not even the app's files. Before the first account nothing is closed (the setup's device becomes the first approved one).
 
-- **Sessions** work only on the approved device of their own person, and only on the device they were made on (a session from before the feature is bound to the first approved device of its person that uses it). Logging in on a device approved for someone else → `403 This device is not approved for this account`.
-- **Tokens** (`Authorization: Bearer`) skip the device cookie: the token is the credential. They are made only from an approved device (`POST /api/tokens` from the app; `POST /api/auth/token` from a program that paired itself like a browser: hello, code approved in the app, then the call with its `dev` cookie), are listed under it and stop working when it is revoked. Tokens made before the feature are listed under the first approved device of their person.
+- **Sessions** work only on the approved device of their own person, and only on the device they were made on (a session made while the feature was off is bound to the first approved device of its person that uses it). Logging in on a device approved for someone else → `403 This device is not approved for this account`.
+- **Tokens** (`Authorization: Bearer`) skip the device cookie: the token is the credential. They are made only from an approved device (`POST /api/tokens` from the app; `POST /api/auth/token` from a program that paired itself like a browser: hello, code approved in the app, then the call with its `dev` cookie), are listed under it and stop working when it is revoked. Tokens made while the feature was off are listed under the first approved device of their person.
 - **Throttling**: `hello` 30 per address every 15 minutes; wrong pairing codes (and wrong passwords when approving) 5 per approving device and per address every 15 minutes → `429`.
 - **Access log** events: `device_hello`, `device_paired`, `device_refused` (counted as failed), `device_revoked`. **Security notifications** (kind `security`): a device added, a device revoked, many wrong codes, a device waiting for an admin's OK.
 
@@ -417,9 +417,7 @@ Everything else → `403 {"error": "Device not approved", "device": "pending"}` 
 
 ## Agents
 
-**Personal agents** (design: `docs/design/AGENTS.md`) took the place of the bots of 0.34 and 0.35: the server turned
-those into agents (below, *From the bots*), and the old endpoints (`/api/bots…`, `/api/admin/bots…`, `/api/admin/bot-tasks…`)
-answer `410` with the path that replaces them.
+**Personal agents** (design: `docs/design/AGENTS.md`).
 
 An **agent** is an account of kind `agent` in one workspace, with exactly one **owner** (a person, `owner_id`). It has
 no password, only tokens bound to its workspace, it can be mentioned (`+claude`) and assigned things, and
@@ -502,24 +500,9 @@ the owner's runner looks for work, the times that went by without a run are reco
 task (started at the latest missed time, its `runner` the computer that looked, its summary how many times were
 missed, within the last week).
 
-`GET /api/agents/runner/import` → `{agents}`: the settings that 0.34 kept for the computer that ran the caller's bots
-(folders `dirs`, `programs`, `engine`, `engineCommand`, `model`, `effort`, `web`, `sessionMinutes`, `prompt`…), from
-`agents-runner-import.json` in the data folder, only for the caller's agents still theirs in this workspace; the app's
-runner imports them.
-
 `/api/sync` has `agents` (as `GET /api/agents`, without tokens), `agentTasks` (the tasks one sees, `schedule` as an
 object), `agentLinks` (`status`: `pending`, `active`, `suspended`; `owner_id`: the agent's owner), `agentRules` and
 `agentApprovals` (the requests waiting for one's answer; for an agent, its own).
-
-**From the bots.** On its first start on data of 0.35 or older the server turns every bot into an agent: its owner (who made it, otherwise
-the workspace's first admin), its policy (areas from its permissions; approvals `ask` → `approve: [write, delete,
-share]`, `edits` → `[delete]`, `all` → `[]`; `maxPerHour` kept; scope from its access to its owner's things: `sees` →
-`owner`, `created` → `owner-own`, none → `own`), links already consented with the people it answered (`callers`) and
-whose things it saw (`bot_access`), its scheduled tasks as tasks with a schedule on its owner's board, its description
-from the first paragraph of its instructions, its tokens kept. What concerned only the computer that ran it (folders,
-programs, engine, MCP servers, web, sessions, chat settings, instructions) goes to `agents-runner-import.json` in the
-data folder (readable by the server's user only), for the desktop app's runner. The bots' endpoints answer `410` with
-the new path.
 
 ## MCP
 

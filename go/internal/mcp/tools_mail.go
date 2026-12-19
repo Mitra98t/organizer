@@ -12,7 +12,7 @@ import (
 
 // Mail: conversations read as the app shows them (the person's own, and those shared with them; an agent its owner's
 // by its scope), and drafts. Nobody sends mail from here: a draft is a mail entry, shared with whoever sends it from
-// their mail client (an agent's with its owner: 0.35.0-rc.3's hand-over, the conversation becomes the sender's).
+// their mail client (an agent's with its owner: handed over, the conversation becomes the sender's).
 
 func init() {
 	register(&Tool{

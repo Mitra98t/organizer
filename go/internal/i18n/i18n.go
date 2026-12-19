@@ -1,4 +1,4 @@
-// Package i18n: server texts in the language of whoever asks (port of server/i18n.js). The code is written in
+// Package i18n: server texts in the language of whoever asks. The code is written in
 // English; it.json maps each English text to Italian. Placeholders in braces: TrIn("it", "Item {code} not found",
 // M{"code": code}). A placeholder whose name starts with _ is itself translated: TrIn("it", "the {_area} area",
 // M{"_area": "Inventory"}).
@@ -6,7 +6,7 @@
 //   - texts generated during a request (default subjects, log lines…) use the request's language (api.Ctx.Tr);
 //   - notifications and other texts for someone else use that person's language (users.lang, see notify).
 //
-// it.json is the catalog, edited by hand (it began as the Node server's locales/it.js, merged in once).
+// it.json is the catalog, edited by hand.
 package i18n
 
 import (
@@ -72,7 +72,7 @@ func TrIn(lang, s string, vars map[string]any) string {
 	return fill(lang, plain(s), vars)
 }
 
-// LangOf is the language of a request: the app and the CLI send X-Lang; otherwise the browser's Accept-Language.
+// LangOf is the language of a request: the app sends X-Lang; otherwise the browser's Accept-Language.
 func LangOf(r *http.Request) string {
 	x := strings.ToLower(r.Header.Get("X-Lang"))
 	for _, l := range LANGS {

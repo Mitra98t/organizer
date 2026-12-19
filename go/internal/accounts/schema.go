@@ -2,41 +2,70 @@ package accounts
 
 import "organizer/internal/db"
 
-// The schema of accounts.db: the migrations of server/accounts.js, verbatim and in the same order, versioned with
-// PRAGMA user_version as in Node. Do not change released ones, add new ones at the end (in Go only, from now on).
-var MIGRATIONS = []db.Migration{
-	{SQL: `
-  CREATE TABLE users (
+// The schema of accounts.db. A new one is made by the baseline, the schema as it was at version 20 (Organizer 0.36);
+// an accounts.db of an earlier version is refused (db.RunMigrations). Changes go in Migrations, at the end, one version
+// each: a released one is never changed. Update testdata/schema.txt with them (UPDATE_SCHEMA=1 go test
+// ./internal/accounts).
+var Schema = db.Schema{
+	Name:    "accounts.db",
+	Version: 20,
+	Baseline: `
+  -- Accounts: people (kind 'person') and agents (kind 'agent': no password, only tokens; owner_id the person
+  -- responsible, workspace_id the only workspace it is in, description, vendor a label, policy as JSON, paused). A
+  -- person's username is unique among people, an agent's in its workspace. mail_addresses: the Thunderbird
+  -- identities' addresses; mail_ignore: contacts not to suggest; mail_backfill_at: the extension loaded the last
+  -- month; onboarded_at: the tour's invitation seen; lang: the interface language. agent_dir, agent_model,
+  -- agent_effort, agent_conf: unused (0.34's bots).
+  CREATE TABLE "users" (
     id INTEGER PRIMARY KEY,
-    username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    username TEXT NOT NULL COLLATE NOCASE,
     name TEXT NOT NULL DEFAULT '',
     pass TEXT NOT NULL,
     last_workspace_id INTEGER,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    mail_addresses TEXT NOT NULL DEFAULT '[]',
+    onboarded_at TEXT,
+    mail_backfill_at TEXT,
+    mail_ignore TEXT NOT NULL DEFAULT '[]',
+    lang TEXT NOT NULL DEFAULT 'en',
+    kind TEXT NOT NULL DEFAULT 'person',
+    owner_id INTEGER REFERENCES users ON DELETE SET NULL,
+    workspace_id INTEGER REFERENCES workspaces ON DELETE CASCADE,
+    agent_dir TEXT,
+    agent_model TEXT,
+    agent_effort TEXT,
+    agent_conf TEXT,
+    description TEXT NOT NULL DEFAULT '',
+    vendor TEXT NOT NULL DEFAULT '',
+    policy TEXT,
+    paused INTEGER NOT NULL DEFAULT 0
   );
+  CREATE UNIQUE INDEX users_person_name ON users(username COLLATE NOCASE) WHERE kind NOT IN ('bot', 'agent');
+  CREATE UNIQUE INDEX users_agent_name ON users(username COLLATE NOCASE, workspace_id) WHERE kind IN ('bot', 'agent');
+
+  -- file: its database in DATA_DIR (organizer.db for the first, ws-<id>.db); tour_of: that person's demo workspace
+  -- of the tour; agent_rules: the ceiling the admins set for every agent (JSON, NULL = the defaults).
   CREATE TABLE workspaces (
     id INTEGER PRIMARY KEY,
     name TEXT NOT NULL,
     file TEXT NOT NULL UNIQUE,
     created_by INTEGER REFERENCES users ON DELETE SET NULL,
     created_at TEXT NOT NULL,
-    deleted_at TEXT
+    deleted_at TEXT,
+    tour_of INTEGER REFERENCES users ON DELETE CASCADE,
+    agent_rules TEXT
   );
+
+  -- perms: the member's permissions per area (JSON, see public/js/perms.js), NULL = everything.
   CREATE TABLE memberships (
     workspace_id INTEGER NOT NULL REFERENCES workspaces ON DELETE CASCADE,
     user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
     role TEXT NOT NULL CHECK (role IN ('admin', 'member')),
     created_at TEXT NOT NULL,
+    perms TEXT,
     PRIMARY KEY (workspace_id, user_id)
   );
   CREATE INDEX memberships_user ON memberships(user_id);
-  CREATE TABLE sessions (
-    token_hash TEXT PRIMARY KEY,
-    user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
-    workspace_id INTEGER REFERENCES workspaces ON DELETE SET NULL,
-    created_at TEXT NOT NULL,
-    last_seen TEXT NOT NULL
-  );
   CREATE TABLE invites (
     code TEXT PRIMARY KEY,
     workspace_id INTEGER NOT NULL REFERENCES workspaces ON DELETE CASCADE,
@@ -46,9 +75,21 @@ var MIGRATIONS = []db.Migration{
     used_by INTEGER REFERENCES users ON DELETE SET NULL,
     used_at TEXT
   );
-  `},
-	// Tokens for the CLI and external programs (bots, scripts): sent as "Authorization: Bearer ...".
-	{SQL: `
+
+  -- ip and agent: of the last use; device_id: the device it was made on (it dies with it).
+  CREATE TABLE sessions (
+    token_hash TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+    workspace_id INTEGER REFERENCES workspaces ON DELETE SET NULL,
+    created_at TEXT NOT NULL,
+    last_seen TEXT NOT NULL,
+    ip TEXT NOT NULL DEFAULT '',
+    agent TEXT NOT NULL DEFAULT '',
+    device_id INTEGER REFERENCES devices ON DELETE CASCADE
+  );
+
+  -- Tokens (Authorization: Bearer). workspace_id: the only workspace it works in (NULL = all of the person's);
+  -- last_agent: the program that used it last; device_id: the device it was made on.
   CREATE TABLE api_tokens (
     id INTEGER PRIMARY KEY,
     user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
@@ -56,18 +97,43 @@ var MIGRATIONS = []db.Migration{
     token_hash TEXT NOT NULL UNIQUE,
     hint TEXT NOT NULL,
     created_at TEXT NOT NULL,
-    last_used_at TEXT
+    last_used_at TEXT,
+    workspace_id INTEGER REFERENCES workspaces ON DELETE CASCADE,
+    last_agent TEXT NOT NULL DEFAULT '',
+    device_id INTEGER REFERENCES devices ON DELETE CASCADE
   );
   CREATE INDEX api_tokens_user ON api_tokens(user_id);
-  `},
-	// Members' permissions per area (JSON, see public/js/perms.js); NULL = full access.
-	{SQL: `
-  ALTER TABLE memberships ADD COLUMN perms TEXT;
-  `},
-	// Inbox passed on by the Thunderbird extension (server/thunderbird.js): personal, only whoever receives it sees
-	// it, in any workspace. thread_ws/thread_entry: the Organizer mail it belongs to.
-	// mail_addresses: the addresses of the Thunderbird identities (for "reply all" without oneself).
-	{SQL: `
+
+  -- Approved devices (package devices, docs/design/DEVICES.md): a browser or an app install, known by the sha256 of
+  -- its secret (the dev cookie); user_id NULL while nobody has claimed it. The pairing code is never stored:
+  -- code_hash finds the device, which works the code out from its secret and code_nonce.
+  CREATE TABLE devices (
+    id INTEGER PRIMARY KEY,
+    secret_hash TEXT NOT NULL UNIQUE,
+    user_id INTEGER REFERENCES users ON DELETE CASCADE,
+    name TEXT NOT NULL DEFAULT '',
+    platform TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'revoked')),
+    code_hash TEXT,
+    code_nonce TEXT,
+    code_expires TEXT,
+    approved_by INTEGER REFERENCES users ON DELETE SET NULL,
+    approved_at TEXT,
+    created_at TEXT NOT NULL,
+    last_seen TEXT,
+    last_ip TEXT NOT NULL DEFAULT '',
+    last_country TEXT NOT NULL DEFAULT ''
+  );
+  CREATE INDEX devices_user ON devices(user_id);
+  CREATE INDEX devices_code ON devices(code_hash);
+
+  -- The instance's own switches: devices (on/off), devices_admin_ok.
+  CREATE TABLE instance_settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  );
+
+  -- Unused: the inbox of 0.14 and earlier, since moved into the conversations of each workspace.
   CREATE TABLE mail_inbox (
     id INTEGER PRIMARY KEY,
     user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
@@ -87,35 +153,9 @@ var MIGRATIONS = []db.Migration{
     UNIQUE (user_id, message_id)
   );
   CREATE INDEX mail_inbox_user ON mail_inbox(user_id, date);
-  ALTER TABLE users ADD COLUMN mail_addresses TEXT NOT NULL DEFAULT '[]';
-  `},
-	// Feedback about the app (bugs, ideas) with screenshots: reviewed by whoever runs the instance (server/feedback.js).
-	{SQL: `
-  CREATE TABLE feedback (
-    id INTEGER PRIMARY KEY,
-    user_id INTEGER REFERENCES users ON DELETE SET NULL,
-    workspace_id INTEGER,
-    text TEXT NOT NULL,
-    page TEXT NOT NULL DEFAULT '',
-    version TEXT NOT NULL DEFAULT '',
-    client TEXT NOT NULL DEFAULT '',
-    status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'done')),
-    created_at TEXT NOT NULL,
-    resolved_at TEXT
-  );
-  CREATE TABLE feedback_files (
-    id INTEGER PRIMARY KEY,
-    feedback_id INTEGER NOT NULL REFERENCES feedback ON DELETE CASCADE,
-    stored TEXT NOT NULL,
-    name TEXT NOT NULL,
-    mime TEXT NOT NULL,
-    size INTEGER NOT NULL,
-    created_at TEXT NOT NULL
-  );
-  `},
-	// Notifications (server/notify.js): mentions, incoming mail, channel messages. They belong to the person, in every
-	// workspace (workspace_id says where the url leads). push_subs: the devices to send them to with the app closed.
-	{SQL: `
+
+  -- A person's notifications, in every workspace (workspace_id: where url leads); push_subs: the devices to send
+  -- them to with the app closed.
   CREATE TABLE notifications (
     id INTEGER PRIMARY KEY,
     user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
@@ -139,30 +179,31 @@ var MIGRATIONS = []db.Migration{
     origin TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL
   );
-  `},
-	// Organizer tour (server/tour.js): onboarded_at = the invitation has been seen (existing users do not get it);
-	// tour_of = that person's demo workspace.
-	{SQL: `
-  ALTER TABLE users ADD COLUMN onboarded_at TEXT;
-  UPDATE users SET onboarded_at = created_at;
-  ALTER TABLE workspaces ADD COLUMN tour_of INTEGER REFERENCES users ON DELETE CASCADE;
-  `},
-	// Mail by topic: mail_backfill_at = the Thunderbird extension has loaded the last month (NULL = to do at the next
-	// connection, also for existing users: mail starts over).
-	{SQL: `
-  ALTER TABLE users ADD COLUMN mail_backfill_at TEXT;
-  `},
-	// "To save" contacts not to suggest: whole addresses or parts (noreply, @shop.example, a name), per person.
-	{SQL: `
-  ALTER TABLE users ADD COLUMN mail_ignore TEXT NOT NULL DEFAULT '[]';
-  `},
-	// Interface language of the person (en, it): sent by the app with every request, used for what is written to
-	// them later (notifications).
-	{SQL: `
-  ALTER TABLE users ADD COLUMN lang TEXT NOT NULL DEFAULT 'en';
-  `},
-	// Access log (server/access.js): logins, failed attempts, tokens; kept for a year.
-	{SQL: `
+
+  -- Feedback about the app, with screenshots, for whoever runs the instance.
+  CREATE TABLE feedback (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER REFERENCES users ON DELETE SET NULL,
+    workspace_id INTEGER,
+    text TEXT NOT NULL,
+    page TEXT NOT NULL DEFAULT '',
+    version TEXT NOT NULL DEFAULT '',
+    client TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'done')),
+    created_at TEXT NOT NULL,
+    resolved_at TEXT
+  );
+  CREATE TABLE feedback_files (
+    id INTEGER PRIMARY KEY,
+    feedback_id INTEGER NOT NULL REFERENCES feedback ON DELETE CASCADE,
+    stored TEXT NOT NULL,
+    name TEXT NOT NULL,
+    mime TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    created_at TEXT NOT NULL
+  );
+
+  -- Logins, failed attempts, tokens; kept a year.
   CREATE TABLE access_log (
     id INTEGER PRIMARY KEY,
     at TEXT NOT NULL,
@@ -174,10 +215,8 @@ var MIGRATIONS = []db.Migration{
     agent TEXT NOT NULL DEFAULT ''
   );
   CREATE INDEX access_log_at ON access_log(at);
-  `},
-	// Usage (server/usage.js): per person and day, the sections opened (views) and the changes saved (writes) in each
-	// area, never the contents; the sessions keep the address and the browser of their last use.
-	{SQL: `
+
+  -- Per person and day: the sections opened and the changes saved in each area, never the contents.
   CREATE TABLE usage_daily (
     user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
     day TEXT NOT NULL,
@@ -189,12 +228,9 @@ var MIGRATIONS = []db.Migration{
     PRIMARY KEY (user_id, day, area)
   );
   CREATE INDEX usage_daily_day ON usage_daily(day);
-  ALTER TABLE sessions ADD COLUMN ip TEXT NOT NULL DEFAULT '';
-  ALTER TABLE sessions ADD COLUMN agent TEXT NOT NULL DEFAULT '';
-  `},
-	// API requests (server/usage.js): one line for each request made with a token (CLI, bots, Thunderbird), kept 90
-	// days; and per person and day how many requests the app and the tokens made, and how many ended in an error.
-	{SQL: `
+
+  -- Each request made with a token, kept 90 days; request_daily: per person and day, the requests of the app and of
+  -- tokens, and how many failed.
   CREATE TABLE api_log (
     id INTEGER PRIMARY KEY,
     at TEXT NOT NULL,
@@ -218,84 +254,8 @@ var MIGRATIONS = []db.Migration{
     errors INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (user_id, day)
   );
-  `},
-	// Bots (server/bots.js): accounts used by a program (an AI assistant, a script) that take part in the workspace
-	// like a person. kind 'bot': no password, only tokens; owner_id = the person responsible for it.
-	// Tokens bound to a workspace (workspace_id): with them nothing outside that workspace can be reached. NULL = the
-	// person's tokens of before, valid in all their workspaces.
-	{SQL: `
-  ALTER TABLE users ADD COLUMN kind TEXT NOT NULL DEFAULT 'person';
-  ALTER TABLE users ADD COLUMN owner_id INTEGER REFERENCES users ON DELETE SET NULL;
-  ALTER TABLE api_tokens ADD COLUMN workspace_id INTEGER REFERENCES workspaces ON DELETE CASCADE;
-  ALTER TABLE api_tokens ADD COLUMN last_agent TEXT NOT NULL DEFAULT '';
-  `},
-	{Own: botsPerWorkspace},
-	// v7: where a bot's agent works on the computer that runs it (Settings → Permissions); NULL = a folder of its own.
-	{SQL: `
-  ALTER TABLE users ADD COLUMN agent_dir TEXT;
-  `},
-	// v8: the Claude model and effort of a bot's agent (Settings → Permissions); NULL = Claude Code's default.
-	{SQL: `
-  ALTER TABLE users ADD COLUMN agent_model TEXT;
-  ALTER TABLE users ADD COLUMN agent_effort TEXT;
-  `},
-	// v9: the rest of a bot's agent settings (Settings → Agents), as JSON: its folders, the programs it may run, the web,
-	// the MCP servers, its limits, paused. See server/bots.js (agentConf).
-	{SQL: `
-  ALTER TABLE users ADD COLUMN agent_conf TEXT;
-  `},
-	// v10: personal agents (package agents, docs/design/AGENTS.md). kind 'agent' (the bots of 0.34, converted by
-	// agentsFrom034), always with an owner; description (what it is for, shown to its owner's other agents), vendor
-	// (claude, codex, qwen…: a label), policy (JSON, package agents/policy: what it may do), paused. The agents'
-	// usernames are unique per workspace like the bots' were. workspaces.agent_rules: the ceiling its admins set for
-	// every agent (JSON; NULL = the defaults). agent_conf stays, unread, for a rollback to 0.35.
-	{SQL: `
-  ALTER TABLE users ADD COLUMN description TEXT NOT NULL DEFAULT '';
-  ALTER TABLE users ADD COLUMN vendor TEXT NOT NULL DEFAULT '';
-  ALTER TABLE users ADD COLUMN policy TEXT;
-  ALTER TABLE users ADD COLUMN paused INTEGER NOT NULL DEFAULT 0;
-  ALTER TABLE workspaces ADD COLUMN agent_rules TEXT;
-  DROP INDEX users_person_name;
-  DROP INDEX users_bot_name;
-  CREATE UNIQUE INDEX users_person_name ON users(username COLLATE NOCASE) WHERE kind NOT IN ('bot', 'agent');
-  CREATE UNIQUE INDEX users_agent_name ON users(username COLLATE NOCASE, workspace_id) WHERE kind IN ('bot', 'agent');
-  `, Step: agentsFrom034},
-	// v11 (Go only): approved devices (package devices, docs/design/DEVICES.md). A device is a browser or an app
-	// install, known by the sha256 of its secret (the `dev` cookie); user_id is NULL while nobody has claimed it.
-	// The pairing code is never stored: code_hash finds the device, and the device itself recomputes the code from
-	// its secret and code_nonce (see devices.codeOf). Sessions and API tokens remember the device they were made on
-	// and die with it. instance_settings: the instance's own switches (key → value), here `devices` (on/off) and
-	// `devices_admin_ok` (every new device also needs an admin's OK).
-	{SQL: `
-  CREATE TABLE devices (
-    id INTEGER PRIMARY KEY,
-    secret_hash TEXT NOT NULL UNIQUE,
-    user_id INTEGER REFERENCES users ON DELETE CASCADE,
-    name TEXT NOT NULL DEFAULT '',
-    platform TEXT NOT NULL DEFAULT '',
-    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'revoked')),
-    code_hash TEXT,
-    code_nonce TEXT,
-    code_expires TEXT,
-    approved_by INTEGER REFERENCES users ON DELETE SET NULL,
-    approved_at TEXT,
-    created_at TEXT NOT NULL,
-    last_seen TEXT,
-    last_ip TEXT NOT NULL DEFAULT '',
-    last_country TEXT NOT NULL DEFAULT ''
-  );
-  CREATE INDEX devices_user ON devices(user_id);
-  CREATE INDEX devices_code ON devices(code_hash);
-  ALTER TABLE sessions ADD COLUMN device_id INTEGER REFERENCES devices ON DELETE CASCADE;
-  ALTER TABLE api_tokens ADD COLUMN device_id INTEGER REFERENCES devices ON DELETE CASCADE;
-  CREATE TABLE IF NOT EXISTS instance_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-  `, Step: func(q db.Q) {
-		// On for a new instance (nobody to lock out yet), off for one already in use until its owner turns it on from
-		// the app (their people would otherwise be locked out without warning).
-		v := "off"
-		if q.Get("SELECT COUNT(*) AS n FROM users").Int("n") == 0 {
-			v = "on"
-		}
-		q.Exec("INSERT OR IGNORE INTO instance_settings (key, value) VALUES ('devices', ?)", v)
-	}},
+
+  -- Approved devices are on for a new instance: nobody to lock out yet.
+  INSERT INTO instance_settings (key, value) VALUES ('devices', 'on');
+  `,
 }

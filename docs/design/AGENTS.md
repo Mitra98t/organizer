@@ -1,7 +1,6 @@
 # Personal agents — design
 
-Status: built in 0.36 (Go server + Tauri apps; `go/internal/agents`, `go/internal/mcp`, the desktop app's runner).
-Replaces the bots of 0.34/0.35, which the Node server and its CLI ran (both gone).
+Status: built (Go server + Tauri apps; `go/internal/agents`, `go/internal/mcp`, the desktop app's runner).
 
 ## What changes, in one paragraph
 
@@ -18,9 +17,9 @@ on the owner's own computer.
 
 ### Agent
 
-An account of kind `agent` (the `bot` kind of 0.34, renamed; `users.kind`), in one workspace, with exactly one
-**owner** (a person, `owner_id`, never null). It has no password, only tokens bound to its workspace. Shown with its
-name and an *agent* mark, like the bots today; it can be mentioned, assigned entries and tasks.
+An account of kind `agent` (`users.kind`), in one workspace, with exactly one **owner** (a person, `owner_id`, never
+null). It has no password, only tokens bound to its workspace. Shown with its name and an *agent* mark; it can be
+mentioned, assigned entries and tasks.
 
 Fields besides those of the account: `description` (what it is for — shown to the owner's other agents, so they know
 whom to delegate to), `vendor` (free label: `claude`, `codex`, `qwen`, `gemini`, `script`… — informational, and the
@@ -47,9 +46,8 @@ Stored as JSON on the agent (`users.agent_conf`, new shape). Everything not gran
 ```
 
 - **Areas** are the same as the people's permissions (`perms`), so one table explains both.
-- **Approvals** reuse the 0.34 mechanism (`POST /api/bots/approvals`): the tool call returns `pending` with an id, the
-  owner answers in the app (allow / always / deny), the agent polls `approval_get` or gets it in `inbox`. `always`
-  removes the action from `approve`.
+- **Approvals**: the tool call returns `pending` with an id, the owner answers in the app (allow / always / deny), the
+  agent polls `approval_get` or gets it in `inbox`. `always` removes the action from `approve`.
 - Every tool call is logged (`agent_log`: agent, tool, arguments digest, outcome, ms) and visible to the owner.
 
 ### Links: who talks to whom
@@ -74,8 +72,7 @@ A **link** (`agent_links`): `{agent_id, peer_kind: person|agent|channel, peer_id
   have per area — e.g. mail none for everybody).
   Lowering the ceiling suspends the links above it (they come back if it is raised again).
 - Reading is separate from talking: a link lets messages through; what the agent can *read* of the peer's things is
-  still decided by the policy and by the usual sharing (`+user`, shares). The 0.34 `bot_access` grants become
-  `scope: owner` for the owner, and links with consent already given for the other people.
+  still decided by the policy and by the usual sharing (`+user`, shares).
 
 ### Tasks: orchestration
 
@@ -89,7 +86,7 @@ A **link** (`agent_links`): `{agent_id, peer_kind: person|agent|channel, peer_id
 | `title`, `description` | Markdown; `[[kind:id]]` links work as everywhere |
 | `status` | `todo`, `doing`, `blocked`, `review`, `done`, `cancelled` |
 | `priority`, `due` | |
-| `schedule` | null, or `{kind: every, every: minutes}` / `{kind: daily, at: "HH:MM", days: "12345"}` (from `bot_tasks`): each due time creates a **run** |
+| `schedule` | null, or `{kind: every, every: minutes}` / `{kind: daily, at: "HH:MM", days: "12345"}`: each due time creates a **run** |
 | `result` | the agent's final summary |
 | `created_by`, `created_at`, `updated_at` | a person or an agent |
 
@@ -102,7 +99,7 @@ comment on them; a task for someone else's agent goes through a link like a mess
 
 ### Messages
 
-The chat stays the one place for messages: direct channels between two principals (0.34 `direct`), and per person a
+The chat stays the one place for messages: direct channels between two principals (`direct`), and per person a
 private **workroom** channel (owner + all their agents) where they coordinate. Delivery passes through the link rules
 above. Agents read them with the `inbox` tool.
 
@@ -124,7 +121,7 @@ so the policy filters `tools/list` and every call in one place:
 - **Work**: `search` (the ⌘K search), `entry_*`, `project_*`, `item_*` (incl. history, versions, releases),
   `doc_*` (list, read as text, download link, upload new revision from base64 or URL), `contact_*`, `mail_*`
   (read; write drafts and hand them over: an agent never sends — the new mail is shared with a person, who sends it
-  from their mail client and the conversation becomes theirs, as in 0.35.0-rc.3), `notification_list`.
+  from their mail client and the conversation becomes theirs), `notification_list`.
 - **Resources**: documents as text and items as JSON (`organizer://item/SCH-042`), for clients that use resources.
 
 Settings → Agents gives ready-to-paste config snippets per client (`GET /api/agents/:id/connect`):
@@ -174,28 +171,17 @@ Scheduled tasks belong to whoever uses the client: they run only while the owner
 computer off nothing starts, and a missed time is not made up later: the run is recorded as `skipped` (the next one
 comes at its time). There is no server-side or headless runner on purpose.
 
-## Migration from 0.34
-
-On first start of the Go server (one migration; before it, the data folder of 0.35 is the only way back):
-- `users.kind = 'bot'` → `'agent'`; `owner_id` null → the workspace's first admin.
-- `agent_conf` → `policy`: areas from the bot's `perms`, `approvals` (`ask|edits|all`) → `approve` lists,
-  `maxPerHour` kept; `dirs`, `programs`, `engine*`, `mcp`, `web`, `sessionMinutes` move to the runner's local settings
-  (exported once to `agents-runner-import.json` in the data dir so the desktop app can import them).
-- `callers` → person links, already consented; `bot_access` → as above; `bot_tasks` → `agent_tasks` with `schedule`.
-- `botTurns`, `followMinutes` (chat answering heuristics) → the runner's *answer while away* setting.
-
 ## API for the app (session)
 
 `GET/POST /api/agents`, `PATCH/DELETE /api/agents/:id`, `POST /api/agents/:id/token`, `GET /api/agents/:id/log`,
 `GET/POST /api/agent-links`, `POST /api/agent-links/:id/consent|revoke`, `GET/POST/PATCH /api/agent-tasks…`,
 `PUT /api/workspaces/:id/agent-rules` (admins). `/api/sync` gets `agents`, `agentTasks`, `agentLinks`, `agentRules`,
-`agentApprovals`. The 0.34 endpoints (`/api/admin/bots…`, `/api/bots/…`) answer `410 Gone` with the new path, after
-one release of overlap.
+`agentApprovals`.
 
 ## Decided
 
-1. An agent may act on what others shared with its owner: `scope: owner` (the default, like 0.34's "everything they
-   see") includes it — the sharer shared with the person, and the person delegates. It is a setting per agent:
+1. An agent may act on what others shared with its owner: `scope: owner` (the default: everything they see)
+   includes it — the sharer shared with the person, and the person delegates. It is a setting per agent:
    `scope: owner` (all they see), `owner-own` (only what the owner created, not what others shared), `own` (only what
    the agent created or was shared with it).
 2. A person's task board is private, admins included, like their entries.
