@@ -102,12 +102,12 @@ The native app (`native/`) is built and published by GitHub Actions (`.github/wo
 |---|---|
 | `TAURI_SIGNING_PRIVATE_KEY` | the content of `~/.organizer-keys/updater.key` (the updater's private key; its public key is in `native/src-tauri/tauri.conf.json`) |
 | `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | the content of `~/.organizer-keys/updater.password` |
-| `ANDROID_KEYSTORE_BASE64` | the Android keystore in base64. For now the debug key of the Mac that built the APKs installed on the phones: `base64 -i ~/.android/debug.keystore \| pbcopy` |
-| `ANDROID_KEYSTORE_PASSWORD` | `android` (the debug keystore's) |
-| `ANDROID_KEY_ALIAS` | `androiddebugkey` |
-| `ANDROID_KEY_PASSWORD` | `android` (optional: the keystore's password when missing) |
+| `ANDROID_KEYSTORE_BASE64` | the app's Android keystore in base64: `base64 -i ~/.organizer-keys/android-release.p12 \| pbcopy` |
+| `ANDROID_KEYSTORE_PASSWORD` | its password (`~/.organizer-keys/android-release.password`) |
+| `ANDROID_KEY_ALIAS` | `organizer` |
+| `ANDROID_KEY_PASSWORD` | the same password (optional: the keystore's when missing) |
 
-Keep a copy of `~/.organizer-keys/` somewhere safe (a password manager, an encrypted disk): **without the updater key no installed app accepts an update any more** (a new key means installing the apps again by hand). The Android keystore must stay the same for the same reason; moving to a real release key later means one uninstall on every phone (`native/README.md`, *The signing key*). Without these secrets the workflow stops with a message instead of publishing apps that cannot update.
+Keep a copy of `~/.organizer-keys/` somewhere safe (a password manager, an encrypted disk): **without the updater key no installed app accepts an update any more** (a new key means installing the apps again by hand). The Android keystore must stay the same for the same reason: an APK signed by another key does not install over the app. Without these secrets the workflow stops with a message instead of publishing apps that cannot update.
 
 **Every release.**
 

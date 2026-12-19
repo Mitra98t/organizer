@@ -317,18 +317,12 @@ out for all four ABIs (a larger APK). The debug APK is large (unstripped symbols
 installed one ("conflicts with an existing package" otherwise). The release APK is signed by the keystore given in
 `ORGANIZER_KEYSTORE` (path), `ORGANIZER_KEYSTORE_PASSWORD`, `ORGANIZER_KEY_ALIAS` and `ORGANIZER_KEY_PASSWORD`
 (default: the keystore's password), from the environment or as Gradle properties (`~/.gradle/gradle.properties` or
-`-P`), see `gen/android/app/build.gradle.kts`. Without them it is signed with this computer's debug key
-(`~/.android/debug.keystore`, password `android`, alias `androiddebugkey`). **For now the releases are signed with
-the debug key** (owner's choice, 2026-12-18): the release workflow gets the same `debug.keystore` from the
-repository's secrets (`ANDROID_KEYSTORE_BASE64` and the others, `docs/DEPLOY.md`), so the phones that installed an
-APK built on that computer keep updating from the releases; a workflow without those secrets stops rather than sign
-with a new key. Moving to a real release key later is only a change of those four values (and of the secrets), but
-**every phone must uninstall the app once** and install the new one (its settings and device approval go with it:
-the device is approved again). To make one, outside the repository:
-
-```bash
-keytool -genkeypair -v -keystore ~/.organizer-keys/organizer-release.jks -alias organizer -keyalg RSA -keysize 4096 -validity 10000
-```
+`-P`), see `gen/android/app/build.gradle.kts`. **Since 1.0.0 the releases are signed with the app's own release
+key** (`~/.organizer-keys/android-release.p12`, alias `organizer`, valid until 2076; a copy where the owner keeps the
+other keys): the release workflow gets it from the repository's secrets (`ANDROID_KEYSTORE_BASE64` and the others,
+`docs/DEPLOY.md`) and stops rather than sign with another key. The apps before 1.0.0 were signed with a debug key: a
+phone that has one uninstalls it once and installs 1.0.0. Without those values a local build is signed with this
+computer's debug key (`~/.android/debug.keystore`): fine for trying it, but it does not install over a release.
 
 `gen/android` was created by `cargo tauri android init` and edited by hand in `app/build.gradle.kts`
 (compileSdk/targetSdk 36, cleartext http in release, the signing key), in `AndroidManifest.xml`

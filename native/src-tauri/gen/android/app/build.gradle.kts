@@ -17,10 +17,9 @@ val tauriProperties = Properties().apply {
 // The key that signs the release APK. Updates install over the app only when signed by the same key, so every
 // release must use the same one. Given by the environment (the release workflow) or by Gradle properties
 // (~/.gradle/gradle.properties, or -P): ORGANIZER_KEYSTORE (path), ORGANIZER_KEYSTORE_PASSWORD, ORGANIZER_KEY_ALIAS,
-// ORGANIZER_KEY_PASSWORD (default: the keystore's password). Without them the release APK is signed with the debug
-// key of this computer (~/.android/debug.keystore), as the owner chose for now (docs/design/UPDATES.md). Moving to
-// a release key later is only a change of these values, but every phone must uninstall the app once (Android
-// refuses an update signed by another key).
+// ORGANIZER_KEY_PASSWORD (default: the keystore's password). The release key is the app's own since 1.0.0
+// (docs/design/UPDATES.md). Without these values the APK is signed with the debug key of this computer
+// (~/.android/debug.keystore): good for trying a build, not for a release (it does not install over the app).
 fun signingValue(name: String): String? =
     System.getenv(name)?.takeIf { it.isNotBlank() } ?: (project.findProperty(name) as String?)?.takeIf { it.isNotBlank() }
 
