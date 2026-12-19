@@ -38,8 +38,8 @@ and sign in with `demo` / `demo1234` (there is also `marco` / `demo1234` to see 
 | `make info` | local and LAN addresses |
 | `make tunnel` / `tunnel-off` / `tunnel-status` | access from outside with your domain via Cloudflare Tunnel, without open ports (see docs/DEPLOY.md) |
 | `make mail-helper` / `mail-helper-uninstall` | helper that opens mails in Thunderbird with the attachments |
-| `make dev` / `dev-demo` / `test` | local development without Docker (data in `./data`) |
-| `make test-go` | the same HTTP tests against the Go server (`go/bin/organizer`): see `test/README.md` |
+| `make dev` / `dev-demo` | local development without Docker (data in `./data`) |
+| `make test` | the tests (Go: the server's, the HTTP contract, the app's JavaScript in goja; no Node): see `go/README.md` |
 
 The commands that delete ask you to type "yes"; for scripts: `CONFIRM=1`.
 

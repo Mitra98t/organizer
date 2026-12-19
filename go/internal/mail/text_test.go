@@ -3,13 +3,17 @@ package mail
 import (
 	"bytes"
 	"encoding/json"
-	"os"
 	"os/exec"
 	"reflect"
+	"sync"
 	"testing"
+
+	"organizer/internal/golden"
 )
 
-// The vectors are the answers of the Node functions themselves (testdata/vectors.mjs takes them from server/).
+// The vectors are the answers of the Node functions themselves: testdata/vectors.mjs takes them from server/ and runs
+// them; NODE_GOLDEN=1 writes testdata/vectors.json again (see internal/golden; vectors.mjs goes away with Node, the
+// JSON stays).
 type vectors struct {
 	Bare         [][2]string   `json:"bare"`
 	Matcher      [][2]any      `json:"matcher"`
@@ -17,11 +21,19 @@ type vectors struct {
 	CleanSubject [][2]string   `json:"cleanSubject"`
 }
 
+var record sync.Once
+
 func load(t *testing.T) vectors {
-	data, err := os.ReadFile("testdata/vectors.json")
-	if err != nil {
-		t.Fatal(err)
+	if golden.Update() {
+		record.Do(func() {
+			out, err := exec.Command(golden.Node(t), "testdata/vectors.mjs").Output()
+			if err != nil {
+				t.Fatal(err)
+			}
+			golden.Write(t, "testdata/vectors.json", out)
+		})
 	}
+	data := golden.Read(t, "testdata/vectors.json")
 	var v vectors
 	if err := json.Unmarshal(data, &v); err != nil {
 		t.Fatal(err)
@@ -68,22 +80,6 @@ func TestCleanSubject(t *testing.T) {
 		if got := CleanSubject(c[0]); got != c[1] {
 			t.Errorf("CleanSubject(%q) = %q, Node %q", c[0], got, c[1])
 		}
-	}
-}
-
-// The vectors are still what Node gives (the source in server/ may have changed since they were written).
-func TestVectorsAreNodes(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
-		t.Skip("node not found")
-	}
-	out, err := exec.Command(node, "testdata/vectors.mjs").Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	have, _ := os.ReadFile("testdata/vectors.json")
-	if !bytes.Equal(bytes.TrimSpace(out), bytes.TrimSpace(have)) {
-		t.Error("testdata/vectors.json differs from what Node gives now: run `node vectors.mjs > vectors.json` in testdata and check the Go side")
 	}
 }
 

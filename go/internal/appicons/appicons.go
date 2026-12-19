@@ -8,7 +8,7 @@
 //	GET /manifest.webmanifest?icon=ID  → the manifest with those icons
 package appicons
 
-//go:generate node gen.mjs
+//go:generate go run gen.go
 
 import (
 	"bytes"

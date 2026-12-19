@@ -1,10 +1,13 @@
 package entries_test
 
-// The same requests to the Node server and to the Go one, each on its own fresh data folder: the answers (status,
-// JSON with timestamps blanked, file headers), the notifications written and the rows left in the workspace's tables
-// must be the same. It covers what the contract tests cannot reach yet while other modules are being ported
-// (notifications, mail), and the history, versions and releases of the inventory, the export and import of one's
-// data. Needs node (skipped without it).
+// The same requests the Node server answered, sent to the Go one on a fresh data folder: the answers (status, JSON
+// with timestamps blanked, file headers), the notifications written and the rows left in the workspace's tables must
+// be Node's. It covers notifications, mail, the history, versions and releases of the inventory, the export and
+// import of one's data and the tour.
+//
+// Node's side is in testdata/node-answers.json (blanked as compared), so the test runs without Node. While Node is in
+// the repository, NODE_GOLDEN=1 runs both servers as before, compares them live and records Node's side again
+// (internal/golden); that switch goes away with Node.
 
 import (
 	"bytes"
@@ -27,6 +30,7 @@ import (
 	"organizer/internal/apitest"
 	"organizer/internal/config"
 	"organizer/internal/db"
+	"organizer/internal/golden"
 	"organizer/internal/zip"
 
 	_ "organizer/internal/chat"
@@ -62,8 +66,45 @@ var (
 	randInRe = regexp.MustCompile(`[0-9a-f]{32}`)
 )
 
+// todayIn replaces today's date (the computer's and UTC's: they differ around midnight) inside texts, such as the
+// date line of a release's release.txt, with "<today>", so that the recorded answers hold on another day.
+func todayIn(s string) string {
+	now := time.Now()
+	for _, d := range []string{now.Format("2006-01-02"), now.UTC().Format("2006-01-02")} {
+		s = strings.ReplaceAll(s, d, "<today>")
+	}
+	return s
+}
+
+// dateRe is a date alone (a due date).
+var dateRe = regexp.MustCompile(`^\d{4}-\d\d-\d\d$`)
+
+// blankDates replaces every date alone with "<date>": the tour's due dates come from the real day (!today, !fri…),
+// so only whether there is one is compared with the recorded answer.
+func blankDates(v any) any {
+	switch x := v.(type) {
+	case map[string]any:
+		out := map[string]any{}
+		for k, e := range x {
+			out[k] = blankDates(e)
+		}
+		return out
+	case []any:
+		out := make([]any, len(x))
+		for i, e := range x {
+			out[i] = blankDates(e)
+		}
+		return out
+	case string:
+		if dateRe.MatchString(x) {
+			return "<date>"
+		}
+	}
+	return v
+}
+
 // blank replaces what differs between two runs: instants, random file names (also inside JSON kept as text, like
-// the states of the history).
+// the states of the history), today's date in texts.
 func blank(v any) any {
 	switch x := v.(type) {
 	case map[string]any:
@@ -88,8 +129,9 @@ func blank(v any) any {
 			return "<ts>"
 		}
 		if strings.HasPrefix(x, "{") || strings.HasPrefix(x, "[") {
-			return randInRe.ReplaceAllString(isoInRe.ReplaceAllString(x, "<ts>"), "<rand>")
+			return todayIn(randInRe.ReplaceAllString(isoInRe.ReplaceAllString(x, "<ts>"), "<rand>"))
 		}
+		return todayIn(x)
 	}
 	return v
 }
@@ -169,12 +211,10 @@ func (s *side) call(t *testing.T, as, method, path string, body any, raw []byte,
 	return a
 }
 
+// startNodeOn runs the Node server on dir: only to record the goldens (NODE_GOLDEN=1).
 func startNodeOn(t *testing.T, dir string) *side {
 	t.Helper()
-	node, err := exec.LookPath("node")
-	if err != nil {
-		t.Skip("node not found")
-	}
+	node := golden.Node(t)
 	ln, _ := net.Listen("tcp", "127.0.0.1:0")
 	port := ln.Addr().(*net.TCPAddr).Port
 	ln.Close()
@@ -242,16 +282,58 @@ func fill(v any, ids map[string]float64) any {
 
 var placeholder = regexp.MustCompile(`\{(\w+)\}`)
 
-func TestSameAnswersAsNode(t *testing.T) {
-	if _, err := exec.LookPath("node"); err != nil {
-		t.Skip("node not found")
+// goldenFile has Node's side of every comparison, by key ("step 012 fede POST /api/entries", "answer: export",
+// "table: SELECT …"), as decoded JSON after blanking.
+const goldenFile = "testdata/node-answers.json"
+
+// norm is v as decoded JSON (int64 and float64 alike, typed maps as generic ones): how both sides are compared.
+func norm(v any) any {
+	data, err := json.Marshal(v)
+	if err != nil {
+		panic(err)
 	}
-	n := startNodeOn(t, filepath.Join(t.TempDir(), "node"))
+	var out any
+	json.Unmarshal(data, &out)
+	return out
+}
+
+func TestSameAnswersAsNode(t *testing.T) {
+	// sides: the Go server alone; with NODE_GOLDEN=1 the Node server first, then Go (the ids saved from the answers
+	// are those of the first side: Node's when recording, as before).
+	var sides []*side
+	if golden.Update() {
+		sides = append(sides, startNodeOn(t, filepath.Join(t.TempDir(), "node")))
+	}
 	gs := apitest.Start(t)
 	g := &side{name: "go", url: gs.URL, dir: gs.Dir, cookies: map[string]string{}}
-	sides := []*side{n, g}
+	sides = append(sides, g)
+	first, gi := sides[0], len(sides)-1
 	ids := map[string]float64{}
 	const today = "2026-10-27"
+
+	// check compares Go's value with Node's: the one just answered (recorded when NODE_GOLDEN=1) or the golden's.
+	stored, recorded := map[string]any{}, map[string]any{}
+	if golden.Update() {
+		defer func() { golden.WriteJSON(t, goldenFile, recorded) }()
+	} else {
+		golden.ReadJSON(t, goldenFile, &stored)
+	}
+	check := func(key string, nodeV, goV any) (nv, gv any, ok bool) {
+		t.Helper()
+		gv = norm(goV)
+		if golden.Update() {
+			if _, dup := recorded[key]; dup {
+				t.Fatalf("two comparisons named %q", key)
+			}
+			nv = norm(nodeV)
+			recorded[key] = nv
+		} else if nv, ok = stored[key]; !ok {
+			t.Errorf("%s: not in %s (NODE_GOLDEN=1 records it, while Node is in the repository)", key, goldenFile)
+			return nil, gv, false
+		}
+		return nv, gv, reflect.DeepEqual(nv, gv)
+	}
+	js := func(v any) string { b, _ := json.Marshal(v); return string(b) }
 
 	run := func(i int, st step) {
 		t.Helper()
@@ -266,7 +348,7 @@ func TestSameAnswersAsNode(t *testing.T) {
 		for _, s := range sides {
 			answers = append(answers, s.call(t, st.as, st.method, path, fill(st.body, ids), raw, st.ctype))
 		}
-		a, b := answers[0], answers[1]
+		a, b := answers[0], answers[gi]
 		if m, ok := a.body.(map[string]any); ok {
 			if st.save != "" {
 				k := st.key
@@ -297,8 +379,9 @@ func TestSameAnswersAsNode(t *testing.T) {
 					out[k] = s
 					continue
 				}
-				if k == "docs" {
-					// Documents come newest first: two added in the same millisecond may come in either order.
+				if k == "docs" || k == "mailThreads" {
+					// Documents and conversations come newest first: two added in the same millisecond may come in
+					// either order (with Node live the two servers rarely hit it; against the recording it shows).
 					l, _ := m[k].([]any)
 					l = append([]any{}, l...)
 					sort.SliceStable(l, func(i, j int) bool {
@@ -315,10 +398,12 @@ func TestSameAnswersAsNode(t *testing.T) {
 			na, _ := json.Marshal(blank(pick(a.body)))
 			t.Logf("step %d %s %s %s: %d %.300s", i, st.as, st.method, path, a.status, na)
 		}
-		if a.status != b.status || !reflect.DeepEqual(blank(pick(a.body)), blank(pick(b.body))) || !reflect.DeepEqual(a.headers, b.headers) {
-			na, _ := json.Marshal(blank(pick(a.body)))
-			gb, _ := json.Marshal(blank(pick(b.body)))
-			t.Errorf("step %d %s %s %s:\n node %d %s %v\n go   %d %s %v", i, st.as, st.method, path, a.status, na, a.headers, b.status, gb, b.headers)
+		rec := func(x answer) any {
+			return map[string]any{"status": x.status, "body": blank(pick(x.body)), "headers": x.headers}
+		}
+		// The key has the path as written in the step (ids as {names}): the same whatever ids the run gave.
+		if nv, gv, ok := check(fmt.Sprintf("step %03d %s %s %s", i, st.as, st.method, st.path), rec(a), rec(b)); !ok {
+			t.Errorf("step %d %s %s %s:\n node %s\n go   %s", i, st.as, st.method, path, js(nv), js(gv))
 		}
 	}
 
@@ -669,7 +754,7 @@ func TestSameAnswersAsNode(t *testing.T) {
 
 	// The ids of the people (the same on both).
 	for _, who := range []string{"fede", "anna", "marco"} {
-		me := n.call(t, who, "GET", "/api/me", nil, nil, "")
+		me := first.call(t, who, "GET", "/api/me", nil, nil, "")
 		ids[who+"_id"], _ = me.body.(map[string]any)["user"].(map[string]any)["id"].(float64)
 	}
 	for i, st := range steps {
@@ -710,20 +795,27 @@ func TestSameAnswersAsNode(t *testing.T) {
 			for _, k := range only {
 				out[k] = m[k]
 			}
-			// Documents come newest first: those added in the same millisecond in either order.
-			if l, ok := out["docs"].([]any); ok {
-				l = append([]any{}, l...)
-				sort.SliceStable(l, func(i, j int) bool {
-					return l[i].(map[string]any)["id"].(float64) < l[j].(map[string]any)["id"].(float64)
-				})
-				out["docs"] = l
+			// Documents and conversations come newest first: those added in the same millisecond in either order.
+			for _, k := range []string{"docs", "mailThreads"} {
+				if l, ok := out[k].([]any); ok {
+					l = append([]any{}, l...)
+					sort.SliceStable(l, func(i, j int) bool {
+						return l[i].(map[string]any)["id"].(float64) < l[j].(map[string]any)["id"].(float64)
+					})
+					out[k] = l
+				}
 			}
 			return out
 		}
-		if a.status != b.status || !reflect.DeepEqual(blank(pick(a.body)), blank(pick(b.body))) {
-			na, _ := json.Marshal(blank(pick(a.body)))
-			gb, _ := json.Marshal(blank(pick(b.body)))
-			t.Errorf("%s:\n node %d %s\n go   %d %s", what, a.status, na, b.status, gb)
+		rec := func(x answer) any {
+			body := blank(pick(x.body))
+			if what == "tour workspace" {
+				body = blankDates(body)
+			}
+			return map[string]any{"status": x.status, "body": body}
+		}
+		if nv, gv, ok := check("answer: "+what, rec(a), rec(b)); !ok {
+			t.Errorf("%s:\n node %s\n go   %s", what, js(nv), js(gv))
 		}
 	}
 	raw := func(s *side, as, method, path string, body []byte, ctype string) (answer, []byte) {
@@ -759,11 +851,11 @@ func TestSameAnswersAsNode(t *testing.T) {
 		bad[i], _ = raw(s, "anna", "POST", "/api/import", []byte("not a zip"), "application/zip")
 		after[i] = s.call(t, "anna", "GET", "/api/sync", nil, nil, "")
 	}
-	compare("export", exp[0], exp[1])
-	compare("first import", imp1[0], imp1[1])
-	compare("second import", imp2[0], imp2[1])
-	compare("import of something else", bad[0], bad[1])
-	compare("sync after the import", after[0], after[1], append(sync, "trashCount")...)
+	compare("export", exp[0], exp[gi])
+	compare("first import", imp1[0], imp1[gi])
+	compare("second import", imp2[0], imp2[gi])
+	compare("import of something else", bad[0], bad[gi])
+	compare("sync after the import", after[0], after[gi], append(sync, "trashCount")...)
 
 	// Export and import with mail (written straight into the tables, with ids far from the steps' ones): marco's
 	// conversation, topic, message, attachment with its file, links, and texts that name them; into a new
@@ -796,8 +888,8 @@ func TestSameAnswersAsNode(t *testing.T) {
 		s.call(t, "marco", "POST", "/api/workspaces", map[string]any{"name": "Mailbox"}, nil, "")
 		mimp[i], _ = raw(s, "marco", "POST", "/api/import", data, "application/zip")
 	}
-	compare("export with mail", mexp[0], mexp[1])
-	compare("import with mail", mimp[0], mimp[1])
+	compare("export with mail", mexp[0], mexp[gi])
+	compare("import with mail", mimp[0], mimp[gi])
 	for _, q := range []string{"SELECT * FROM entries ORDER BY id", "SELECT * FROM mail_topics ORDER BY id", "SELECT * FROM mail_threads ORDER BY id",
 		"SELECT * FROM mail_messages ORDER BY id", "SELECT id, entry_id, doc_id, filename, mime, size, stored IS NOT NULL AS has_file, created_by FROM mail_attachments ORDER BY id",
 		"SELECT * FROM mail_thread_links ORDER BY thread_id, kind, target_id", "SELECT * FROM mail_topic_links ORDER BY topic_id, kind, target_id",
@@ -807,11 +899,9 @@ func TestSameAnswersAsNode(t *testing.T) {
 			defer d.Close()
 			return d.Get("SELECT file FROM workspaces WHERE name = 'Mailbox'").Str("file")
 		}
-		a, b := rows(n, wsOf(n), q), rows(g, wsOf(g), q)
-		if len(a) == 0 || !reflect.DeepEqual(a, b) {
-			na, _ := json.Marshal(a)
-			gb, _ := json.Marshal(b)
-			t.Errorf("imported with mail, %s:\n node %s\n go   %s", q, na, gb)
+		nv, gv, ok := check("imported with mail: "+q, rows(first, wsOf(first), q), rows(g, wsOf(g), q))
+		if l, _ := nv.([]any); len(l) == 0 || !ok {
+			t.Errorf("imported with mail, %s:\n node %s\n go   %s", q, js(nv), js(gv))
 		}
 	}
 
@@ -822,8 +912,8 @@ func TestSameAnswersAsNode(t *testing.T) {
 		s.call(t, "marco", "POST", fmt.Sprintf("/api/workspaces/%v/switch", start[i].body.(map[string]any)["workspace_id"]), nil, nil, "")
 		tourSync[i] = s.call(t, "marco", "GET", "/api/sync", nil, nil, "")
 	}
-	compare("tour start", start[0], start[1])
-	compare("tour workspace", tourSync[0], tourSync[1], "projects", "entries", "logs", "entryItems", "items", "itemLinks", "itemAliases",
+	compare("tour start", start[0], start[gi])
+	compare("tour workspace", tourSync[0], tourSync[gi], "projects", "entries", "logs", "entryItems", "items", "itemLinks", "itemAliases",
 		"projectItems", "docs", "docNotes", "contacts", "shares", "users", "chatChannels", "chat", "itemVersions", "releases",
 		"mailTopics", "topicLinks", "mailThreads", "mailMsgs", "threadLinks")
 
@@ -831,16 +921,14 @@ func TestSameAnswersAsNode(t *testing.T) {
 	same := func(what, file, q string) {
 		fa, fb := file, file
 		if file == "" {
-			fa, fb = wsFile(n), wsFile(g)
+			fa, fb = wsFile(first), wsFile(g)
 		}
-		a, b := rows(n, fa, q), rows(g, fb, q)
-		if len(a) == 0 && (what == "notifications" || strings.Contains(q, "FROM entries ") || strings.Contains(q, "FROM documents ")) {
+		nv, gv, ok := check("table: "+what, rows(first, fa, q), rows(g, fb, q))
+		if l, _ := nv.([]any); len(l) == 0 && (what == "notifications" || strings.Contains(q, "FROM entries ") || strings.Contains(q, "FROM documents ")) {
 			t.Errorf("%s: no rows on node", what)
 		}
-		if !reflect.DeepEqual(a, b) {
-			na, _ := json.Marshal(a)
-			gb, _ := json.Marshal(b)
-			t.Errorf("%s:\n node %s\n go   %s", what, na, gb)
+		if !ok {
+			t.Errorf("%s:\n node %s\n go   %s", what, js(nv), js(gv))
 		}
 	}
 	same("notifications", "accounts.db", "SELECT user_id, workspace_id, kind, title, body, url, actor_id FROM notifications ORDER BY id")

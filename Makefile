@@ -12,8 +12,8 @@ APP_PORT    ?= 8080
 
 .DEFAULT_GOAL := help
 .PHONY: help up down restart logs ps https wait check-data reset protect unprotect access requests agent agent-on agent-off agent-log demo seed backup backup-auto backup-schedule backup-unschedule backup-log restore \
-        users invite workspaces reset-password make-admin mail-helper mail-helper-uninstall feedback cli cli-uninstall tunnel tunnel-off tunnel-status shell info test test-go dev dev-reset dev-demo confirm \
-        go-build go-test up-go
+        users invite workspaces reset-password make-admin mail-helper mail-helper-uninstall feedback cli cli-uninstall tunnel tunnel-off tunnel-status shell info test legacy-test-js legacy-test-js-go dev dev-reset dev-demo confirm \
+        go-build go-test go-golden up-go
 
 help: ## Shows this list
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[36m%-22s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -204,12 +204,15 @@ info: ## Addresses the app can be reached at
 	  || echo "Outside: tunnel off (make tunnel)"
 
 # ---------- local development (without Docker, data in ./data) ----------
-test: ## Runs the tests
+test: go-test ## Runs the tests: the Go server's, the HTTP contract and the browser's JavaScript (go/README.md, Tests); no Node
+
+GO_SERVER ?= go/bin/organizer
+# TEMPORARY, until server/, cli/ and test/ are deleted: the old Node suite (node --test), on the Node server or on the
+# Go binary. The tests themselves are now in Go (go/contract and the packages' own).
+legacy-test-js: ## (temporary, needs Node) The old JS suite in test/ against the Node server
 	npm test
 
-# The same HTTP tests against another implementation of the server (the Go port): see test/README.md.
-GO_SERVER ?= go/bin/organizer
-test-go: ## Runs the tests against the Go server (GO_SERVER=path, default go/bin/organizer)
+legacy-test-js-go: ## (temporary, needs Node) The old JS suite against the Go server (GO_SERVER=path, default go/bin/organizer)
 	@[ -x "$(GO_SERVER)" ] || { echo "$(GO_SERVER) is not there (or not executable): build the Go server first"; exit 1; }
 	ORGANIZER_SERVER_BIN=$(GO_SERVER) npm test
 
@@ -228,8 +231,12 @@ go-build: ## Builds the Go server for this computer and for the Raspberry Pi: go
 	cd go && CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -o bin/organizer-linux-arm64 ./cmd/organizer
 	@ls -lh go/bin
 
-go-test: ## Runs the Go server's tests (go vet included; those that compare with the Node server need node)
+go-test: ## Runs the Go server's tests (go vet included): no Node, Node's answers are recorded in testdata
 	cd go && go vet ./... && go test ./...
+
+# TEMPORARY, until server/ is deleted: records Node's answers again (go/internal/golden; git diff shows what changed).
+go-golden: ## (temporary, needs Node) Records the Node server's answers that the Go tests compare with
+	cd go && NODE_GOLDEN=1 go test -count=1 ./...
 
 confirm:
 	@if [ "$(CONFIRM)" != "1" ]; then \

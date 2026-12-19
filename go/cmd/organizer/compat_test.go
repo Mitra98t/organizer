@@ -1,110 +1,28 @@
 package main
 
-// The Node and the Go server on the same data folder: each opens what the other made (schema, migrations version,
-// password hashes, sessions, API tokens), and both make the same schema. Needs node (skipped without it).
+// The Node and the Go server on the same data folder: Go opens what Node made (schema, migrations version, password
+// hashes, sessions, API tokens, uploads), and both make the same schema. Node's data folder is a fixture recorded from
+// it (testdata/node/shared, NODE_GOLDEN=1); the way back (Node opens what Go made) is checked only while recording,
+// when Node is there: it means nothing once Node is gone.
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
-	"time"
 
 	"organizer/internal/accounts"
 	"organizer/internal/apitest"
 	"organizer/internal/config"
 	"organizer/internal/db"
+	"organizer/internal/golden"
 	"organizer/internal/vis"
 )
-
-type nodeServer struct {
-	url string
-	cmd *exec.Cmd
-}
-
-func nodeOrSkip(t *testing.T) string {
-	node, err := exec.LookPath("node")
-	if err != nil {
-		t.Skip("node not found")
-	}
-	return node
-}
-
-// startNode runs server/index.js on dir.
-func startNode(t *testing.T, dir string) *nodeServer {
-	t.Helper()
-	node := nodeOrSkip(t)
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	port := ln.Addr().(*net.TCPAddr).Port
-	ln.Close()
-	cmd := exec.Command(node, "--disable-warning=ExperimentalWarning", "server/index.js")
-	cmd.Dir = config.AppRoot
-	cmd.Env = append(os.Environ(), "DATA_DIR="+dir, fmt.Sprintf("PORT=%d", port), "HOST=127.0.0.1")
-	var out bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, &out
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	n := &nodeServer{url: fmt.Sprintf("http://127.0.0.1:%d", port), cmd: cmd}
-	for i := 0; i < 100; i++ {
-		if res, err := http.Get(n.url + "/healthz"); err == nil {
-			res.Body.Close()
-			return n
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	cmd.Process.Kill()
-	t.Fatalf("node server did not start: %s", out.String())
-	return nil
-}
-
-// stop ends it with SIGTERM, as a deploy does: Node closes its databases (the WAL folds into the files).
-func (n *nodeServer) stop() {
-	n.cmd.Process.Signal(syscall.SIGTERM)
-	n.cmd.Wait()
-}
-
-// call is a request to the Node server: status, decoded answer, and the session cookie when it sets one.
-func (n *nodeServer) call(t *testing.T, method, path string, body any, headers map[string]string) (int, map[string]any, string) {
-	t.Helper()
-	var rd io.Reader
-	if body != nil {
-		data, _ := json.Marshal(body)
-		rd = bytes.NewReader(data)
-	}
-	req, _ := http.NewRequest(method, n.url+path, rd)
-	req.Header.Set("X-Requested-With", "organizer")
-	req.Header.Set("Content-Type", "application/json")
-	for k, v := range headers {
-		req.Header.Set(k, v)
-	}
-	res, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer res.Body.Close()
-	data, _ := io.ReadAll(res.Body)
-	var m map[string]any
-	json.Unmarshal(data, &m)
-	cookie := ""
-	for _, c := range res.Header.Values("Set-Cookie") {
-		if strings.HasPrefix(c, "sid=") {
-			cookie = strings.SplitN(c, ";", 2)[0]
-		}
-	}
-	return res.StatusCode, m, cookie
-}
 
 // schema lists what a database's schema is made of, to compare two of them.
 func schema(t *testing.T, file string) string {
@@ -125,30 +43,46 @@ func version(t *testing.T, file string) int {
 	return db.UserVersion(d)
 }
 
-func TestNodeAndGoShareTheDataFolder(t *testing.T) {
-	nodeOrSkip(t)
-	nodeDir := filepath.Join(t.TempDir(), "node-data")
+// nodeUpload is the file Node's scenario uploads.
+const nodeUpload = "bench notes: the 12 V rail is fine"
 
+func TestNodeAndGoShareTheDataFolder(t *testing.T) {
 	// ---------- Node makes the data ----------
-	var nodeCookie, nodeToken string
-	{
-		n := startNode(t, nodeDir)
+	nodeDir, meta := nodeData(t, "shared", func(dir string) map[string]any {
+		n := startNode(t, dir)
+		defer n.stop()
 		st, _, cookie := n.call(t, "POST", "/api/setup", map[string]any{"username": "fede", "password": "test-password"}, nil)
 		if st != 200 || cookie == "" {
-			n.stop()
 			t.Fatalf("node setup: %d", st)
 		}
-		nodeCookie = cookie
 		auth := map[string]string{"Cookie": cookie}
 		n.call(t, "POST", "/api/workspaces", map[string]any{"name": "Lab"}, auth)
 		n.call(t, "POST", "/api/workspaces/1/switch", nil, auth)
 		_, tok, _ := n.call(t, "POST", "/api/tokens", map[string]any{"name": "cli"}, auth)
-		nodeToken, _ = tok["token"].(string)
 		if st, _, _ := n.call(t, "POST", "/api/items", map[string]any{"code": "SCH-042", "name": "Board"}, auth); st != 200 {
 			t.Errorf("node item: %d", st)
 		}
-		n.stop()
-	}
+		// A file in uploads/, in the other workspace (through the token, as a script does).
+		lab := map[string]string{"Authorization": "Bearer " + tok["token"].(string), "X-Workspace": "2"}
+		_, it, _ := n.call(t, "POST", "/api/items", map[string]any{"code": "PSU-12V", "name": "Power supply"}, lab)
+		req, _ := http.NewRequest("POST", fmt.Sprintf("%s/api/items/%v/docs?name=notes.txt", n.url, it["id"]), strings.NewReader(nodeUpload))
+		req.Header.Set("Content-Type", "text/plain")
+		for k, v := range lab {
+			req.Header.Set(k, v)
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var doc map[string]any
+		json.NewDecoder(res.Body).Decode(&doc)
+		res.Body.Close()
+		if res.StatusCode != 200 {
+			t.Fatalf("node upload: %d", res.StatusCode)
+		}
+		return map[string]any{"cookie": cookie, "token": tok["token"], "doc": doc["id"]}
+	})
+	nodeCookie, nodeToken := meta["cookie"].(string), meta["token"].(string)
 	accVersion, wsVersion := version(t, filepath.Join(nodeDir, "accounts.db")), version(t, filepath.Join(nodeDir, "ws-2.db"))
 	// Node's migrations are the first of Go's: Go adds its own after them (agents, approved devices), Node runs nothing beyond its list.
 	if accVersion > len(accounts.MIGRATIONS) || wsVersion > db.SchemaVersion {
@@ -189,6 +123,13 @@ func TestNodeAndGoShareTheDataFolder(t *testing.T) {
 		if n := db.OpenDataDB("organizer.db").Get("SELECT COUNT(*) AS n FROM item_history").Int("n"); n != 1 {
 			t.Errorf("history of Node's item: %d", n)
 		}
+		// Node's upload, in the other workspace.
+		res := tok.Do("GET", fmt.Sprintf("/api/docs/%v/file", meta["doc"]), nil, map[string]string{"X-Workspace": "2"})
+		data, _ := io.ReadAll(res.Body)
+		res.Body.Close()
+		if res.StatusCode != 200 || string(data) != nodeUpload {
+			t.Errorf("Node's upload in Go: %d %q", res.StatusCode, data)
+		}
 	})
 
 	// ---------- Go makes the data, Node opens it ----------
@@ -207,23 +148,26 @@ func TestNodeAndGoShareTheDataFolder(t *testing.T) {
 		goToken, _ = tok["token"].(string)
 		goCookie = anna.Cookie
 	})
-	t.Run("Node opens Go's data", func(t *testing.T) {
-		n := startNode(t, goDir)
-		defer n.stop()
-		if st, _, _ := n.call(t, "POST", "/api/login", map[string]any{"username": "anna", "password": "test-password"}, nil); st != 200 {
-			t.Errorf("Go's password in Node: %d", st)
-		}
-		if _, me, _ := n.call(t, "GET", "/api/me", nil, map[string]string{"Cookie": goCookie}); apitest.Path(me, "user", "username") != "anna" {
-			t.Errorf("Go's session in Node: %v", me)
-		}
-		st, sync, _ := n.call(t, "GET", "/api/sync", nil, map[string]string{"Authorization": "Bearer " + goToken, "X-Workspace": "2"})
-		if st != 200 || apitest.Path(sync, "workspace", "name") != "Home" {
-			t.Errorf("Go's token in Node: %d %v", st, apitest.Path(sync, "workspace"))
-		}
-		if st, _, _ := n.call(t, "POST", "/api/items", map[string]any{"code": "SCH-042"}, map[string]string{"Authorization": "Bearer " + goToken, "X-Workspace": "2"}); st != 200 {
-			t.Errorf("Node writes in Go's workspace: %d", st)
-		}
-	})
+	// Only while recording (NODE_GOLDEN=1), with Node there: going back to Node means nothing once Node is gone.
+	if golden.Update() {
+		t.Run("Node opens Go's data", func(t *testing.T) {
+			n := startNode(t, goDir)
+			defer n.stop()
+			if st, _, _ := n.call(t, "POST", "/api/login", map[string]any{"username": "anna", "password": "test-password"}, nil); st != 200 {
+				t.Errorf("Go's password in Node: %d", st)
+			}
+			if _, me, _ := n.call(t, "GET", "/api/me", nil, map[string]string{"Cookie": goCookie}); apitest.Path(me, "user", "username") != "anna" {
+				t.Errorf("Go's session in Node: %v", me)
+			}
+			st, sync, _ := n.call(t, "GET", "/api/sync", nil, map[string]string{"Authorization": "Bearer " + goToken, "X-Workspace": "2"})
+			if st != 200 || apitest.Path(sync, "workspace", "name") != "Home" {
+				t.Errorf("Go's token in Node: %d %v", st, apitest.Path(sync, "workspace"))
+			}
+			if st, _, _ := n.call(t, "POST", "/api/items", map[string]any{"code": "SCH-042"}, map[string]string{"Authorization": "Bearer " + goToken, "X-Workspace": "2"}); st != 200 {
+				t.Errorf("Node writes in Go's workspace: %d", st)
+			}
+		})
+	}
 
 	// ---------- the same schema ----------
 	t.Run("same schema", func(t *testing.T) {
@@ -236,25 +180,31 @@ func TestNodeAndGoShareTheDataFolder(t *testing.T) {
 	})
 }
 
-// The visibility conditions are Node's, character by character.
+// The visibility conditions are Node's, character by character (testdata/node/vis.json, recorded from server/api.js
+// and server/folderstate.js with NODE_GOLDEN=1).
 func TestVisibilitySQLIsNodes(t *testing.T) {
-	node := nodeOrSkip(t)
-	cmd := exec.Command(node, "--disable-warning=ExperimentalWarning", "--input-type=module", "-e", `
+	file := filepath.Join("testdata", "node", "vis.json")
+	if golden.Update() {
+		cmd := exec.Command(golden.Node(t), "--disable-warning=ExperimentalWarning", "--input-type=module", "-e", `
 const api = await import('./server/api.js');
 const { FVIS } = await import('./server/folderstate.js');
 const { VIS_ANY, PVIS_ANY, CVIS_ANY, NVIS_ANY, VIS, TVIS_ANY, TRASH_ALONE } = api;
 console.log(JSON.stringify({ VIS_ANY, PVIS_ANY, CVIS_ANY, NVIS_ANY, VIS, TVIS_ANY, TRASH_ALONE, FVIS }));
 process.exit(0);`)
-	cmd.Dir = config.AppRoot
-	cmd.Env = append(os.Environ(), "DATA_DIR="+t.TempDir())
-	out, err := cmd.Output()
-	if err != nil {
-		t.Fatalf("node: %v", err)
+		cmd.Dir = config.AppRoot
+		cmd.Env = append(os.Environ(), "DATA_DIR="+t.TempDir())
+		out, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("node: %v", err)
+		}
+		var v map[string]string
+		if err := json.Unmarshal(out, &v); err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+		golden.WriteJSON(t, file, v)
 	}
 	var want map[string]string
-	if err := json.Unmarshal(out, &want); err != nil {
-		t.Fatalf("%v: %s", err, out)
-	}
+	golden.ReadJSON(t, file, &want)
 	// The agents' part (agent_scope) replaces Node's bots' part (bot_access): built with Node's instead, the rest
 	// must be Node's character by character.
 	nodeBots := func(area, owner, by string, sees func(who string) string, inProjects string) string {

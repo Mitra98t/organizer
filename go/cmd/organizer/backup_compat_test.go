@@ -1,13 +1,13 @@
 package main
 
-// A workspace's backup made by one server is restored by the other: Node → Go → Node. Needs node (skipped without
-// it).
+// A workspace's backup made by one server is restored by the other: Node → Go → Node. Node's backup is a fixture
+// (testdata/node/backup, recorded with NODE_GOLDEN=1); Node restoring Go's is checked only while recording, when Node
+// is there: the way back to Node means nothing once Node is gone.
 
 import (
-	"bytes"
 	"encoding/json"
 	"io"
-	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -15,44 +15,30 @@ import (
 	"organizer/internal/accounts"
 	"organizer/internal/apitest"
 	"organizer/internal/db"
+	"organizer/internal/golden"
 	"organizer/internal/util"
 )
 
-// raw is a request to the Node server with a raw body: status and the answer's bytes.
-func (n *nodeServer) raw(t *testing.T, method, path string, body []byte, cookie string) (int, []byte) {
-	t.Helper()
-	req, _ := http.NewRequest(method, n.url+path, bytes.NewReader(body))
-	req.Header.Set("X-Requested-With", "organizer")
-	req.Header.Set("Content-Type", "application/octet-stream")
-	req.Header.Set("Cookie", cookie)
-	res, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer res.Body.Close()
-	data, _ := io.ReadAll(res.Body)
-	return res.StatusCode, data
-}
-
 func TestBackupsBetweenNodeAndGo(t *testing.T) {
-	nodeOrSkip(t)
-
 	// ---------- Node: a workspace with an entry, downloaded ----------
-	var fromNode []byte
-	{
+	fixture, _ := nodeData(t, "backup", func(dir string) map[string]any {
 		n := startNode(t, filepath.Join(t.TempDir(), "node-a"))
+		defer n.stop()
 		_, _, cookie := n.call(t, "POST", "/api/setup", map[string]any{"username": "fede", "password": "test-password"}, nil)
 		h := map[string]string{"Cookie": cookie}
 		if st, _, _ := n.call(t, "POST", "/api/entries", map[string]any{"text": "calibrate the scale #SCH-042"}, h); st != 200 {
-			n.stop()
 			t.Fatalf("node entry: %d", st)
 		}
 		st, data := n.raw(t, "GET", "/api/admin/backup", nil, cookie)
-		n.stop()
 		if st != 200 {
 			t.Fatalf("node backup: %d", st)
 		}
-		fromNode = data
+		golden.Write(t, filepath.Join(dir, "backup.bin"), data) // not .db: kept as Node gave it
+		return map[string]any{}
+	})
+	fromNode, err := os.ReadFile(filepath.Join(fixture, "backup.bin"))
+	if err != nil {
+		t.Fatal(err)
 	}
 
 	// ---------- Go: restores it, adds an entry, downloads ----------
@@ -85,6 +71,9 @@ func TestBackupsBetweenNodeAndGo(t *testing.T) {
 	}
 
 	// ---------- Node: restores Go's ----------
+	if !golden.Update() {
+		return // checked while recording, with Node
+	}
 	dir := filepath.Join(t.TempDir(), "node-b")
 	n := startNode(t, dir)
 	_, _, cookie := n.call(t, "POST", "/api/setup", map[string]any{"username": "anna", "password": "test-password"}, nil)

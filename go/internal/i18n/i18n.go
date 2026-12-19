@@ -7,7 +7,7 @@
 //   - notifications and other texts for someone else use that person's language (users.lang, see notify).
 package i18n
 
-//go:generate node gen.mjs
+//go:generate go run gen.go
 
 import (
 	_ "embed"
