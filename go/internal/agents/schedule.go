@@ -18,18 +18,15 @@ import (
 //	daily  at HH:MM on the days in `days` (1 Monday … 7 Sunday), with the clock of the computer that runs it: the
 //	       runner says its time zone (GET /api/agents/runner/work?tz=Europe/Rome), the server's otherwise
 //
-// Scheduled tasks run only while their owner's desktop app runs (docs/design/AGENTS.md): a time missed by more than
-// its grace (the computer was off, asleep, the app closed) is not made up. When the runner looks for work again the
-// missed time is recorded as a run "skipped" (Missed, SkipMissed) and the task waits for its next time.
+// Scheduled tasks run only while their owner's desktop app runs (docs/design/AGENTS.md), and what went by meanwhile
+// (the computer off, asleep, the app closed) is not made up: when the runner looks for work again, the missed times
+// are recorded as a run "skipped" (Missed, SkipMissed). A daily time missed by more than GRACE waits for the next
+// one; of a task every N minutes only its latest time runs (late by less than its period), the ones before it are
+// the skipped ones. DueReason is what the app shows too (public/js/schedule.js, its isDue): the skipped runs do not
+// change it.
 
 // GRACE: how late a daily run may still start.
 const GRACE = time.Hour
-
-// everyGrace: how late a run every N minutes may still start: half its period (a runner looks every few seconds, so
-// on time it is never that late), at most GRACE.
-func everyGrace(every int) time.Duration {
-	return min(GRACE, time.Duration(every)*time.Minute/2)
-}
 
 // everySlot is the latest time a schedule every N minutes should have run, at or before now, and how many times
 // it was due since from (0: not yet).
@@ -204,8 +201,7 @@ func DueReason(t *db.Row, now time.Time) string {
 		if from == 0 {
 			from = created
 		}
-		// Only its latest time, and only while it is not too late: earlier ones missed are not made up.
-		if slot, count := everySlot(sc, from, n); count > 0 && n-slot < everyGrace(sc.Every).Milliseconds() {
+		if n >= from+int64(sc.Every)*60e3 {
 			return "schedule"
 		}
 		return ""
@@ -217,12 +213,13 @@ func DueReason(t *db.Row, now time.Time) string {
 	return ""
 }
 
-// Missed: the task's schedule had a time that went by without a run and is now too late to start (the owner's app
-// was not running): the latest such time and how many were missed since the last run (false: none, or it is due
-// now, or a run is in progress, or Run now is waiting, which runs it anyway).
+// Missed: the task's schedule had times that went by without a run (the owner's app was not running) and are not
+// made up: the latest of them and how many (false: none, or a run is in progress, or Run now is waiting, which runs
+// it anyway). Every N minutes: the times before the latest one (which is due now); daily: a time missed by more than
+// GRACE.
 func Missed(t *db.Row, now time.Time) (slot time.Time, count int, ok bool) {
 	sc := ParseSchedule(t.Str("schedule"))
-	if sc == nil || !t.Truthy("active") || DueReason(t, now) != "" {
+	if sc == nil || !t.Truthy("active") {
 		return time.Time{}, 0, false
 	}
 	last := ms(t.Str("last_run_at"))
@@ -239,11 +236,15 @@ func Missed(t *db.Row, now time.Time) (slot time.Time, count int, ok bool) {
 		if from == 0 {
 			from = created
 		}
+		// The latest time runs now (DueReason); the ones before it were missed.
 		s, c := everySlot(sc, from, n)
-		if c == 0 {
+		if c < 2 {
 			return time.Time{}, 0, false
 		}
-		return time.UnixMilli(s).In(now.Location()), int(c), true
+		return time.UnixMilli(s - int64(sc.Every)*60e3).In(now.Location()), int(c - 1), true
+	}
+	if DueReason(t, now) != "" {
+		return time.Time{}, 0, false
 	}
 	from := max(last, created)
 	s, found := LastSlot(sc, now)

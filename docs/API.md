@@ -494,11 +494,11 @@ is already running: two computers never run the same); `POST /api/agents/runner/
 run|say|error|ask, text}`; `POST /api/agents/runner/end` `{run_id, status: ok|error|skipped, summary}` (`409` when the
 run is over: the agent ended it itself with `task_run_end`). A run still running after 30 minutes is over.
 
-Scheduled tasks run only while their owner's app runs. A scheduled time starts a run only while it is not too late:
-a daily one within an hour, one every N minutes within half its period (at most an hour); earlier times are never
-made up. When the owner's runner looks for work, each scheduled time that went by without a run is recorded first as
-a run `skipped` (started at the missed time, its `runner` the computer that looked, its summary how many times were
-missed in the last week), and the task waits for its next time.
+Scheduled tasks run only while their owner's app runs, and what went by meanwhile is not made up: a daily time runs
+within an hour of it, otherwise it waits for the next day; of a task every N minutes only its latest time runs. When
+the owner's runner looks for work, the times that went by without a run are recorded first as one run `skipped` per
+task (started at the latest missed time, its `runner` the computer that looked, its summary how many times were
+missed, within the last week).
 
 `GET /api/agents/runner/import` → `{agents}`: the settings that 0.34 kept for the computer that ran the caller's bots
 (folders `dirs`, `programs`, `engine`, `engineCommand`, `model`, `effort`, `web`, `sessionMinutes`, `prompt`…), from

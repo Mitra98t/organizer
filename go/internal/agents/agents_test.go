@@ -597,39 +597,49 @@ func TestRunner(t *testing.T) {
 	}
 }
 
-// A scheduled time that went by while the owner's app was not running is recorded as skipped when their runner looks
-// again, once, and not made up: the task waits for its next time.
+// Scheduled times that went by while the owner's app was not running are recorded as skipped when their runner looks
+// again, once, and not made up: a task every N minutes runs only its latest time, a daily one missed by more than an
+// hour waits for the next day.
 func TestRunnerSkipsMissedTimes(t *testing.T) {
 	w := newWorld(t)
 	fbID, _ := w.agent(t, w.fede, "fedebot", nil)
 	_, v := w.fede.Obj("POST", "/api/agent-tasks", map[string]any{"title": "count the stock", "agent_id": fbID,
 		"schedule": map[string]any{"kind": "every", "every": 10}})
 	task := v["id"]
-	// Made 18 minutes ago: its time was 8 minutes ago, more than half its period.
-	ws(t).Exec("UPDATE agent_tasks SET created_at = ? WHERE id = ?", util.ISO(time.Now().Add(-18*time.Minute)), task)
+	// Made 25 minutes ago: its times were 15 and 5 minutes ago. The first is skipped, the second runs now.
+	ws(t).Exec("UPDATE agent_tasks SET created_at = ? WHERE id = ?", util.ISO(time.Now().Add(-25*time.Minute)), task)
 	for i := 0; i < 2; i++ {
 		_, work := w.fede.JSON("GET", "/api/agents/runner/work?runner=lab-pc", nil)
-		if len(work.([]any)) != 0 {
-			t.Errorf("look %d: a missed time is not made up: %v", i, work)
+		if l := work.([]any); len(l) != 1 || l[0].(map[string]any)["reason"] != "schedule" {
+			t.Errorf("look %d: only the latest time: %v", i, work)
 		}
 	}
 	_, view := w.fede.Obj("GET", fmt.Sprintf("/api/agent-tasks/%v", task), nil)
 	runs := view["runs"].([]any)
 	if len(runs) != 1 || view["last_status"] != "skipped" {
-		t.Fatalf("one skipped run: %v / %v", runs, view["last_status"])
+		t.Fatalf("one skipped run, recorded once: %v / %v", runs, view["last_status"])
 	}
 	r := runs[0].(map[string]any)
 	if r["status"] != "skipped" || r["runner"] != "lab-pc" || r["ended_at"] == nil || !strings.Contains(r["summary"].(string), "not running") {
 		t.Errorf("the skipped run: %v", r)
 	}
-	// Its next time comes as usual: 10 minutes after the missed one.
-	ws(t).Exec("UPDATE agent_tasks SET last_run_at = ? WHERE id = ?", util.ISO(time.Now().Add(-10*time.Minute-20*time.Second)), task)
-	_, work := w.fede.JSON("GET", "/api/agents/runner/work", nil)
-	if l := work.([]any); len(l) != 1 || l[0].(map[string]any)["reason"] != "schedule" {
-		t.Errorf("the next time: %v", work)
+	// A daily time two hours ago (UTC): missed, recorded, nothing to run.
+	at := time.Now().UTC().Add(-2 * time.Hour).Format("15:04")
+	_, d := w.fede.Obj("POST", "/api/agent-tasks", map[string]any{"title": "the morning report", "agent_id": fbID,
+		"schedule": map[string]any{"kind": "daily", "at": at}})
+	ws(t).Exec("UPDATE agent_tasks SET created_at = ? WHERE id = ?", util.ISO(time.Now().Add(-72*time.Hour)), d["id"])
+	_, work := w.fede.JSON("GET", "/api/agents/runner/work?tz=UTC", nil)
+	for _, x := range work.([]any) {
+		if x.(map[string]any)["task_id"] == d["id"] {
+			t.Errorf("a daily time missed by two hours is not made up: %v", work)
+		}
+	}
+	_, view = w.fede.Obj("GET", fmt.Sprintf("/api/agent-tasks/%v", d["id"]), nil)
+	if runs := view["runs"].([]any); len(runs) != 1 || runs[0].(map[string]any)["status"] != "skipped" {
+		t.Errorf("the daily task's skipped run: %v", runs)
 	}
 	// A paused agent's missed times are not recorded while it is paused.
-	ws(t).Exec("UPDATE agent_tasks SET last_run_at = ? WHERE id = ?", util.ISO(time.Now().Add(-18*time.Minute)), task)
+	ws(t).Exec("UPDATE agent_tasks SET last_run_at = ? WHERE id = ?", util.ISO(time.Now().Add(-25*time.Minute)), task)
 	w.fede.JSON("PATCH", fmt.Sprintf("/api/agents/%d", fbID), map[string]any{"paused": true})
 	w.fede.JSON("GET", "/api/agents/runner/work", nil)
 	_, view = w.fede.Obj("GET", fmt.Sprintf("/api/agent-tasks/%v", task), nil)
