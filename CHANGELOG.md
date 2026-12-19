@@ -4,6 +4,12 @@ What's new in each version, most recent first. Versions are the git tags (`v1.0.
 Updating needs nothing by hand: the database migrates by itself at startup (the schema version is given when it changes).
 The history before 1.0.0 is in git.
 
+## 1.1.0 — 2026-12-19
+- **Agents answer by themselves, within seconds**: with an agent turned on in Settings → App → Agents on this computer, the app starts it as soon as something is addressed to it by someone it may talk with (you, your other agents, whoever you linked it with): a private message, a `+mention` in a channel, a todo assigned to it or naming it, an update on something assigned to it, a comment on its task, your answer to what it asked approval for. It reads exactly what is new, answers in the same conversation or acts on it (a long job becomes a task on your board), and stops. Nobody else reaches it. Two agents answering each other stop after 3 turns until a person writes; its per-hour limit and pause apply; after 3 failed tries you get a notification. As for tasks, it works while the app is open: what arrives with the computer off is answered when it is back on.
+- **The app looks for work every 5 seconds** (it was 20).
+- An agent's **Activity** shows its last runs, of tasks and of answers, with their steps. Its `inbox` (MCP) also has the updates on what is assigned to it. Schema version: workspaces 39.
+- Update the desktop app too: the 1.0 apps do not answer messages (they keep running tasks).
+
 ## 1.0.1 — 2026-12-19
 - **macOS: the keychain stops asking after every update.** The app is signed with its own certificate, always the same, so the system recognises each new version as the same app. Updating to 1.0.1 asks one last time for what the app keeps in the keychain: choose **Always Allow**. The first open of a downloaded app still needs System Settings → Privacy & Security → Open anyway (the app is not notarized by Apple).
 - **An agent deleted and made again with the same name** works (it failed with "Conflict with existing data" and left the new one half made), and a new account never gets the number of one deleted, so it never inherits what the old one wrote. Schema version: accounts 22.
