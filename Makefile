@@ -7,32 +7,37 @@ DATA_PATH   := $(shell sed -n 's/^ORGANIZER_DATA=//p' .env 2>/dev/null | tail -n
 DATA_VOLUME := $(or $(DATA_PATH),organizer_organizer-data)
 # Where the backups go: ORGANIZER_BACKUPS=/path in .env (e.g. a folder next to the data), otherwise backups/ here.
 BACKUPS     := $(or $(shell sed -n 's/^ORGANIZER_BACKUPS=//p' .env 2>/dev/null | tail -n 1),backups)
-NODE       := node --disable-warning=ExperimentalWarning
 APP_PORT    ?= 8080
 # The project's version (the VERSION file), stamped in the binary: the server reads VERSION next to the app first and
 # this when it is not there (go/internal/tokens).
 VERSION     := $(shell cat VERSION)
 GO_LDFLAGS  := -X organizer/internal/tokens.BuildVersion=$(VERSION)
+# The server built for this computer (make dev, dev-demo).
+GO_SERVER   ?= go/bin/organizer
+# PREBUILT=1: the image takes the Linux binary that make go-build compiles here instead of compiling it in Docker
+# (Dockerfile, BIN_FROM), for a Docker whose disk has no room for the Go toolchain.
+BUILD_ENV    = $(if $(PREBUILT),GO_BIN_FROM=prebuilt)
 
 .DEFAULT_GOAL := help
-.PHONY: help up down restart logs ps https wait check-data reset protect unprotect access requests agent agent-on agent-off agent-log demo seed backup backup-auto backup-schedule backup-unschedule backup-log restore \
-        users invite workspaces reset-password make-admin mail-helper mail-helper-uninstall feedback cli cli-uninstall tunnel tunnel-off tunnel-status shell info test legacy-test-js legacy-test-js-go dev dev-reset dev-demo confirm \
-        go-build go-test go-golden up-go
+.PHONY: help up up-go down restart logs ps https wait check-data prebuilt reset protect unprotect access requests demo seed backup backup-auto backup-schedule backup-unschedule backup-log restore \
+        users invite workspaces reset-password make-admin mail-helper mail-helper-uninstall feedback tunnel tunnel-off tunnel-status shell info test dev dev-reset dev-demo confirm \
+        go-build go-bin go-test
 
 help: ## Shows this list
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[36m%-22s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 # ---------- Docker ----------
-up: check-data ## Builds and starts the app (http://localhost:8080)
-	$(COMPOSE) up -d --build app
+up: check-data prebuilt ## Builds and starts the app (http://localhost:8080) [PREBUILT=1: the binary of make go-build]
+	$(BUILD_ENV) $(COMPOSE) up -d --build app
 	@$(MAKE) --no-print-directory wait
 	@echo "Organizer ready at http://localhost:$(APP_PORT)"
 
-up-go: check-data ## Builds and starts the Go server instead of the Node one (same data, port and settings; make up goes back) [PREBUILT=1: the binary of make go-build]
+# The name `make up` had while the Go server ran beside the Node one (0.36's first days).
+up-go: up
+
+# With PREBUILT=1, the binaries of make go-build first (the image copies go/bin/organizer-linux-ARCH).
+prebuilt:
 	$(if $(PREBUILT),@$(MAKE) --no-print-directory go-build >/dev/null)
-	$(if $(PREBUILT),GO_BIN_FROM=prebuilt) $(COMPOSE) -f docker-compose.yml -f docker-compose.go.yml up -d --build app
-	@$(MAKE) --no-print-directory wait
-	@echo "Organizer (Go server) ready at http://localhost:$(APP_PORT)"
 
 down: ## Stops all the containers, tunnel included (the data stays)
 	$(COMPOSE) --profile https --profile tunnel down
@@ -47,8 +52,8 @@ logs: ## Follows the app's logs
 ps: ## Containers' status
 	$(COMPOSE) --profile https --profile tunnel ps
 
-https: ## Also starts Caddy with HTTPS (SITE_ADDRESS=... for an IP or a domain)
-	$(COMPOSE) --profile https up -d --build
+https: check-data prebuilt ## Also starts Caddy with HTTPS (SITE_ADDRESS=... for an IP or a domain)
+	$(BUILD_ENV) $(COMPOSE) --profile https up -d --build
 	@$(MAKE) --no-print-directory wait
 	@echo "Organizer ready at https://$${SITE_ADDRESS:-localhost}"
 
@@ -77,18 +82,20 @@ protect: ## Locks the data folder, the backups and .env (Finder asks first, rm r
 unprotect: ## Removes the locks put by make protect
 	@./scripts/protect.sh off
 
-demo: reset ## Starts from scratch and loads the demo data (login demo / demo1234; GO=1 with the Go server)
+demo: reset ## Starts from scratch and loads the demo data (login demo / demo1234)
 	@$(MAKE) --no-print-directory seed
 
-# seed and feedback run inside the container: server/demo.js and server/feedback-export.js in the Node image, with
-# GO=1 the Go server's own subcommands (the image of make up-go has no Node).
-seed: ## Loads the demo data without deleting anything (FORCE=1 if there is data already; GO=1 with the Go server)
-	$(COMPOSE) exec -T app $(if $(GO),/app/organizer demo,$(NODE) server/demo.js) $(if $(FORCE),--force)
+# seed, feedback and the commands below run inside the container: the server's own subcommands
+# (go/cmd/organizer/cli.go).
+SERVER_CLI = /app/organizer
+
+seed: ## Loads the demo data without deleting anything (FORCE=1 if there is data already)
+	$(COMPOSE) exec -T app $(SERVER_CLI) demo $(if $(FORCE),--force)
 	@echo "Reload the page in the browser to see it."
 
-feedback: ## Exports the open feedback to feedback/ (ALL=1 also the resolved ones; GO=1 with the Go server): text and screenshots
+feedback: ## Exports the open feedback to feedback/ (ALL=1 also the resolved ones): text and screenshots
 	@rm -rf feedback
-	$(COMPOSE) exec -T app $(if $(GO),/app/organizer feedback-export,$(NODE) server/feedback-export.js) /tmp/feedback-export $(if $(ALL),--all,)
+	$(COMPOSE) exec -T app $(SERVER_CLI) feedback-export /tmp/feedback-export $(if $(ALL),--all,)
 	@$(COMPOSE) cp app:/tmp/feedback-export ./feedback >/dev/null && echo "Open feedback/ (one folder per feedback, feedback.md + images)"
 
 backup: ## Saves database and uploaded files in backups/ or ORGANIZER_BACKUPS (stops the app for a few seconds)
@@ -122,11 +129,7 @@ restore: confirm ## Restores a backup: make restore FILE=backups/organizer-....t
 	@$(MAKE) --no-print-directory wait
 
 # ---------- users ----------
-# The maintenance commands: server/cli.js in the Node image, or with GO=1 the Go server's own subcommands (the image of
-# make up-go), e.g. make users GO=1.
-SERVER_CLI = $(if $(GO),/app/organizer,$(NODE) server/cli.js)
-
-users: ## Lists the users (GO=1 with the Go server, also for the commands below)
+users: ## Lists the users
 	$(COMPOSE) exec -T app $(SERVER_CLI) users
 
 invite: ## Invite code (7 days) for a workspace: make invite [WS=2] (default: the first one)
@@ -140,23 +143,6 @@ access: ## Access log: logins and attempts (make access [N=200] [FAILED=1] for o
 
 requests: ## API requests with a token or without login (make requests [N=200] [ONLY=anon|token|errors])
 	$(COMPOSE) exec -T app $(SERVER_CLI) requests $(or $(N),50) $(ONLY)
-
-# ---------- bots ----------
-# The bots' agent: answers per hour, and the Claude model and effort of the bots without one chosen in the app.
-AGENT_ENV = $(if $(MAX),ORG_AGENT_MAX_PER_HOUR=$(MAX)) $(if $(MODEL),ORG_AGENT_MODEL=$(MODEL)) $(if $(EFFORT),ORG_AGENT_EFFORT=$(EFFORT))
-
-agent: ## Bots answer by themselves (Claude Code) and run their scheduled tasks: asks the bot's token (created in the app), starts the service [MAX=200 an hour, MODEL=, EFFORT=]
-	@$(NODE) cli/bin/org.js agent add $(URL)
-	@$(AGENT_ENV) ./scripts/agent-schedule.sh on
-
-agent-on: ## (Re)starts the bots' agent with the saved tokens, e.g. make agent-on MAX=500 MODEL=sonnet EFFORT=high (default of the bots without one chosen in the app)
-	@$(AGENT_ENV) ./scripts/agent-schedule.sh on
-
-agent-off: ## Stops the bots' agent (the tokens stay saved: org agent rm NAME to forget one)
-	@./scripts/agent-schedule.sh off
-
-agent-log: ## The last lines of the bots' agent log
-	@./scripts/agent-schedule.sh log
 
 reset-password: ## New password for a user: make reset-password NAME=marco
 	@test -n "$(NAME)" || { echo "Usage: make reset-password NAME=username"; exit 1; }
@@ -187,13 +173,6 @@ mail-helper-uninstall: ## Removes the Thunderbird helper
 	tools/install-mail-helper.sh --uninstall
 
 # ---------- terminal ----------
-cli: ## Installs the `org` command (CLI, needs Node 22 on the computer); then: org login http://localhost:8080
-	npm install --global ./cli
-	@echo "Done: try  org help"
-
-cli-uninstall: ## Removes the `org` command
-	npm uninstall --global organizer-cli
-
 shell: ## Shell inside the container
 	$(COMPOSE) exec app sh
 
@@ -208,39 +187,29 @@ info: ## Addresses the app can be reached at
 	  || echo "Outside: tunnel off (make tunnel)"
 
 # ---------- local development (without Docker, data in ./data) ----------
-test: go-test ## Runs the tests: the Go server's, the HTTP contract and the browser's JavaScript (go/README.md, Tests); no Node
+test: go-test ## Runs the tests: the Go server's, the HTTP contract and the browser's JavaScript (go/README.md, Tests)
 
-GO_SERVER ?= go/bin/organizer
-# TEMPORARY, until server/, cli/ and test/ are deleted: the old Node suite (node --test), on the Node server or on the
-# Go binary. The tests themselves are now in Go (go/contract and the packages' own).
-legacy-test-js: ## (temporary, needs Node) The old JS suite in test/ against the Node server
-	npm test
-
-legacy-test-js-go: ## (temporary, needs Node) The old JS suite against the Go server (GO_SERVER=path, default go/bin/organizer)
-	@[ -x "$(GO_SERVER)" ] || { echo "$(GO_SERVER) is not there (or not executable): build the Go server first"; exit 1; }
-	ORGANIZER_SERVER_BIN=$(GO_SERVER) npm test
-
-dev: ## Starts locally with automatic restart (port 8080, data in ./data)
-	DATA_DIR=data PORT=$(APP_PORT) npm run dev
+dev: go-bin ## Builds and starts the server locally (port 8080, data in ./data); after a change: Ctrl-C and make dev again
+	DATA_DIR=data PORT=$(APP_PORT) $(GO_SERVER)
 
 dev-reset: confirm ## DELETES the local data in ./data
 	rm -rf data
 
-dev-demo: dev-reset ## Local data from scratch with the demo data (then: make dev; GO=1 with go/bin/organizer)
-	DATA_DIR=data $(if $(GO),$(GO_SERVER) demo,$(NODE) server/demo.js)
+dev-demo: dev-reset go-bin ## Local data from scratch with the demo data (then: make dev)
+	DATA_DIR=data $(GO_SERVER) demo
 
-# ---------- the Go server (go/, being ported from server/) ----------
-go-build: ## Builds the Go server for this computer and for the Raspberry Pi: go/bin/organizer, go/bin/organizer-linux-arm64
+# ---------- the Go server (go/) ----------
+go-build: ## Builds the server for this computer and for the Raspberry Pi: go/bin/organizer, go/bin/organizer-linux-arm64
 	cd go && go build -trimpath -ldflags "$(GO_LDFLAGS)" -o bin/organizer ./cmd/organizer
 	cd go && CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "$(GO_LDFLAGS)" -o bin/organizer-linux-arm64 ./cmd/organizer
 	@ls -lh go/bin
 
-go-test: ## Runs the Go server's tests (go vet included): no Node, Node's answers are recorded in testdata
-	cd go && go vet ./... && go test ./...
+# Only this computer's binary (make dev, dev-demo).
+go-bin:
+	cd go && go build -trimpath -ldflags "$(GO_LDFLAGS)" -o bin/organizer ./cmd/organizer
 
-# TEMPORARY, until server/ is deleted: records Node's answers again (go/internal/golden; git diff shows what changed).
-go-golden: ## (temporary, needs Node) Records the Node server's answers that the Go tests compare with
-	cd go && NODE_GOLDEN=1 go test -count=1 ./...
+go-test: ## Runs the server's tests (go vet included)
+	cd go && go vet ./... && go test ./...
 
 confirm:
 	@if [ "$(CONFIRM)" != "1" ]; then \

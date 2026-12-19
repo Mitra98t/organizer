@@ -18,11 +18,9 @@ f="$B/organizer-auto-$(date +%Y%m%d-%H%M%S).tgz"
 tmp="$f.part"
 trap 'rm -f "$tmp"' EXIT
 
-# The snapshot is taken inside the container by the server's own code: the Go image (Dockerfile.go, make up-go) has
-# the binary /app/organizer and no Node, the Node image the other way round. Asked there, so that it follows
-# whichever image is running.
-snapshot='if [ -x /app/organizer ]; then /app/organizer snapshot /tmp/backup; else node --disable-warning=ExperimentalWarning server/snapshot.js /tmp/backup; fi'
-if ! $COMPOSE exec -T app sh -c "$snapshot"' && tar czhf - -C /tmp/backup .; s=$?; rm -rf /tmp/backup; exit $s' > "$tmp"; then
+# The snapshot is taken inside the container by the server itself (`organizer snapshot`: SQLite's own backup of every
+# database while the app keeps writing, and the uploaded files).
+if ! $COMPOSE exec -T app sh -c '/app/organizer snapshot /tmp/backup && tar czhf - -C /tmp/backup .; s=$?; rm -rf /tmp/backup; exit $s' > "$tmp"; then
   echo "$(stamp) backup failed (is the app running?), the old ones are kept" >&2
   exit 1
 fi

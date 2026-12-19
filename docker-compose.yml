@@ -2,7 +2,12 @@ name: organizer
 
 services:
   app:
-    build: .
+    # The Go server (Dockerfile). GO_BIN_FROM=prebuilt (make up PREBUILT=1) puts in the image the binary make go-build
+    # made on this computer instead of compiling it in Docker (whose disk may have no room for the Go toolchain).
+    build:
+      context: .
+      args:
+        BIN_FROM: ${GO_BIN_FROM:-build}
     image: organizer:latest
     restart: unless-stopped
     # Only on this computer (127.0.0.1): no port open to the network. From outside one goes through the tunnel.

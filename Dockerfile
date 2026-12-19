@@ -1,21 +1,55 @@
-FROM node:22-alpine
+# The Organizer server (go/): one static binary, the app (public/) it serves, the data in /data. `make up` builds and
+# starts it (docker-compose.yml).
+# For the Raspberry Pi from another computer (the Pi itself builds its own arm64 natively):
+#   docker buildx build --platform linux/arm64 -t organizer --load .
+# The binary is compiled for the target on the build machine's own platform (no emulation needed).
 
-ENV NODE_ENV=production \
-    DATA_DIR=/data \
+# BIN_FROM=prebuilt (make up PREBUILT=1): the binary compiled on the host by make go-build, for a Docker whose disk
+# has no room for the Go image; the build stage is then skipped (BuildKit builds only the stages used).
+ARG BIN_FROM=build
+
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
+ARG TARGETOS
+ARG TARGETARCH
+WORKDIR /src
+COPY go/go.mod go/go.sum ./
+RUN go mod download
+COPY go/cmd ./cmd
+COPY go/internal ./internal
+COPY VERSION ./
+# CGO off: pure Go SQLite (modernc.org/sqlite), a static binary that runs on alpine as on anything else. The version
+# stamped in it is VERSION's, as make go-build does (the prebuilt binary has it already).
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
+    -ldflags="-s -w -X organizer/internal/tokens.BuildVersion=$(cat VERSION)" -o /out/organizer ./cmd/organizer
+
+FROM scratch AS prebuilt
+ARG TARGETARCH
+COPY go/bin/organizer-linux-${TARGETARCH} /out/organizer
+
+FROM ${BIN_FROM} AS bin
+
+FROM alpine:3.21
+
+ENV DATA_DIR=/data \
     PORT=8080
 
 WORKDIR /app
-COPY package.json CHANGELOG.md ./
-COPY server ./server
+# The binary finds public/, VERSION and CHANGELOG.md next to itself.
+COPY VERSION CHANGELOG.md ./
 COPY public ./public
 COPY thunderbird ./thunderbird
+COPY --from=bin /out/organizer ./organizer
 
-RUN mkdir -p /data && chown node:node /data
-USER node
+# uid/gid 1000, as the user of the images before: data folders made by them stay writable, and make restore chowns to
+# 1000:1000.
+RUN addgroup -g 1000 organizer && adduser -D -H -u 1000 -G organizer organizer \
+    && mkdir -p /data && chown organizer:organizer /data
+USER organizer
 VOLUME ["/data"]
 EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s \
   CMD wget -qO- http://127.0.0.1:8080/healthz >/dev/null || exit 1
 
-CMD ["node", "--disable-warning=ExperimentalWarning", "server/index.js"]
+# Maintenance commands: docker compose exec app /app/organizer users (make users).
+CMD ["/app/organizer"]
