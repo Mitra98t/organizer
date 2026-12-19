@@ -125,9 +125,13 @@ Hooks, because the module that has the code imports the one that needs it (Go ha
   its `at`). Without the mail package the tour's workspace has no mail conversations (its delivery messages and
   the received mail are left out, `ids.thread` is null).
 
-`internal/entries/differential_test.go` sends the same requests to the Node server and to this one and compares the
-answers, the notifications and the tables: extend it when porting something that changes entries or documents. It
-covers the history, versions, releases, export/import and the tour too (zip answers compared by their files).
+`internal/entries/differential_test.go` sends to this server the requests the Node server answered and compares the
+answers, the notifications and the tables with Node's, recorded in `internal/entries/testdata/node-answers.json`
+(blanked: instants, random names, today's date; the tour's due dates only as present or not). It covers entries,
+documents, mail, the history, versions, releases, export/import and the tour (zip answers compared by their files),
+and runs without Node. While Node is in the repository, `NODE_GOLDEN=1 go test -run TestSameAnswersAsNode
+./internal/entries` runs both servers, compares them live and records Node's side again (a new step needs it: its
+key is missing from the file otherwise); the switch goes away with Node.
 
 `cmd/organizer/testdata/node-routes.txt` lists every Node route with its file; `go test -v -run TestRoutesAsInNode
 ./cmd/organizer` prints those still to port. `TestRoutesAreNotAmbiguous` fails if two routes of one method can
