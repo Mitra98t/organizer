@@ -423,3 +423,30 @@ func TestConnect(t *testing.T) {
 		t.Errorf("behind the tunnel: %v", v)
 	}
 }
+
+// Started for what is new (the runner's work): inbox between the cursors of the claim reads just that, the updates
+// on its entries included, and task_run_end ends the run without a task.
+func TestInboxOfARun(t *testing.T) {
+	w := newWorld(t)
+	botID, bot := w.agent(t, w.fede, "fedebot", nil)
+	m := modern(t, bot)
+	_, e := w.fede.Obj("POST", "/api/entries", map[string]any{"text": "check the PSU ++fedebot"})
+	w.fede.Do("POST", fmt.Sprintf("/api/entries/%v/log", e["id"]), map[string]any{"text": "the 24V one first"}).Body.Close()
+	st, run := w.fede.Obj("POST", "/api/agents/runner/claim", map[string]any{"agent_id": botID, "reason": "messages", "runner": "lab-pc"})
+	if st != 200 {
+		t.Fatalf("claim: %d %v", st, run)
+	}
+	_, dm := w.fede.Obj("POST", "/api/chat/direct", map[string]any{"user_id": botID})
+	w.fede.Do("POST", "/api/chat", map[string]any{"channel": dm["id"], "text": "and after the claim"}).Body.Close()
+	in := m.ok("inbox", map[string]any{"since": run["since"], "until": run["until"], "wait": 30})
+	if len(in["notifications"].([]any)) != 1 || len(in["updates"].([]any)) != 1 || len(in["messages"].([]any)) != 0 ||
+		apitest.Path(in, "updates", 0, "text") != "the 24V one first" || apitest.Path(in, "updates", 0, "entry") != fmt.Sprintf("[[voce:%v]]", e["id"]) {
+		t.Errorf("the run's inbox: %v", in)
+	}
+	m.ok("task_run_end", map[string]any{"run_id": run["run_id"], "status": "ok", "summary": "PSU checked"})
+	// What came after the claim is still to answer.
+	_, work := w.fede.JSON("GET", fmt.Sprintf("/api/agents/runner/work?agents=%d", botID), nil)
+	if l := work.([]any); len(l) != 1 || apitest.Path(l[0], "pending") != 1.0 {
+		t.Errorf("work after the run: %v", work)
+	}
+}

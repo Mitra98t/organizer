@@ -419,14 +419,20 @@ func StartRun(w *db.WS, u *api.User, taskID any, runner, reason string) int64 {
 	return id
 }
 
-// runFor is a run of a task on the user's board (404 otherwise).
+// runFor is a run of a task on the user's board, or of answering (no task) of an agent of the board's owner (404
+// otherwise).
 func runFor(w *db.WS, u *api.User, runID any) *db.Row {
-	r := w.Get("SELECT "+runCols+" FROM agent_task_runs WHERE id = ?", util.JSNumber(runID))
+	r := w.Get("SELECT "+runCols+", inbox FROM agent_task_runs WHERE id = ?", util.JSNumber(runID))
 	if r == nil {
 		util.Fail(404, "Run not found")
 	}
-	t := w.Get("SELECT owner_id FROM agent_tasks WHERE id = ?", r.Get("task_id"))
-	if t == nil || t.Int("owner_id") != Board(u) {
+	var owner *db.Row
+	if r.IsNull("task_id") {
+		owner = w.Get("SELECT bot_owner AS owner_id FROM users WHERE id = ? AND bot = 1", r.Get("agent_id"))
+	} else {
+		owner = w.Get("SELECT owner_id FROM agent_tasks WHERE id = ?", r.Get("task_id"))
+	}
+	if owner == nil || owner.Int("owner_id") != Board(u) {
 		util.Fail(404, "Run not found")
 	}
 	return r
@@ -461,7 +467,8 @@ func RunStep(w *db.WS, u *api.User, runID any, kind, text string) {
 	w.Exec("UPDATE agent_task_runs SET steps = ? WHERE id = ?", util.JSON(steps), r.Get("id"))
 }
 
-// EndRun ends a run: ok, error or skipped, with what came of it (summary).
+// EndRun ends a run: ok, error or skipped, with what came of it (summary). A run of answering (no task) moves its
+// agent's handled cursor (endMessages).
 func EndRun(w *db.WS, u *api.User, runID any, status, summary string) {
 	r := runFor(w, u, runID)
 	if r.Str("status") != "running" {
@@ -474,6 +481,10 @@ func EndRun(w *db.WS, u *api.User, runID any, status, summary string) {
 		util.Fail(400, "The text can be at most {max} characters", map[string]any{"max": TEXT_MAX})
 	}
 	w.Exec("UPDATE agent_task_runs SET status = ?, ended_at = ?, summary = ? WHERE id = ?", status, util.Now(), summary, r.Get("id"))
+	if r.IsNull("task_id") {
+		endMessages(w, r, status)
+		return
+	}
 	w.Exec("UPDATE agent_tasks SET last_status = ? WHERE id = ?", status, r.Get("task_id"))
 }
 

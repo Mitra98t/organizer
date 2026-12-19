@@ -246,6 +246,8 @@ func init() {
 			c.WS.Exec("DELETE FROM agent_projects WHERE agent_id = ?", a.ID)
 			c.WS.Exec("DELETE FROM agent_approvals WHERE agent_id = ?", a.ID)
 			c.WS.Exec("UPDATE agent_tasks SET agent_id = NULL WHERE agent_id = ?", a.ID)
+			c.WS.Exec("DELETE FROM agent_task_runs WHERE task_id IS NULL AND agent_id = ?", a.ID)
+			c.WS.Exec("DELETE FROM agent_inbox WHERE agent_id = ?", a.ID)
 		})
 		accounts.Acc.Exec("DELETE FROM api_tokens WHERE user_id = ?", a.ID)
 		accounts.RemoveMember(ws, a.ID)
@@ -323,6 +325,14 @@ func init() {
 			limit = 100
 		}
 		return LogOf(c.WS, a.ID, limit, int64(util.Num(c.Query["before"])))
+	})
+
+	// Its last runs (of its tasks, and of answering what was addressed to it), with their steps: its owner only
+	// (the tasks are on their private board).
+	api.Route("GET", "/api/agents/:id/runs", func(c *api.Ctx) any {
+		fromApp(c)
+		a := ownAgent(c, c.Params["id"])
+		return AgentRuns(c.WS, a.ID, 20)
 	})
 
 	// ---------- approvals ----------

@@ -626,5 +626,36 @@ var WorkspaceSchema = Schema{
 	Migrations: []Migration{
 		// v38: agent_tasks.catch_up, a daily time missed while the owner's app was not running runs when it runs again.
 		{SQL: `ALTER TABLE agent_tasks ADD COLUMN catch_up INTEGER NOT NULL DEFAULT 0;`},
+		// v39: an agent answers by itself what is addressed to it (agents/inbox.go). agent_task_runs made again (SQLite
+		// changes no constraint in place): task_id may be NULL (a run of answering, reason 'messages'), inbox is the
+		// cursor such a run reads up to, and an index by agent. agent_inbox: per agent, how far its runs handled what
+		// was addressed to it (an inbox cursor) and its runs ended with an error in a row.
+		{SQL: `
+  ALTER TABLE agent_task_runs RENAME TO agent_task_runs_old;
+  CREATE TABLE agent_task_runs (
+    id INTEGER PRIMARY KEY,
+    task_id INTEGER REFERENCES agent_tasks ON DELETE CASCADE,
+    agent_id INTEGER REFERENCES users ON DELETE SET NULL,
+    status TEXT NOT NULL CHECK (status IN ('running', 'ok', 'error', 'skipped')),
+    reason TEXT NOT NULL DEFAULT '',
+    runner TEXT NOT NULL DEFAULT '',
+    started_at TEXT NOT NULL,
+    ended_at TEXT,
+    summary TEXT NOT NULL DEFAULT '',
+    steps TEXT NOT NULL DEFAULT '[]',
+    started_by INTEGER REFERENCES users ON DELETE SET NULL,
+    inbox TEXT
+  );
+  INSERT INTO agent_task_runs (id, task_id, agent_id, status, reason, runner, started_at, ended_at, summary, steps, started_by)
+    SELECT id, task_id, agent_id, status, reason, runner, started_at, ended_at, summary, steps, started_by FROM agent_task_runs_old;
+  DROP TABLE agent_task_runs_old;
+  CREATE INDEX agent_task_runs_task ON agent_task_runs(task_id, id);
+  CREATE INDEX agent_task_runs_agent ON agent_task_runs(agent_id, id);
+  CREATE TABLE agent_inbox (
+    agent_id INTEGER PRIMARY KEY REFERENCES users ON DELETE CASCADE,
+    handled TEXT NOT NULL DEFAULT '',
+    errors INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL
+  );`},
 	},
 }

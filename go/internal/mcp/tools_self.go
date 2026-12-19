@@ -1,8 +1,6 @@
 package mcp
 
 import (
-	"encoding/base64"
-	"encoding/json"
 	"regexp"
 	"strings"
 	"time"
@@ -48,13 +46,14 @@ func init() {
 		Name: "inbox", Title: "Inbox",
 		Description: joinLines(
 			"What is new for you since a cursor: chat messages to you (private chats, mentions, channels you take part in), notifications",
-			"(mentions, shares, assignments), tasks assigned to you or on your board that changed, comments on them, and for an agent the",
-			"approvals its owner decided. Returns {messages, notifications, tasks, comments, approvals, cursor}: pass cursor back as since",
-			"next time. Without since: the last 24 hours. wait (seconds, up to 60) waits for something new before answering when there is",
-			"nothing yet: a loop of inbox(since=cursor, wait=60) costs nothing against your requests per hour.",
+			"(mentions, shares, assignments), updates of others on the entries assigned to you, tasks assigned to you or on your board that",
+			"changed, comments on them, and for an agent the approvals its owner decided. Returns {messages, notifications, updates, tasks,",
+			"comments, approvals, cursor}: pass cursor back as since next time. Without since: the last 24 hours. until (a cursor, as the",
+			"app gives it when it starts you for what is new) stops there. wait (seconds, up to 60) waits for something new before",
+			"answering when there is nothing yet: a loop of inbox(since=cursor, wait=60) costs nothing against your requests per hour.",
 			`Example: {"since": "eyJtIjo0Mn0", "wait": 60}`),
-		Props: map[string]any{"since": sProp("The cursor from the previous inbox call."), "wait": iProp("Seconds to wait for something new (0-60, default 0)."),
-			"limit": limitProp(30, 100)},
+		Props: map[string]any{"since": sProp("The cursor from the previous inbox call."), "until": sProp("Read only up to this cursor (optional)."),
+			"wait": iProp("Seconds to wait for something new (0-60, default 0)."), "limit": limitProp(30, 100)},
 		Run: inbox,
 	}, &Tool{
 		Name: "peers", Title: "Peers", AgentOnly: true,
@@ -233,29 +232,15 @@ func notificationList(x *Call) any {
 
 // ---------- inbox ----------
 
-// cursor is where the inbox got to: the last chat message (M), notification (N), task comment (C) seen, the last
-// change of a task (T) and of an approval (A, its decision for an agent; P, the last waiting one for a person).
-type cursor struct {
-	M int64  `json:"m,omitempty"`
-	N int64  `json:"n,omitempty"`
-	C int64  `json:"c,omitempty"`
-	P int64  `json:"p,omitempty"`
-	T string `json:"t,omitempty"`
-	A string `json:"a,omitempty"`
-}
-
-func (c cursor) String() string {
-	b, _ := json.Marshal(c)
-	return base64.RawURLEncoding.EncodeToString(b)
-}
+// cursor is where the inbox got to (agents.Cursor: the runner's work gives one too).
+type cursor = agents.Cursor
 
 func parseCursor(s string) (cursor, bool) {
-	var c cursor
 	if s == "" {
-		return c, false
+		return cursor{}, false
 	}
-	b, err := base64.RawURLEncoding.DecodeString(s)
-	if err != nil || json.Unmarshal(b, &c) != nil {
+	c, err := agents.ParseCursor(s)
+	if err != nil {
 		util.Fail(400, "This is not a cursor of inbox: pass the cursor it gave, or nothing")
 	}
 	return c, true
@@ -281,11 +266,16 @@ func inbox(x *Call) any {
 			M: x.W.Get("SELECT IFNULL(MAX(id), 0) AS n FROM chat_messages WHERE created_at <= ?", day).Int("n"),
 			N: accounts.Acc.Get("SELECT IFNULL(MAX(id), 0) AS n FROM notifications WHERE created_at <= ?", day).Int("n"),
 			C: x.W.Get("SELECT IFNULL(MAX(id), 0) AS n FROM agent_task_comments WHERE created_at <= ?", day).Int("n"),
+			L: x.W.Get("SELECT IFNULL(MAX(id), 0) AS n FROM entry_log WHERE created_at <= ?", day).Int("n"),
 			P: x.W.Get("SELECT IFNULL(MAX(id), 0) AS n FROM agent_approvals WHERE created_at <= ?", day).Int("n"),
 			T: day, A: day,
 		}
 	}
+	until, bounded := parseCursor(x.str("until", 400))
 	wait := waitOf(x)
+	if bounded {
+		wait = 0 // what was given to read: it is there already
+	}
 	if x.x != nil && x.x.batch {
 		wait = 0 // inside a batch the write lock of the calls before may be held: never wait there
 	}
@@ -300,7 +290,7 @@ func inbox(x *Call) any {
 	tick := time.NewTicker(waitTick)
 	defer tick.Stop()
 	for {
-		out, next, n := collect(x, cur, limit)
+		out, next, n := collect(x, cur, limit, until, bounded)
 		left := time.Until(deadline)
 		if n > 0 || left <= 0 {
 			out["cursor"] = next.String()
@@ -321,16 +311,15 @@ func inbox(x *Call) any {
 	}
 }
 
-// collect is what is new since cur: the answer, the next cursor and how many things it has.
-func collect(x *Call, cur cursor, limit int) (map[string]any, cursor, int) {
+// collect is what is new since cur (up to until, when bounded): the answer, the next cursor and how many things it
+// has.
+func collect(x *Call, cur cursor, limit int, until cursor, bounded bool) (map[string]any, cursor, int) {
 	w, me := x.W, x.U.ID
 	// The ends first, so that nothing that arrives while reading falls between two cursors.
-	next := cursor{
-		M: w.Get("SELECT IFNULL(MAX(id), 0) AS n FROM chat_messages").Int("n"),
-		N: accounts.Acc.Get("SELECT IFNULL(MAX(id), 0) AS n FROM notifications").Int("n"),
-		C: w.Get("SELECT IFNULL(MAX(id), 0) AS n FROM agent_task_comments").Int("n"),
-		P: w.Get("SELECT IFNULL(MAX(id), 0) AS n FROM agent_approvals").Int("n"),
-		T: util.Now(), A: util.Now(),
+	next := agents.Ends(w)
+	if bounded {
+		next = cursor{M: min(next.M, until.M), N: min(next.N, until.N), C: min(next.C, until.C), L: min(next.L, until.L),
+			P: min(next.P, until.P), T: min(next.T, until.T), A: min(next.A, until.A)}
 	}
 	total := 0
 	out := map[string]any{}
@@ -421,6 +410,27 @@ func collect(x *Call, cur cursor, limit int) (map[string]any, cursor, int) {
 	}
 	out["comments"] = comments
 	total += len(comments)
+
+	// Updates of others on the entries assigned to the caller.
+	updates := []any{}
+	if x.can("voci") {
+		for _, l := range w.All(`SELECT l.id, l.entry_id, l.user_id, l.text, l.created_at FROM entry_log l JOIN entries e ON e.id = l.entry_id
+      WHERE e.assignee_id = ? AND e.deleted_at IS NULL AND l.system = 0 AND l.user_id IS NOT NULL AND l.user_id != ? AND l.id > ? AND l.id <= ?
+      ORDER BY l.id LIMIT ?`, me, me, cur.L, next.L, limit+1) {
+			if x.U.Agent && !agents.Talk(w, l.Int("user_id"), me) {
+				continue
+			}
+			if len(updates) == limit {
+				next.L = l.Int("id") - 1
+				out["more"] = true
+				break
+			}
+			updates = append(updates, map[string]any{"id": l.Get("id"), "entry": "[[voce:" + l.Str("entry_id") + "]]", "entry_id": l.Get("entry_id"),
+				"from": userBrief(w, l.Int("user_id")), "text": l.Get("text"), "at": l.Get("created_at")})
+		}
+	}
+	out["updates"] = updates
+	total += len(updates)
 
 	// Approvals: an agent's decided ones; a person's waiting for their answer.
 	approvals := []any{}

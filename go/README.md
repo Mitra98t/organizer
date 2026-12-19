@@ -291,6 +291,10 @@ user:
 - Tasks: `Board(u)`, `TasksOf(w, u)`, `TaskFor(w, u, id)`, `TaskView`, `CreateTask(w, u, b)`, `UpdateTask`,
   `DeleteTask`, `CommentTask`, `RunNow`, `StartRun(w, u, task, runner, reason)`, `RunStep`, `EndRun`, `RunsOf`,
   `DueWork(w, owner, now)`, `DueReason(t, now)`, `NextRun` (public/js/schedule.js shows the same).
+- Answering by itself (`inbox.go`): `Cursor` (the inbox's, `ParseCursor`, `Ends(w)`), `PendingOf(w, a, now)` (what is
+  addressed to it, held by the loop guard, the cursors to read it), `MessageWork(w, owner, ids, now)`,
+  `ClaimMessages`, `Handled(w, agent)`, `AgentRuns(w, agent, limit)`; `EndRun` of a run without a task moves the
+  handled cursor.
 - `SyncScope(w, a)` after a change of policy or owner.
 - `Reaches(w, from, to, channel, mentioned)` (whom a chat message reaches: `chat.Reaches`), `Free(tool)` (not counted by
   `Spend`), `PreApproved(r)` (a request whose approval was asked as a whole).

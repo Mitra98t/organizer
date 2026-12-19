@@ -64,3 +64,24 @@ func TestRunMigrations(t *testing.T) {
 		d.Close()
 	}
 }
+
+// v39 makes agent_task_runs again: the runs there stay, with their task; a run may then have none.
+func TestRunsWithoutTask(t *testing.T) {
+	d := db.OpenSqlite(filepath.Join(t.TempDir(), "ws.db"))
+	defer d.Close()
+	v38 := db.WorkspaceSchema
+	v38.Migrations = v38.Migrations[:1]
+	db.RunMigrations(d, &v38)
+	d.Exec("INSERT INTO users (id, username, pass, created_at) VALUES (1, 'anna', '', '2026-01-01T00:00:00.000Z')")
+	d.Exec("INSERT INTO agent_tasks (id, owner_id, title, created_at, updated_at) VALUES (7, 1, 'count', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')")
+	d.Exec("INSERT INTO agent_task_runs (id, task_id, status, started_at, summary) VALUES (3, 7, 'ok', '2026-01-01T00:00:00.000Z', 'counted')")
+	db.Migrate(d)
+	if r := d.Get("SELECT task_id, summary, inbox FROM agent_task_runs WHERE id = 3"); r == nil || r.Int("task_id") != 7 || r.Str("summary") != "counted" || !r.IsNull("inbox") {
+		t.Errorf("the run after v39: %v", r)
+	}
+	d.Exec("INSERT INTO agent_task_runs (task_id, status, reason, started_at) VALUES (NULL, 'running', 'messages', '2026-01-01T00:00:00.000Z')")
+	d.Exec("DELETE FROM agent_tasks WHERE id = 7")
+	if n := d.Get("SELECT COUNT(*) AS n FROM agent_task_runs").Int("n"); n != 1 {
+		t.Errorf("runs: %d", n)
+	}
+}
