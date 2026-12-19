@@ -1,0 +1,41 @@
+user_version 20
+index access_log_at on access_log: CREATE INDEX access_log_at ON access_log(at)
+index api_log_at on api_log: CREATE INDEX api_log_at ON api_log(at)
+index api_tokens_user on api_tokens: CREATE INDEX api_tokens_user ON api_tokens(user_id)
+index devices_code on devices: CREATE INDEX devices_code ON devices(code_hash)
+index devices_user on devices: CREATE INDEX devices_user ON devices(user_id)
+index mail_inbox_user on mail_inbox: CREATE INDEX mail_inbox_user ON mail_inbox(user_id,date)
+index memberships_user on memberships: CREATE INDEX memberships_user ON memberships(user_id)
+index notifications_user on notifications: CREATE INDEX notifications_user ON notifications(user_id,id)
+index sqlite_autoindex_api_tokens_1 on api_tokens: 
+index sqlite_autoindex_devices_1 on devices: 
+index sqlite_autoindex_instance_settings_1 on instance_settings: 
+index sqlite_autoindex_invites_1 on invites: 
+index sqlite_autoindex_mail_inbox_1 on mail_inbox: 
+index sqlite_autoindex_memberships_1 on memberships: 
+index sqlite_autoindex_push_subs_1 on push_subs: 
+index sqlite_autoindex_request_daily_1 on request_daily: 
+index sqlite_autoindex_sessions_1 on sessions: 
+index sqlite_autoindex_usage_daily_1 on usage_daily: 
+index sqlite_autoindex_workspaces_1 on workspaces: 
+index usage_daily_day on usage_daily: CREATE INDEX usage_daily_day ON usage_daily(day)
+index users_agent_name on users: CREATE UNIQUE INDEX users_agent_name ON users(username COLLATE NOCASE,workspace_id)WHERE kind IN('bot','agent')
+index users_person_name on users: CREATE UNIQUE INDEX users_person_name ON users(username COLLATE NOCASE)WHERE kind NOT IN('bot','agent')
+table access_log on access_log: CREATE TABLE access_log(id INTEGER PRIMARY KEY,at TEXT NOT NULL,event TEXT NOT NULL,user_id INTEGER REFERENCES users ON DELETE SET NULL,username TEXT NOT NULL DEFAULT '',ip TEXT NOT NULL DEFAULT '',country TEXT NOT NULL DEFAULT '',agent TEXT NOT NULL DEFAULT '')
+table api_log on api_log: CREATE TABLE api_log(id INTEGER PRIMARY KEY,at TEXT NOT NULL,user_id INTEGER REFERENCES users ON DELETE SET NULL,token_id INTEGER,token_name TEXT NOT NULL DEFAULT '',method TEXT NOT NULL,route TEXT NOT NULL,path TEXT NOT NULL,status INTEGER NOT NULL,ms INTEGER NOT NULL,ip TEXT NOT NULL DEFAULT '',agent TEXT NOT NULL DEFAULT '')
+table api_tokens on api_tokens: CREATE TABLE api_tokens(id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,name TEXT NOT NULL,token_hash TEXT NOT NULL UNIQUE,hint TEXT NOT NULL,created_at TEXT NOT NULL,last_used_at TEXT,workspace_id INTEGER REFERENCES workspaces ON DELETE CASCADE,last_agent TEXT NOT NULL DEFAULT '',device_id INTEGER REFERENCES devices ON DELETE CASCADE)
+table devices on devices: CREATE TABLE devices(id INTEGER PRIMARY KEY,secret_hash TEXT NOT NULL UNIQUE,user_id INTEGER REFERENCES users ON DELETE CASCADE,name TEXT NOT NULL DEFAULT '',platform TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN('pending','approved','revoked')),code_hash TEXT,code_nonce TEXT,code_expires TEXT,approved_by INTEGER REFERENCES users ON DELETE SET NULL,approved_at TEXT,created_at TEXT NOT NULL,last_seen TEXT,last_ip TEXT NOT NULL DEFAULT '',last_country TEXT NOT NULL DEFAULT '')
+table feedback on feedback: CREATE TABLE feedback(id INTEGER PRIMARY KEY,user_id INTEGER REFERENCES users ON DELETE SET NULL,workspace_id INTEGER,text TEXT NOT NULL,page TEXT NOT NULL DEFAULT '',version TEXT NOT NULL DEFAULT '',client TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT 'open' CHECK(status IN('open','done')),created_at TEXT NOT NULL,resolved_at TEXT)
+table feedback_files on feedback_files: CREATE TABLE feedback_files(id INTEGER PRIMARY KEY,feedback_id INTEGER NOT NULL REFERENCES feedback ON DELETE CASCADE,stored TEXT NOT NULL,name TEXT NOT NULL,mime TEXT NOT NULL,size INTEGER NOT NULL,created_at TEXT NOT NULL)
+table instance_settings on instance_settings: CREATE TABLE instance_settings(key TEXT PRIMARY KEY,value TEXT NOT NULL)
+table invites on invites: CREATE TABLE invites(code TEXT PRIMARY KEY,workspace_id INTEGER NOT NULL REFERENCES workspaces ON DELETE CASCADE,created_by INTEGER REFERENCES users ON DELETE SET NULL,created_at TEXT NOT NULL,expires_at TEXT NOT NULL,used_by INTEGER REFERENCES users ON DELETE SET NULL,used_at TEXT)
+table mail_inbox on mail_inbox: CREATE TABLE mail_inbox(id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,message_id TEXT NOT NULL,from_addr TEXT NOT NULL DEFAULT '',to_addr TEXT NOT NULL DEFAULT '',cc TEXT NOT NULL DEFAULT '',subject TEXT NOT NULL DEFAULT '',body TEXT NOT NULL DEFAULT '',attachments TEXT NOT NULL DEFAULT '[]',date TEXT NOT NULL,thread_ws INTEGER,thread_entry INTEGER,read_at TEXT,archived_at TEXT,created_at TEXT NOT NULL,UNIQUE(user_id,message_id))
+table memberships on memberships: CREATE TABLE memberships(workspace_id INTEGER NOT NULL REFERENCES workspaces ON DELETE CASCADE,user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,role TEXT NOT NULL CHECK(role IN('admin','member')),created_at TEXT NOT NULL,perms TEXT,PRIMARY KEY(workspace_id,user_id))
+table notifications on notifications: CREATE TABLE notifications(id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,workspace_id INTEGER,kind TEXT NOT NULL,title TEXT NOT NULL,body TEXT NOT NULL DEFAULT '',url TEXT NOT NULL DEFAULT '',actor_id INTEGER,created_at TEXT NOT NULL,read_at TEXT)
+table push_subs on push_subs: CREATE TABLE push_subs(id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,endpoint TEXT NOT NULL UNIQUE,p256dh TEXT NOT NULL,auth TEXT NOT NULL,client TEXT NOT NULL DEFAULT '',origin TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL)
+table request_daily on request_daily: CREATE TABLE request_daily(user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,day TEXT NOT NULL,app INTEGER NOT NULL DEFAULT 0,api INTEGER NOT NULL DEFAULT 0,errors INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(user_id,day))
+table sessions on sessions: CREATE TABLE sessions(token_hash TEXT PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,workspace_id INTEGER REFERENCES workspaces ON DELETE SET NULL,created_at TEXT NOT NULL,last_seen TEXT NOT NULL,ip TEXT NOT NULL DEFAULT '',agent TEXT NOT NULL DEFAULT '',device_id INTEGER REFERENCES devices ON DELETE CASCADE)
+table usage_daily on usage_daily: CREATE TABLE usage_daily(user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,day TEXT NOT NULL,area TEXT NOT NULL,views INTEGER NOT NULL DEFAULT 0,writes INTEGER NOT NULL DEFAULT 0,first_at TEXT NOT NULL,last_at TEXT NOT NULL,PRIMARY KEY(user_id,day,area))
+table users on users: CREATE TABLE "users"(id INTEGER PRIMARY KEY,username TEXT NOT NULL COLLATE NOCASE,name TEXT NOT NULL DEFAULT '',pass TEXT NOT NULL,last_workspace_id INTEGER,created_at TEXT NOT NULL,mail_addresses TEXT NOT NULL DEFAULT '[]',onboarded_at TEXT,mail_backfill_at TEXT,mail_ignore TEXT NOT NULL DEFAULT '[]',lang TEXT NOT NULL DEFAULT 'en',kind TEXT NOT NULL DEFAULT 'person',owner_id INTEGER REFERENCES users ON DELETE SET NULL,workspace_id INTEGER REFERENCES workspaces ON DELETE CASCADE,agent_dir TEXT,agent_model TEXT,agent_effort TEXT,agent_conf TEXT,description TEXT NOT NULL DEFAULT '',vendor TEXT NOT NULL DEFAULT '',policy TEXT,paused INTEGER NOT NULL DEFAULT 0)
+table workspaces on workspaces: CREATE TABLE workspaces(id INTEGER PRIMARY KEY,name TEXT NOT NULL,file TEXT NOT NULL UNIQUE,created_by INTEGER REFERENCES users ON DELETE SET NULL,created_at TEXT NOT NULL,deleted_at TEXT,tour_of INTEGER REFERENCES users ON DELETE CASCADE,agent_rules TEXT)
+row instance_settings: {"key":"devices","value":"on"}

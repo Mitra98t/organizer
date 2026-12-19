@@ -1,0 +1,128 @@
+user_version 37
+index agent_approvals_agent on agent_approvals: CREATE INDEX agent_approvals_agent ON agent_approvals(agent_id,status)
+index agent_links_peer on agent_links: CREATE INDEX agent_links_peer ON agent_links(peer_kind,peer_id)
+index agent_log_agent on agent_log: CREATE INDEX agent_log_agent ON agent_log(agent_id,at)
+index agent_task_comments_task on agent_task_comments: CREATE INDEX agent_task_comments_task ON agent_task_comments(task_id,id)
+index agent_task_runs_task on agent_task_runs: CREATE INDEX agent_task_runs_task ON agent_task_runs(task_id,id)
+index agent_tasks_agent on agent_tasks: CREATE INDEX agent_tasks_agent ON agent_tasks(agent_id)
+index agent_tasks_owner on agent_tasks: CREATE INDEX agent_tasks_owner ON agent_tasks(owner_id)
+index agent_tasks_parent on agent_tasks: CREATE INDEX agent_tasks_parent ON agent_tasks(parent_id)
+index bot_access_person on bot_access: CREATE INDEX bot_access_person ON bot_access(person_id)
+index bot_tasks_bot on bot_tasks: CREATE INDEX bot_tasks_bot ON bot_tasks(bot_id)
+index chat_messages_channel on chat_messages: CREATE INDEX chat_messages_channel ON chat_messages(channel_id,id)
+index doc_notes_doc on doc_notes: CREATE INDEX doc_notes_doc ON doc_notes(doc_id)
+index documents_item on documents: CREATE INDEX documents_item ON documents(item_id)
+index entries_client on entries: CREATE UNIQUE INDEX entries_client ON entries(created_by,client_id)WHERE client_id IS NOT NULL
+index entries_done on entries: CREATE INDEX entries_done ON entries(done_at)
+index entries_parent on entries: CREATE INDEX entries_parent ON entries(parent_id)
+index entries_project on entries: CREATE INDEX entries_project ON entries(project_id)
+index entry_deps_after on entry_deps: CREATE INDEX entry_deps_after ON entry_deps(after_id)
+index entry_items_item on entry_items: CREATE INDEX entry_items_item ON entry_items(item_id)
+index entry_links_target on entry_links: CREATE INDEX entry_links_target ON entry_links(kind,target_id)
+index entry_log_entry on entry_log: CREATE INDEX entry_log_entry ON entry_log(entry_id)
+index entry_projects_project on entry_projects: CREATE INDEX entry_projects_project ON entry_projects(project_id)
+index item_aliases_item on item_aliases: CREATE INDEX item_aliases_item ON item_aliases(item_id)
+index item_history_item on item_history: CREATE INDEX item_history_item ON item_history(item_id,id)
+index mail_attachments_entry on mail_attachments: CREATE INDEX mail_attachments_entry ON mail_attachments(entry_id)
+index mail_messages_mid on mail_messages: CREATE INDEX mail_messages_mid ON mail_messages(message_id)
+index mail_messages_thread on mail_messages: CREATE INDEX mail_messages_thread ON mail_messages(thread_id,date)
+index mail_threads_owner on mail_threads: CREATE INDEX mail_threads_owner ON mail_threads(owner_id,last_at)
+index mail_topics_owner on mail_topics: CREATE INDEX mail_topics_owner ON mail_topics(owner_id)
+index project_items_item on project_items: CREATE INDEX project_items_item ON project_items(item_id)
+index project_trees_item on project_trees: CREATE INDEX project_trees_item ON project_trees(item_id)
+index release_items_version on release_items: CREATE INDEX release_items_version ON release_items(version_id)
+index releases_item on releases: CREATE INDEX releases_item ON releases(item_id)
+index shares_user on shares: CREATE INDEX shares_user ON shares(user_id,kind)
+index sqlite_autoindex_agent_links_1 on agent_links: 
+index sqlite_autoindex_agent_projects_1 on agent_projects: 
+index sqlite_autoindex_bot_access_1 on bot_access: 
+index sqlite_autoindex_category_colors_1 on category_colors: 
+index sqlite_autoindex_chat_members_1 on chat_members: 
+index sqlite_autoindex_chat_reads_1 on chat_reads: 
+index sqlite_autoindex_doc_kinds_1 on doc_kinds: 
+index sqlite_autoindex_entry_deps_1 on entry_deps: 
+index sqlite_autoindex_entry_items_1 on entry_items: 
+index sqlite_autoindex_entry_links_1 on entry_links: 
+index sqlite_autoindex_entry_projects_1 on entry_projects: 
+index sqlite_autoindex_id_floor_1 on id_floor: 
+index sqlite_autoindex_invites_1 on invites: 
+index sqlite_autoindex_item_aliases_1 on item_aliases: 
+index sqlite_autoindex_item_links_1 on item_links: 
+index sqlite_autoindex_item_versions_1 on item_versions: 
+index sqlite_autoindex_items_1 on items: 
+index sqlite_autoindex_mail_messages_1 on mail_messages: 
+index sqlite_autoindex_mail_thread_links_1 on mail_thread_links: 
+index sqlite_autoindex_mail_tokens_1 on mail_tokens: 
+index sqlite_autoindex_mail_topic_links_1 on mail_topic_links: 
+index sqlite_autoindex_project_items_1 on project_items: 
+index sqlite_autoindex_project_trees_1 on project_trees: 
+index sqlite_autoindex_projects_1 on projects: 
+index sqlite_autoindex_release_items_1 on release_items: 
+index sqlite_autoindex_sessions_1 on sessions: 
+index sqlite_autoindex_shares_1 on shares: 
+index sqlite_autoindex_users_1 on users: 
+table agent_approvals on agent_approvals: CREATE TABLE agent_approvals(id INTEGER PRIMARY KEY,agent_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,action TEXT NOT NULL,key TEXT NOT NULL,what TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN('pending','allow','always','deny')),created_at TEXT NOT NULL,decided_by INTEGER REFERENCES users ON DELETE SET NULL,decided_at TEXT,used_at TEXT)
+table agent_links on agent_links: CREATE TABLE agent_links(id INTEGER PRIMARY KEY,agent_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,peer_kind TEXT NOT NULL CHECK(peer_kind IN('person','agent','channel')),peer_id INTEGER NOT NULL,direction TEXT NOT NULL DEFAULT 'both' CHECK(direction IN('in','out','both')),status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN('pending','active')),created_by INTEGER REFERENCES users ON DELETE SET NULL,created_at TEXT NOT NULL,consent_by INTEGER REFERENCES users ON DELETE SET NULL,consent_at TEXT,UNIQUE(agent_id,peer_kind,peer_id))
+table agent_log on agent_log: CREATE TABLE agent_log(id INTEGER PRIMARY KEY,agent_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,at TEXT NOT NULL,tool TEXT NOT NULL,args TEXT NOT NULL DEFAULT '',status INTEGER NOT NULL,ms INTEGER NOT NULL DEFAULT 0)
+table agent_projects on agent_projects: CREATE TABLE agent_projects(agent_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,project_id INTEGER NOT NULL REFERENCES projects ON DELETE CASCADE,PRIMARY KEY(agent_id,project_id))
+table agent_scope on agent_scope: CREATE TABLE agent_scope(agent_id INTEGER PRIMARY KEY REFERENCES users ON DELETE CASCADE,owner_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,scope TEXT NOT NULL DEFAULT 'owner' CHECK(scope IN('owner','owner-own','own')),limited INTEGER NOT NULL DEFAULT 0)
+table agent_task_comments on agent_task_comments: CREATE TABLE agent_task_comments(id INTEGER PRIMARY KEY,task_id INTEGER NOT NULL REFERENCES agent_tasks ON DELETE CASCADE,user_id INTEGER REFERENCES users ON DELETE SET NULL,text TEXT NOT NULL,created_at TEXT NOT NULL)
+table agent_task_runs on agent_task_runs: CREATE TABLE agent_task_runs(id INTEGER PRIMARY KEY,task_id INTEGER NOT NULL REFERENCES agent_tasks ON DELETE CASCADE,agent_id INTEGER REFERENCES users ON DELETE SET NULL,status TEXT NOT NULL CHECK(status IN('running','ok','error','skipped')),reason TEXT NOT NULL DEFAULT '',runner TEXT NOT NULL DEFAULT '',started_at TEXT NOT NULL,ended_at TEXT,summary TEXT NOT NULL DEFAULT '',steps TEXT NOT NULL DEFAULT '[]',started_by INTEGER REFERENCES users ON DELETE SET NULL)
+table agent_tasks on agent_tasks: CREATE TABLE agent_tasks(id INTEGER PRIMARY KEY,owner_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,agent_id INTEGER REFERENCES users ON DELETE SET NULL,parent_id INTEGER REFERENCES agent_tasks ON DELETE CASCADE,title TEXT NOT NULL,description TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT 'todo' CHECK(status IN('todo','doing','blocked','review','done','cancelled')),priority INTEGER NOT NULL DEFAULT 0,due TEXT,schedule TEXT,active INTEGER NOT NULL DEFAULT 1,auto INTEGER NOT NULL DEFAULT 0,channel_id INTEGER REFERENCES chat_channels ON DELETE SET NULL,result TEXT NOT NULL DEFAULT '',run_now TEXT,last_run_at TEXT,last_status TEXT,created_by INTEGER REFERENCES users ON DELETE SET NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL)
+table bot_access on bot_access: CREATE TABLE bot_access(bot_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,person_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,area TEXT NOT NULL CHECK(area IN('todo','note','mail','projects','contacts','docnotes')),scope TEXT NOT NULL CHECK(scope IN('created','sees')),granted_by INTEGER,granted_at TEXT NOT NULL,PRIMARY KEY(bot_id,person_id,area))
+table bot_tasks on bot_tasks: CREATE TABLE bot_tasks(id INTEGER PRIMARY KEY,bot_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,title TEXT NOT NULL,prompt TEXT NOT NULL,kind TEXT NOT NULL CHECK(kind IN('every','daily')),every INTEGER,at TEXT,days TEXT NOT NULL DEFAULT '1234567',channel_id INTEGER REFERENCES chat_channels ON DELETE SET NULL,active INTEGER NOT NULL DEFAULT 1,run_now TEXT,last_run_at TEXT,last_status TEXT,created_by INTEGER REFERENCES users ON DELETE SET NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL)
+table category_colors on category_colors: CREATE TABLE category_colors(name TEXT PRIMARY KEY COLLATE NOCASE,hue INTEGER NOT NULL)
+table chat_channels on chat_channels: CREATE TABLE chat_channels(id INTEGER PRIMARY KEY,name TEXT NOT NULL,everyone INTEGER NOT NULL DEFAULT 0,created_by INTEGER REFERENCES users ON DELETE SET NULL,created_at TEXT NOT NULL,deleted_at TEXT,direct INTEGER NOT NULL DEFAULT 0)
+table chat_members on chat_members: CREATE TABLE chat_members(channel_id INTEGER NOT NULL REFERENCES chat_channels ON DELETE CASCADE,user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,can_write INTEGER NOT NULL DEFAULT 1,PRIMARY KEY(channel_id,user_id))
+table chat_messages on chat_messages: CREATE TABLE chat_messages(id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users,text TEXT NOT NULL,created_at TEXT NOT NULL,edited_at TEXT,deleted_at TEXT,channel_id INTEGER REFERENCES chat_channels ON DELETE CASCADE)
+table chat_reads on chat_reads: CREATE TABLE chat_reads(channel_id INTEGER NOT NULL REFERENCES chat_channels ON DELETE CASCADE,user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,read_id INTEGER NOT NULL DEFAULT 0,muted INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(channel_id,user_id))
+table contacts on contacts: CREATE TABLE contacts(id INTEGER PRIMARY KEY,name TEXT NOT NULL DEFAULT '',email TEXT NOT NULL DEFAULT '',phone TEXT NOT NULL DEFAULT '',company TEXT NOT NULL DEFAULT '',role TEXT NOT NULL DEFAULT '',notes TEXT NOT NULL DEFAULT '',created_by INTEGER REFERENCES users ON DELETE SET NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL,deleted_at TEXT,deleted_by INTEGER REFERENCES users ON DELETE SET NULL,timeslot TEXT NOT NULL DEFAULT '',hue INTEGER,shared_all INTEGER NOT NULL DEFAULT 0)
+table doc_kinds on doc_kinds: CREATE TABLE doc_kinds(name TEXT PRIMARY KEY,created_by INTEGER REFERENCES users ON DELETE SET NULL,created_at TEXT NOT NULL)
+table doc_notes on doc_notes: CREATE TABLE doc_notes(id INTEGER PRIMARY KEY,doc_id INTEGER NOT NULL REFERENCES documents ON DELETE CASCADE,page INTEGER,x REAL,y REAL,text TEXT NOT NULL,resolved_at TEXT,created_by INTEGER REFERENCES users ON DELETE SET NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL,deleted_at TEXT,deleted_by INTEGER REFERENCES users ON DELETE SET NULL,z REAL,shared_all INTEGER NOT NULL DEFAULT 0,quote TEXT,marks TEXT)
+table doc_pages on doc_pages: CREATE TABLE doc_pages(doc_id INTEGER PRIMARY KEY REFERENCES documents ON DELETE CASCADE,url TEXT NOT NULL,html TEXT NOT NULL,saved_at TEXT NOT NULL)
+table documents on documents: CREATE TABLE documents(id INTEGER PRIMARY KEY,item_id INTEGER NOT NULL REFERENCES items ON DELETE CASCADE,kind TEXT NOT NULL DEFAULT 'altro',label TEXT NOT NULL DEFAULT '',version TEXT NOT NULL DEFAULT '',filename TEXT,mime TEXT,size INTEGER,sha256 TEXT,stored TEXT,url TEXT,created_by INTEGER REFERENCES users ON DELETE SET NULL,created_at TEXT NOT NULL,deleted_at TEXT,deleted_by INTEGER REFERENCES users ON DELETE SET NULL,folder_id INTEGER REFERENCES folders ON DELETE SET NULL,folder_path TEXT)
+table entries on entries: CREATE TABLE entries(id INTEGER PRIMARY KEY,kind TEXT NOT NULL CHECK(kind IN('todo','mail','note')),title TEXT NOT NULL,notes TEXT NOT NULL DEFAULT '',contact TEXT,due TEXT,done_at TEXT,pinned INTEGER NOT NULL DEFAULT 0,private INTEGER NOT NULL DEFAULT 0,project_id INTEGER REFERENCES projects ON DELETE SET NULL,parent_id INTEGER REFERENCES entries ON DELETE CASCADE,assignee_id INTEGER REFERENCES users ON DELETE SET NULL,created_by INTEGER REFERENCES users ON DELETE SET NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL,deleted_at TEXT,deleted_by INTEGER REFERENCES users ON DELETE SET NULL,mail_cc TEXT,mail_subject TEXT,awaiting_reply INTEGER NOT NULL DEFAULT 0,mail_thread INTEGER REFERENCES entries ON DELETE SET NULL,reply_to INTEGER REFERENCES mail_messages ON DELETE SET NULL,shared_all INTEGER NOT NULL DEFAULT 0,client_id TEXT,thread_id INTEGER REFERENCES mail_threads ON DELETE SET NULL,eventually INTEGER NOT NULL DEFAULT 0,archived_at TEXT)
+table entry_deps on entry_deps: CREATE TABLE entry_deps(entry_id INTEGER NOT NULL REFERENCES entries ON DELETE CASCADE,after_id INTEGER NOT NULL REFERENCES entries ON DELETE CASCADE,created_by INTEGER REFERENCES users ON DELETE SET NULL,created_at TEXT NOT NULL,PRIMARY KEY(entry_id,after_id))
+table entry_items on entry_items: CREATE TABLE entry_items(entry_id INTEGER NOT NULL REFERENCES entries ON DELETE CASCADE,item_id INTEGER NOT NULL REFERENCES items ON DELETE CASCADE,PRIMARY KEY(entry_id,item_id))
+table entry_links on entry_links: CREATE TABLE entry_links(entry_id INTEGER NOT NULL REFERENCES entries ON DELETE CASCADE,kind TEXT NOT NULL,target_id INTEGER NOT NULL,PRIMARY KEY(entry_id,kind,target_id))
+table entry_log on entry_log: CREATE TABLE entry_log(id INTEGER PRIMARY KEY,entry_id INTEGER NOT NULL REFERENCES entries ON DELETE CASCADE,user_id INTEGER REFERENCES users ON DELETE SET NULL,text TEXT NOT NULL,system INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL)
+table entry_projects on entry_projects: CREATE TABLE entry_projects(entry_id INTEGER NOT NULL REFERENCES entries ON DELETE CASCADE,project_id INTEGER NOT NULL REFERENCES projects ON DELETE CASCADE,PRIMARY KEY(entry_id,project_id))
+table folders on folders: CREATE TABLE folders(id INTEGER PRIMARY KEY,name TEXT NOT NULL,host TEXT NOT NULL DEFAULT '',can_write INTEGER NOT NULL DEFAULT 0,shared_all INTEGER NOT NULL DEFAULT 0,created_by INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,created_at TEXT NOT NULL,deleted_at TEXT)
+table id_floor on id_floor: CREATE TABLE id_floor(tbl TEXT PRIMARY KEY,n INTEGER NOT NULL)
+table invites on invites: CREATE TABLE invites(code TEXT PRIMARY KEY,created_by INTEGER REFERENCES users ON DELETE SET NULL,created_at TEXT NOT NULL,expires_at TEXT NOT NULL,used_by INTEGER REFERENCES users ON DELETE SET NULL,used_at TEXT)
+table item_aliases on item_aliases: CREATE TABLE item_aliases(code TEXT PRIMARY KEY COLLATE NOCASE,item_id INTEGER NOT NULL REFERENCES items ON DELETE CASCADE,created_at TEXT NOT NULL)
+table item_dirty on item_dirty: CREATE TABLE item_dirty(item_id INTEGER PRIMARY KEY)
+table item_history on item_history: CREATE TABLE item_history(id INTEGER PRIMARY KEY,item_id INTEGER NOT NULL REFERENCES items ON DELETE CASCADE,user_id INTEGER REFERENCES users ON DELETE SET NULL,at TEXT NOT NULL,snapshot TEXT NOT NULL,note TEXT NOT NULL DEFAULT '')
+table item_links on item_links: CREATE TABLE item_links(parent_id INTEGER NOT NULL REFERENCES items ON DELETE CASCADE,child_id INTEGER NOT NULL REFERENCES items ON DELETE CASCADE,PRIMARY KEY(parent_id,child_id))
+table item_versions on item_versions: CREATE TABLE item_versions(id INTEGER PRIMARY KEY,item_id INTEGER NOT NULL REFERENCES items ON DELETE CASCADE,history_id INTEGER NOT NULL REFERENCES item_history ON DELETE CASCADE,tag TEXT NOT NULL COLLATE NOCASE,note TEXT NOT NULL DEFAULT '',created_by INTEGER REFERENCES users ON DELETE SET NULL,created_at TEXT NOT NULL,UNIQUE(item_id,tag))
+table items on items: CREATE TABLE items(id INTEGER PRIMARY KEY,code TEXT NOT NULL UNIQUE COLLATE NOCASE,name TEXT NOT NULL DEFAULT '',category TEXT NOT NULL DEFAULT '',firmware TEXT NOT NULL DEFAULT '',location TEXT NOT NULL DEFAULT '',qty INTEGER,notes TEXT NOT NULL DEFAULT '',created_by INTEGER REFERENCES users ON DELETE SET NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL,deleted_at TEXT,deleted_by INTEGER REFERENCES users ON DELETE SET NULL,url TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT '')
+table mail_attachments on mail_attachments: CREATE TABLE mail_attachments(id INTEGER PRIMARY KEY,entry_id INTEGER NOT NULL REFERENCES entries ON DELETE CASCADE,doc_id INTEGER REFERENCES documents ON DELETE CASCADE,filename TEXT NOT NULL,mime TEXT,size INTEGER,stored TEXT,created_by INTEGER REFERENCES users ON DELETE SET NULL,created_at TEXT NOT NULL)
+table mail_messages on mail_messages: CREATE TABLE "mail_messages"(id INTEGER PRIMARY KEY,thread_id INTEGER NOT NULL REFERENCES mail_threads ON DELETE CASCADE,entry_id INTEGER REFERENCES entries ON DELETE SET NULL,direction TEXT NOT NULL CHECK(direction IN('out','in')),message_id TEXT NOT NULL,from_addr TEXT NOT NULL DEFAULT '',to_addr TEXT NOT NULL DEFAULT '',cc TEXT NOT NULL DEFAULT '',subject TEXT NOT NULL DEFAULT '',body TEXT NOT NULL DEFAULT '',attachments TEXT NOT NULL DEFAULT '[]',date TEXT NOT NULL,read_at TEXT,created_at TEXT NOT NULL,in_reply_to TEXT NOT NULL DEFAULT '',refs TEXT NOT NULL DEFAULT '[]',UNIQUE(thread_id,message_id))
+table mail_outbox on mail_outbox: CREATE TABLE mail_outbox(id INTEGER PRIMARY KEY,entry_id INTEGER NOT NULL REFERENCES entries ON DELETE CASCADE,user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,created_at TEXT NOT NULL,claimed_at TEXT)
+table mail_thread_links on mail_thread_links: CREATE TABLE mail_thread_links(thread_id INTEGER NOT NULL REFERENCES mail_threads ON DELETE CASCADE,kind TEXT NOT NULL,target_id INTEGER NOT NULL,auto INTEGER NOT NULL DEFAULT 0,hidden INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(thread_id,kind,target_id))
+table mail_threads on mail_threads: CREATE TABLE mail_threads(id INTEGER PRIMARY KEY,owner_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,subject TEXT NOT NULL DEFAULT '',archived_at TEXT,last_at TEXT NOT NULL,created_at TEXT NOT NULL,deleted_at TEXT,deleted_by INTEGER,topic_id INTEGER REFERENCES mail_topics ON DELETE SET NULL,hue INTEGER,starred INTEGER NOT NULL DEFAULT 0,shared_all INTEGER NOT NULL DEFAULT 0)
+table mail_tokens on mail_tokens: CREATE TABLE mail_tokens(token_hash TEXT PRIMARY KEY,entry_id INTEGER NOT NULL REFERENCES entries ON DELETE CASCADE,expires_at TEXT NOT NULL)
+table mail_topic_links on mail_topic_links: CREATE TABLE mail_topic_links(topic_id INTEGER NOT NULL REFERENCES mail_topics ON DELETE CASCADE,kind TEXT NOT NULL,target_id INTEGER NOT NULL,PRIMARY KEY(topic_id,kind,target_id))
+table mail_topics on mail_topics: CREATE TABLE mail_topics(id INTEGER PRIMARY KEY,owner_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,title TEXT NOT NULL DEFAULT '',hue INTEGER,starred INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL,shared_all INTEGER NOT NULL DEFAULT 0)
+table project_items on project_items: CREATE TABLE project_items(project_id INTEGER NOT NULL REFERENCES projects ON DELETE CASCADE,item_id INTEGER NOT NULL REFERENCES items ON DELETE CASCADE,created_at TEXT NOT NULL,PRIMARY KEY(project_id,item_id))
+table project_trees on project_trees: CREATE TABLE project_trees(project_id INTEGER NOT NULL REFERENCES projects ON DELETE CASCADE,item_id INTEGER NOT NULL REFERENCES items ON DELETE CASCADE,created_at TEXT NOT NULL,PRIMARY KEY(project_id,item_id))
+table projects on projects: CREATE TABLE projects(id INTEGER PRIMARY KEY,name TEXT NOT NULL,tag TEXT NOT NULL UNIQUE COLLATE NOCASE,status TEXT NOT NULL DEFAULT 'open' CHECK(status IN('open','paused','closed')),notes TEXT NOT NULL DEFAULT '',private INTEGER NOT NULL DEFAULT 0,created_by INTEGER REFERENCES users ON DELETE SET NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL,deleted_at TEXT,deleted_by INTEGER REFERENCES users ON DELETE SET NULL,parent_id INTEGER REFERENCES projects ON DELETE SET NULL,hue INTEGER,shared_all INTEGER NOT NULL DEFAULT 0)
+table release_items on release_items: CREATE TABLE release_items(release_id INTEGER NOT NULL REFERENCES releases ON DELETE CASCADE,item_id INTEGER NOT NULL,version_id INTEGER REFERENCES item_versions ON DELETE SET NULL,tag TEXT NOT NULL,code TEXT NOT NULL,snapshot TEXT NOT NULL,PRIMARY KEY(release_id,item_id))
+table releases on releases: CREATE TABLE releases(id INTEGER PRIMARY KEY,item_id INTEGER NOT NULL REFERENCES items ON DELETE CASCADE,name TEXT NOT NULL,notes TEXT NOT NULL DEFAULT '',links TEXT NOT NULL DEFAULT '[]',created_by INTEGER REFERENCES users ON DELETE SET NULL,created_at TEXT NOT NULL)
+table sessions on sessions: CREATE TABLE sessions(token_hash TEXT PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,created_at TEXT NOT NULL,last_seen TEXT NOT NULL)
+table shares on shares: CREATE TABLE "shares"(kind TEXT NOT NULL CHECK(kind IN('entry','project','contact','docnote','mail','mailtopic','folder')),obj_id INTEGER NOT NULL,user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,PRIMARY KEY(kind,obj_id,user_id))
+table users on users: CREATE TABLE users(id INTEGER PRIMARY KEY,username TEXT NOT NULL UNIQUE COLLATE NOCASE,name TEXT NOT NULL DEFAULT '',pass TEXT NOT NULL,is_admin INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL,member INTEGER NOT NULL DEFAULT 1,chat_read_id INTEGER NOT NULL DEFAULT 0,bot INTEGER NOT NULL DEFAULT 0,bot_owner INTEGER)
+trigger aliases_dirty_d on item_aliases: CREATE TRIGGER aliases_dirty_d AFTER DELETE ON item_aliases BEGIN INSERT OR IGNORE INTO item_dirty VALUES(OLD.item_id); END
+trigger aliases_dirty_i on item_aliases: CREATE TRIGGER aliases_dirty_i AFTER INSERT ON item_aliases BEGIN INSERT OR IGNORE INTO item_dirty VALUES(NEW.item_id); END
+trigger docs_dirty_i on documents: CREATE TRIGGER docs_dirty_i AFTER INSERT ON documents BEGIN INSERT OR IGNORE INTO item_dirty VALUES(NEW.item_id); END
+trigger docs_dirty_u on documents: CREATE TRIGGER docs_dirty_u AFTER UPDATE ON documents BEGIN INSERT OR IGNORE INTO item_dirty VALUES(NEW.item_id); INSERT OR IGNORE INTO item_dirty VALUES(OLD.item_id); END
+trigger folders_unshare on folders: CREATE TRIGGER folders_unshare AFTER DELETE ON folders BEGIN DELETE FROM shares WHERE kind = 'folder' AND obj_id = OLD.id; END
+trigger items_dirty_i on items: CREATE TRIGGER items_dirty_i AFTER INSERT ON items BEGIN INSERT OR IGNORE INTO item_dirty VALUES(NEW.id); END
+trigger items_dirty_u on items: CREATE TRIGGER items_dirty_u AFTER UPDATE ON items BEGIN INSERT OR IGNORE INTO item_dirty VALUES(NEW.id); END
+trigger links_dirty_d on item_links: CREATE TRIGGER links_dirty_d AFTER DELETE ON item_links BEGIN INSERT OR IGNORE INTO item_dirty VALUES(OLD.parent_id); END
+trigger links_dirty_i on item_links: CREATE TRIGGER links_dirty_i AFTER INSERT ON item_links BEGIN INSERT OR IGNORE INTO item_dirty VALUES(NEW.parent_id); END
+trigger mail_threads_unshare on mail_threads: CREATE TRIGGER mail_threads_unshare AFTER DELETE ON mail_threads BEGIN DELETE FROM shares WHERE kind = 'mail' AND obj_id = OLD.id; END
+trigger mail_topics_unshare on mail_topics: CREATE TRIGGER mail_topics_unshare AFTER DELETE ON mail_topics BEGIN DELETE FROM shares WHERE kind = 'mailtopic' AND obj_id = OLD.id; END
+row chat_channels: {"id":1,"name":"general","everyone":1,"created_by":null,"created_at":"<time>","deleted_at":null,"direct":0}
+row id_floor: {"tbl":"mail_threads","n":0}
+row id_floor: {"tbl":"mail_topics","n":0}
