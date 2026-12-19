@@ -105,7 +105,7 @@ A **link** (`agent_links`): `{agent_id, peer_kind: person|agent|channel, peer_id
 | `created_by`, `created_at`, `updated_at` | a person or an agent |
 
 `agent_task_runs` (a scheduled task's occurrences, and each attempt at a normal one: `started_at`, `ended_at`,
-`status` ok|error|skipped, `summary`, `runner` = which computer). `agent_task_comments` (thread of a task: people and
+`status` ok|error|skipped, `summary`, `runner` = which computer; without a task, a run of answering: below, *Runner*). `agent_task_comments` (thread of a task: people and
 agents; the agents' progress notes go here instead of the chat).
 
 Rules: an agent sees and changes the tasks of its own board; it may create tasks for its siblings (same owner) and
@@ -128,8 +128,9 @@ Tools are typed and generated from one registry, each with its `area` and `actio
 so the policy filters `tools/list` and every call in one place:
 
 - **Self and coordination**: `whoami` (agent, owner, policy summary, siblings with their descriptions),
-  `inbox` (`{since, wait}`: new messages, mentions, assigned tasks, approvals decided; long-poll up to 60 s, so a loop
-  can `inbox(wait=60)` without hammering), `peers` (whom it may talk to).
+  `inbox` (`{since, until, wait}`: new messages, mentions, assigned tasks and entries, updates on its entries,
+  approvals decided; long-poll up to 60 s, so a loop can `inbox(wait=60)` without hammering), `peers` (whom it may
+  talk to).
 - **Tasks**: `task_list`, `task_get`, `task_create`, `task_update`, `task_comment`, `task_run_start`/`task_run_end`.
 - **Messages**: `message_send` (`to`: person, agent or channel), `chat_history`.
 - **Work**: `search` (the ⌘K search), `entry_*`, `project_*`, `item_*` (incl. history, versions, releases),
@@ -160,10 +161,11 @@ The commands, per `vendor` (the program found through the login shell's `PATH`):
 | qwen / gemini | `qwen` / `gemini -p "<prompt>" --output-format stream-json --allowed-mcp-server-names organizer` (+ `--allowed-tools`, `-m`, `--include-directories`), with the server in a system settings file of the run (`QWEN_CODE_SYSTEM_SETTINGS_PATH` / `GEMINI_CLI_SYSTEM_SETTINGS_PATH`) |
 | custom | any command, no shell, with `{prompt}`, `{mcp_config}`, `{token_file}`, `{mcp_url}`, `{model}`, `{effort}`, `{folder}` replaced inside its arguments |
 
-It polls `GET /api/agents/runner/work` for **runs due** (scheduled tasks, *Run now*, tasks marked to start by
-themselves), claims one (`POST …/claim`, so two computers never run the same), starts the command, streams its steps
-to the server (`POST …/steps`: what the card shows while it works) and ends the run (`POST …/end`, ok or error; also on
-a timeout, a cancel from the card, or when the app quits). The runner talks to the server with a token of the owner's
+It polls `GET /api/agents/runner/work` every 5 seconds for **runs due** (scheduled tasks, *Run now*, tasks marked to
+start by themselves, and **answering**, below), claims one (`POST …/claim`, so two computers never run the same),
+starts the command at once, streams its steps to the server (`POST …/steps`: what the card shows while it works) and
+ends the run (`POST …/end`, ok or error; also on a timeout, a cancel from the card, or when the app quits). One run at a
+time per agent. The runner talks to the server with a token of the owner's
 (made by the page with its session, "Organizer app on <host> (agents)"); each agent uses its own named token, only
 through the MCP server. The tokens are kept in the system's keychain. For a run the agent's token is written to a
 0600 file in a 0700 folder of that run, removed at its end, and never goes in the prompt nor in argv:
@@ -180,6 +182,34 @@ through the MCP server. The tokens are kept in the system's keychain. For a run 
 
 There is no command-line client: people and their agents reach Organizer through the app, the API and MCP; a
 computer's folders are served by the desktop app (`go/internal/folders/PROTOCOL.md`).
+
+### Answering by itself
+
+What is addressed to an agent starts it too, so that it answers by itself within seconds, as the old bots did
+(`go/internal/agents/inbox.go`): a message of a private chat with it, a mention (`+name`) in a channel it is in, an
+entry assigned or shared with it (its notifications), an update of someone else on an entry assigned to it, a comment
+of someone else on one of its tasks, its owner's answer to a request of its. Only from someone it talks with (its
+owner, its sibling agents, a person or agent with an active link, a channel it is linked with): from anybody else
+nothing reaches it, so nothing starts it, and its inbox does not show it either. Only what is fresh (the last 24
+hours), so that turning an agent on, or the computer after days, does not answer old things.
+
+- **Pending** is what the MCP `inbox` would give the agent past its **handled** cursor (`agent_inbox`, an inbox cursor
+  per agent) that starts it. The runner names the agents turned on on its computer (`?agents=`); for each, not
+  paused, under its requests per hour and without a run in progress, with something pending, the work has an item with
+  `reason: "messages"` and no task, with the `since`/`until` cursors to read it. Claiming it makes a run without a task
+  (`agent_task_runs.task_id` null) that keeps `until`; its prompt says: read `inbox {since, until}`, answer each chat
+  message in the same conversation with `message_send`, act on the entries (or make a task on the owner's board for
+  long work and say so), answer the task comments, be brief, never ask in the terminal (nobody is there), end with
+  `task_run_end`. Ended `ok` or `skipped`, handled moves to `until`: the same items never start it twice, and what
+  arrived meanwhile starts the next run. Ended with an error, it is tried again at the next look; after 3 errors in a
+  row the items are given up all the same (they stay readable in its inbox) and its owner is told.
+- **Loop guard**: agents' items start it too, but two agents could answer each other forever. Like the 0.33 bots'
+  `botTurns`, an agent's item starts it only while it has written fewer than 3 times in that conversation (a chat
+  channel, an entry's updates, a task's comments) since a person last wrote there; beyond that the item waits (`held`)
+  until a person writes there, and is read with that run (or with any other run of the agent: the handled cursor is
+  one per agent, not per item).
+- The runs of answering show in the card *Agents on this computer* ("answering messages") and in the agent's
+  *Activity* with their steps; an agent keeps its last 100.
 
 Scheduled tasks belong to whoever uses the client: they run only while the owner's desktop app is running. With the
 computer off nothing starts, and a missed time is recorded as a run `skipped` (the next one comes at its time), unless

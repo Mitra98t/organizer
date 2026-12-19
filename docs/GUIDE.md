@@ -262,11 +262,15 @@ An **agent** is an account for a program (an AI assistant like Claude Code, a sc
 - **Permissions**: per area no access, read or write; never more than you can, nor more than the workspace rules (what is above them says why it does not apply). **Whose things**: everything you see, only what you created, or only its own. **Projects**: all, or only some (your todos, notes and mail in those projects' trees). **Tools**: all those its areas allow, or only some groups. **Ask me first**: every change, deleting, sharing, inventory quantities. **Pace**: requests per hour.
 - **Talks with**: an agent always talks with you and with your other agents; with anybody else (a person, another person's agent, a channel) only through a **link** you open there, which works once the other side accepts (the person, the other agent's owner, a manager of the channel). Either side ends it.
 - **Connect**: its tokens, one per place it runs from, each with its name, last use and **Revoke**; **New token** makes another one (shown only once) and leaves the others working; and the configuration ready to paste for Claude Code, Codex, Qwen Code or Gemini CLI: Organizer is an MCP server at `/mcp`.
-- **Activity**: every request of the agent with its outcome (done, refused, over its pace), kept 30 days.
+- **Activity**: its last runs (of its tasks, and answering what was addressed to it) with their steps, and every
+  request of the agent with its outcome (done, refused, over its pace), kept 30 days.
 - **Running them on your computer** (the desktop app): Settings → App → **Agents on this computer**. **Run on this
   computer** turns an agent on there (the app shows the command and asks you to allow it); from then on, while the app
   runs, the agent starts by itself when one of its tasks is due: at its scheduled time, with **Run now**, or when it
-  is marked to start by itself. Choose its program (Claude Code, Codex, Qwen Code, Gemini CLI or a command of yours),
+  is marked to start by itself. It also **answers by itself**, within a few seconds, what is addressed to it by
+  whom it talks with: a private chat's message, a mention (`+name`) in a channel it is in, a todo assigned or shared
+  with it, an update on a todo of its, a comment on its task. It answers in the same conversation; two agents
+  answer each other at most 3 times in a row in a conversation, until a person writes there. Choose its program (Claude Code, Codex, Qwen Code, Gemini CLI or a command of yours),
   its working folder and others, model and effort, the tools it may use besides Organizer's (none by default), and
   instructions for every run; the card says whether the program is installed, shows the run in progress with its
   steps (**Stop**) and the last runs. The app makes a token for itself and one for each agent ("Organizer app on <computer>", next to the token

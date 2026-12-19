@@ -484,6 +484,7 @@ From the app (the session; a token, an agent's or a person's, gets `403`):
 | `POST /api/agents/:id/tokens` `{name}` | its owner only (whoever makes a token can act as the agent): one more token, named (one per place it runs from: the desktop app makes *Organizer app on <host>*), without stopping the others: `{id, name, token}`, shown only now; at most 10 (`409`) |
 | `DELETE /api/agents/:id/tokens/:tid` | revokes that one (its MCP sessions end); its owner or a workspace admin |
 | `GET /api/agents/:id/log` `?limit=&before=` | its owner or a workspace admin: what it did, newest first: `at`, `tool` (`POST /api/entries`, or the MCP tool), `args` (a digest), `status`, `ms` |
+| `GET /api/agents/:id/runs` | its owner only: its last 20 runs, newest first, of its tasks and of answering (`task_id` null, `reason: "messages"`): `id`, `task_id`, `title` (the task's), `status`, `reason`, `runner`, `started_at`, `ended_at`, `summary`, `steps` |
 | `GET /api/agents/:id/connect` | how to connect it: `{url, token_var, clients, snippets}` (`snippets`: one text per client, `claude`, `codex`, `qwen`, `gemini`, `other`, as the Connect tab shows them), the MCP endpoint (this instance's address: `PUBLIC_URL`, else the request's host and scheme) and ready-to-paste configs for Claude Code (`command`, `mcp_json`), Codex (`config.toml`), Gemini CLI and Qwen Code (`settings.json`), the token read from `ORGANIZER_TOKEN` (it is shown only when made) |
 | `POST /api/agent-approvals/:id` `{decision: allow\|always\|deny}` | the owner answers a request of their agent |
 | `GET /api/agent-links` | the links of one's agents, with oneself, with one's agents (and, for who manages channels, with channels) |
@@ -495,12 +496,31 @@ From the app (the session; a token, an agent's or a person's, gets `403`):
 
 **Runner** (the desktop app, on the owner's computer: `native/README.md`, *Agents on this computer*), with the owner's
 session or a token of the owner's own (the app's runner works with one kept in the system's keychain); an agent's
-token gets `403`: `GET /api/agents/runner/work` `?tz=Europe/Rome&runner=lab-pc` → the runs due for the owner's
-agents not paused (`task_id`, `agent_id`, `agent`, `vendor`, `title`, `description`, `channel_id`, `reason`:
-`schedule`, `run_now`, `auto`); `POST /api/agents/runner/claim` `{task_id, runner, tz}` → `{run_id, …}` (`409` when it
-is already running: two computers never run the same); `POST /api/agents/runner/steps` `{run_id, kind:
+token gets `403`: `GET /api/agents/runner/work` `?tz=Europe/Rome&runner=lab-pc&agents=12,15` → the runs due for the
+owner's agents not paused (`task_id`, `agent_id`, `agent`, `vendor`, `title`, `description`, `channel_id`, `reason`:
+`schedule`, `run_now`, `auto`, `catch_up`); `POST /api/agents/runner/claim` `{task_id, runner, tz}` → `{run_id, …}`
+(`409` when it is already running: two computers never run the same); `POST /api/agents/runner/steps` `{run_id, kind:
 run|say|error|ask, text}`; `POST /api/agents/runner/end` `{run_id, status: ok|error|skipped, summary}` (`409` when the
 run is over: the agent ended it itself with `task_run_end`). A run still running after 30 minutes is over.
+
+**Answering** (`go/internal/agents/inbox.go`): for each agent named in `agents` (those turned on on that computer; a
+runner that names none gets no such item) that is not paused, under its `maxPerHour` and without a run in progress,
+and to which something new is addressed, one more item without `task_id`: `{agent_id, agent, vendor, reason:
+"messages", since, until, pending, held}`. Addressed to it, in the last 24 hours, from someone it talks with (its
+owner, its sibling agents, an active link: what reaches nobody else does not count, as the inbox does not show it): a
+message of a private chat with it, a mention (`+name`) in a channel it is in, a notification of an entry assigned or
+shared with it or of a mention, an update of someone else on an entry assigned to it, a comment of someone else on its
+task, its owner's answer to a request of its. `since` and `until` are `inbox` cursors: `inbox {since, until}` reads
+exactly that. `pending` counts the items that start it; `held` those of agents held by the loop guard: an agent's item
+starts it only while it has written fewer than 3 times in that conversation (the chat channel, the entry's updates,
+the task's comments) since a person last did; beyond that it waits there until a person writes (and is read with the
+next run). The claim is `POST /api/agents/runner/claim` `{agent_id, reason: "messages", runner}` → `{run_id, task_id:
+null, agent_id, reason, since, until, pending}` (as they are then; `409` when the agent may not start now or nothing
+waits any more). The run has no task (`agent_task_runs.task_id` null, the claim's `until` kept with it); steps, `end`
+and `task_run_end` work as for a task's. Its end moves the agent's **handled** cursor (`agent_inbox`) to `until` when
+`ok` or `skipped`, so the same items never start it again; after `error` they start it again at the next look, and
+after 3 errors in a row they are given up all the same and its owner gets a notification. Items that arrive during a
+run start a new one after it. The agent's last 100 runs without a task are kept.
 
 Scheduled tasks run only while their owner's app runs: a daily time runs within an hour of it, otherwise it waits for
 the next day, unless the task has `catch_up` (then its latest missed time runs once as soon as the runner looks, with
@@ -572,7 +592,7 @@ routes as the app, so links, validation, notifications and the items' history ar
 | tool | |
 |---|---|
 | `whoami` | who the caller is, owner, workspace, permissions, scope, what waits for approval, requests used this hour, sibling agents, how links are written |
-| `inbox` `{since, wait, limit}` | what is new since the cursor: chat `messages` that reach the caller (private chats, mentions, channels an agent takes part in), `notifications`, `tasks` assigned (an agent) or on the board (a person) that changed, `comments` on them, `approvals` (decided for an agent, waiting for a person), and `cursor`; without `since` the last 24 hours; `wait` up to 60 s for something new |
+| `inbox` `{since, until, wait, limit}` | what is new since the cursor: chat `messages` that reach the caller (private chats, mentions, channels an agent takes part in), `notifications`, `updates` of others on the entries assigned to the caller (`entry`, `entry_id`, `from`, `text`), `tasks` assigned (an agent) or on the board (a person) that changed, `comments` on them, `approvals` (decided for an agent, waiting for a person), and `cursor`; without `since` the last 24 hours; `until` (a cursor: the runner's work of answering gives it) reads only up to there and does not wait; `wait` up to 60 s for something new |
 | `peers` | whom an agent may talk to: owner, siblings, links (kind, direction) |
 | `approval_get` `{id}` | a request's state: pending, allow, always, deny (and whether it was used) |
 | `notification_list` `{unread_only, limit}` | the latest notifications in the workspace |
