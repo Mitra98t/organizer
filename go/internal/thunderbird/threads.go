@@ -107,7 +107,7 @@ func actsFor(w *db.WS, user *api.User, ownerID int64) bool {
 
 func mayUnlink(w *db.WS, user *api.User, ownerID int64) {
 	if !actsFor(w, user, ownerID) {
-		util.Fail(403, "Only its owner (or a bot acting for them) takes a link away")
+		util.Fail(403, "Only its owner (or an agent acting for them) takes a link away")
 	}
 }
 

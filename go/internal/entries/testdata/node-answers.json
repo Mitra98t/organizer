@@ -13139,7 +13139,7 @@
  },
  "step 282 anna DELETE /api/mail/threads/{th}/links/progetto/{pm}": {
   "body": {
-   "error": "Only its owner (or a bot acting for them) takes a link away"
+   "error": "Only its owner (or an agent acting for them) takes a link away"
   },
   "headers": {
    "Cache-Control": "private, no-cache",

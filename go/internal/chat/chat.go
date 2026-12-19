@@ -337,10 +337,10 @@ func init() {
 			}
 		} else {
 			if other.Truthy("bot") && other.Int("bot_owner") != c.User.ID {
-				util.Fail(403, "A private chat with a bot is only for whoever owns it")
+				util.Fail(403, "A private chat with an agent is only for whoever owns it")
 			}
 			if me != nil && me.Truthy("bot") && other.Int("id") != me.Int("bot_owner") {
-				util.Fail(403, "A bot has a private chat only with whoever owns it")
+				util.Fail(403, "An agent has a private chat only with whoever owns it")
 			}
 		}
 		var out *db.Row

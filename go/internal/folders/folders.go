@@ -231,8 +231,8 @@ func init() {
 	// From the computer that has the folder (the desktop app). One connected before with the same name comes back,
 	// with its links and shares.
 	api.Route("POST", "/api/folders", func(c *api.Ctx) any {
-		if c.User.Bot {
-			util.Fail(403, "Bots cannot connect folders")
+		if c.User.Agent {
+			util.Fail(403, "Agents cannot connect folders")
 		}
 		b := c.Body()
 		name := util.Slice16(cleanName(b.Get("name")), 0, 60)
@@ -281,8 +281,8 @@ func init() {
 	// Its connection: ?ids= the folders it has here. The latest one is asked (a connection lost and not noticed yet,
 	// or a second computer with the same folder); when it goes, the one before it takes over (see links).
 	api.Route("GET", "/api/folders/link", func(c *api.Ctx) any {
-		if c.User.Bot {
-			util.Fail(403, "Bots cannot connect folders")
+		if c.User.Agent {
+			util.Fail(403, "Agents cannot connect folders")
 		}
 		ws := c.User.WorkspaceID
 		mine := []int64{}

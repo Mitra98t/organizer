@@ -83,7 +83,7 @@ func ws(t *testing.T) *db.WS {
 
 // asAgent is how the MCP server calls this package's functions for an agent: its api.User as the router makes it.
 func asAgent(id, owner int64) *api.User {
-	return &api.User{ID: id, Agent: true, Bot: true, OwnerID: owner, WorkspaceID: 1}
+	return &api.User{ID: id, Agent: true, OwnerID: owner, WorkspaceID: 1}
 }
 
 func asPerson(id int64) *api.User { return &api.User{ID: id, WorkspaceID: 1} }

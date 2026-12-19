@@ -109,10 +109,10 @@ func init() {
 		if !auth.ValidUsername(username) {
 			util.Fail(400, `Username: 2-32 characters among letters, digits, . _ - (not "all" nor "tutti")`)
 		}
-		if accounts.Acc.Get("SELECT 1 FROM users WHERE username = ? AND kind NOT IN ('bot', 'agent')", username) != nil {
+		if accounts.Acc.Get("SELECT 1 FROM users WHERE username = ? AND kind != 'agent'", username) != nil {
 			util.Fail(409, "Username already taken")
 		}
-		if accounts.Acc.Get("SELECT 1 FROM users WHERE username = ? AND kind IN ('bot', 'agent') AND workspace_id = ?", username, c.WS.ID) != nil {
+		if accounts.Acc.Get("SELECT 1 FROM users WHERE username = ? AND kind = 'agent' AND workspace_id = ?", username, c.WS.ID) != nil {
 			util.Fail(409, "This agent is already in the workspace")
 		}
 		p := policy.Default()

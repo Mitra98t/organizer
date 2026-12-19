@@ -115,8 +115,8 @@ func MailParts(w *db.WS, e *db.Row) Parts {
 // by whoever they shared it with; the conversation becomes the sender's when it goes (HandOverThread). A bot never
 // sends: it has no mailbox.
 func OwnerSends(w *db.WS, e *db.Row, user *api.User) {
-	if user.Bot {
-		util.Fail(403, "A bot does not send mail: it writes the draft and shares it with whoever sends it")
+	if user.Agent {
+		util.Fail(403, "An agent does not send mail: it writes the draft and shares it with whoever sends it")
 	}
 	if !e.Truthy("thread_id") {
 		return

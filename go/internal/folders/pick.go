@@ -106,8 +106,8 @@ func pickOf(c *api.Ctx) *pickReq {
 // pickRoutes are registered where folders.js had them (between the computer's routes and the files').
 func pickRoutes() {
 	api.Route("GET", "/api/folders/computer", func(c *api.Ctx) any {
-		if c.User.Bot {
-			util.Fail(403, "Bots cannot connect folders")
+		if c.User.Agent {
+			util.Fail(403, "Agents cannot connect folders")
 		}
 		host := util.Str(c.Query["host"], 100)
 		if host == "" {
@@ -161,7 +161,7 @@ func pickRoutes() {
 	}, api.Area("documenti"))
 
 	api.Route("POST", "/api/folders/pick", func(c *api.Ctx) any {
-		if c.User.Bot || c.User.APIToken != 0 {
+		if c.User.Agent || c.User.APIToken != 0 {
 			util.Fail(403, "A folder is chosen from the app")
 		}
 		b := c.Body()

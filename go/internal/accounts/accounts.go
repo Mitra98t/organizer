@@ -48,7 +48,7 @@ func on(q []db.Q) db.Q {
 
 // GetAccount is the account as the API shows it (nil when it does not exist).
 func GetAccount(id any) *db.Row {
-	return Acc.Get("SELECT id, username, name, last_workspace_id, lang, kind, owner_id, workspace_id, agent_dir, agent_model, agent_effort, agent_conf FROM users WHERE id = ?", util.JSNumber(id))
+	return Acc.Get("SELECT id, username, name, last_workspace_id, lang, kind, owner_id, workspace_id FROM users WHERE id = ?", util.JSNumber(id))
 }
 
 // LangOfUser is the person's interface language ('en' when unknown).

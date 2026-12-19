@@ -15,8 +15,7 @@ import (
 )
 
 // GET /api/me → user: the account.
-var ACCOUNT = []string{"agent_conf", "agent_dir", "agent_effort", "agent_model", "id", "kind", "lang", "last_workspace_id", "name", "owner_id",
-	"username", "workspace_id"}
+var ACCOUNT = []string{"id", "kind", "lang", "last_workspace_id", "name", "owner_id", "username", "workspace_id"}
 
 var TOKEN_ROW = []string{"created_at", "current", "hint", "id", "last_agent", "last_used_at", "name", "workspace_id", "workspace_name"}
 

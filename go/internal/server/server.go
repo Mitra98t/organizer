@@ -230,7 +230,7 @@ func handleAPI(w *recorder, r *http.Request, u *url.URL, lang string) {
 		user = &api.User{
 			ID: a.Account.Int("id"), Username: a.Account.Str("username"), Name: a.Account.Str("name"),
 			IsAdmin: a.Role == "admin", APIToken: a.APIToken, Perms: a.Perms, Bound: a.Bound,
-			Bot: a.Account.Str("kind") == "bot" || a.Account.Str("kind") == "agent", Agent: a.Account.Str("kind") == "agent",
+			Agent:   a.Account.Str("kind") == "agent",
 			OwnerID: a.Account.Int("owner_id"), Lang: lang,
 		}
 		if a.WS != nil {
