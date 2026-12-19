@@ -252,6 +252,9 @@ fn main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     #[cfg(desktop)]
     let builder = {
         let (b, c) = (app.clone(), app.clone());
+        // Where each download goes, by its URL: on macOS the end of a download never says it (wry), so the
+        // notification would never come.
+        let going = Mutex::new(HashMap::<String, PathBuf>::new());
         builder
             .title("Organizer")
             .inner_size(1280.0, 860.0)
@@ -262,22 +265,27 @@ fn main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
             .on_new_window(move |u, f| new_window(&b, u, f))
             .on_download(move |_, ev| {
                 // Downloads go to the Downloads folder (a number added to a name already there): say where it went.
-                if let tauri::webview::DownloadEvent::Finished {
-                    path: Some(p),
-                    success: true,
-                    ..
-                } = ev
-                {
-                    let name = p
-                        .file_name()
-                        .map(|n| n.to_string_lossy().into_owned())
-                        .unwrap_or_default();
-                    let _ = c
-                        .notification()
-                        .builder()
-                        .title(t("Downloaded", "Scaricato"))
-                        .body(name)
-                        .show();
+                use tauri::webview::DownloadEvent;
+                match ev {
+                    DownloadEvent::Requested { url, destination } => {
+                        going.lock().unwrap().insert(url.to_string(), destination.clone());
+                    }
+                    DownloadEvent::Finished { url, path, success } => {
+                        let to = going.lock().unwrap().remove(url.as_str());
+                        if let (Some(p), true) = (path.or(to), success) {
+                            let name = p
+                                .file_name()
+                                .map(|n| n.to_string_lossy().into_owned())
+                                .unwrap_or_default();
+                            let _ = c
+                                .notification()
+                                .builder()
+                                .title(t("Downloaded", "Scaricato"))
+                                .body(name)
+                                .show();
+                        }
+                    }
+                    _ => {}
                 }
                 true
             })
