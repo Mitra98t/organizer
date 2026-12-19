@@ -125,10 +125,13 @@ go/cmd/release-tool   the release workflow's helper (Go): the version, notes fro
 - **Notifications**: what the app shows as a toast also becomes a system notification while the window is not in
   view. Clicking one opens what it is about (`#/n/ID`). Web Push does not reach a WebView, so in the app they arrive
   while the app is running. On macOS, closing the window only hides it: the app stays connected until ⌘Q, and the
-  Dock icon brings the window back. Settings → Notifications says so instead of offering Web Push.
+  Dock icon brings the window back. A hidden or covered window's page is throttled, not suspended (macOS 14+ would
+  suspend it a few seconds later: no live events, no notifications). Settings → Notifications says so instead of
+  offering Web Push, and says when the system does not let the app show them (Android: turned off in its settings).
 - **Links** to other sites open in the system browser. A link with `target=_blank` to the server itself opens in a
   second app window with the same session. **Downloads** go to the Downloads folder (a name already there gets a
-  number), and a notification says which file arrived.
+  number), and a notification says which file arrived (on macOS the end of a download carries no path: the app keeps
+  the destination from its start).
 - **Approved devices** (a server with the feature on, `docs/design/DEVICES.md`): before the window goes to the
   server, the app makes sure the webview carries this install's device cookie `dev`. The secret is also kept in the
   system's keychain (service `organizer-device`, account = the server's origin; Android: in the app's private
@@ -240,8 +243,13 @@ private key: the updater artifacts (`createUpdaterArtifacts`) are made only by t
 **Trying the UI inside the real webview** (debug builds only): `ORGANIZER_TEST_SCRIPT=/path/test.js` runs that
 script in every page of the main window, like an extension's content script, to check what `native/AUDIT.md` lists.
 Build with another identifier so the installed app's settings, cookies and keychain entries are not touched:
-`cargo tauri build --debug --bundles app --config '{"identifier":"io.github.mitra98t.organizer.devtest"}'`. Don't read
-the app's keychain entries with `security`: macOS asks the person every time.
+`cargo tauri build --debug --bundles app --config '{"identifier":"io.github.mitra98t.organizer.devtest"}'` (give it
+its own deep-link scheme too, `plugins.deep-link.desktop.schemes`, so `organizer://` stays the installed app's). Don't
+read the app's keychain entries with `security`: macOS asks the person every time. `ORGANIZER_TEST_MANIFESTS=
+http://127.0.0.1:PORT/dir/` (debug builds only) reads the updater manifests (`latest.json`, `latest-preview.json`) from
+there instead of GitHub: with a test key's public key in the build's config (`plugins.updater.pubkey`) and an
+`.app.tar.gz` signed by it (`cargo tauri signer sign --app-version X`, packed with `COPYFILE_DISABLE=1` so it has no
+`._` files), the dialog, the download and the install can be tried for real.
 
 ### Releases
 
@@ -339,7 +347,8 @@ overwrites those edits.
 
 On Android: no folder dialog (the **Folder** button is not shown), no connected folders of the phone, and no menu,
 so the server is changed from Settings → App and help. Links to other sites go to the browser through the navigation policy. Notifications need the
-permission the system asks for at the first one (Android 13+).
+permission (Android 13+): the app asks for it once, when it connects to the server; refused, they stay off until
+turned on in Settings → Apps → Organizer → Notifications (Settings → Notifications in the app says so).
 
 ### iOS (later)
 
