@@ -10,6 +10,10 @@
 // - The device secret of approved devices (device.rs): the webview's cookie put back from the keychain before the
 //   window goes to the server.
 // - App updates (update.rs): a dialog in the window when a release is out, or when the server needs a newer app.
+// - Desktop: the agents' runner (runner.rs, agentcmd.rs): the owner's agents started on this computer when a run
+//   is due, while the app runs.
+#[cfg(desktop)]
+pub mod agentcmd;
 #[cfg(desktop)]
 pub mod computer;
 pub mod device;
@@ -18,6 +22,8 @@ mod folders;
 pub mod foldershare;
 #[cfg(target_os = "android")]
 mod mobile;
+#[cfg(desktop)]
+pub mod runner;
 mod servers;
 mod update;
 
@@ -146,6 +152,15 @@ fn grant(app: &AppHandle, origin: &str) -> Result<(), String> {
         .permission("allow-shares-disconnect")
         .permission("allow-shares-take-cli")
         .permission("allow-shares-reveal")
+        .permission("allow-runner")
+        .permission("allow-runner-on")
+        .permission("allow-runner-off")
+        .permission("allow-runner-agent")
+        .permission("allow-runner-folder")
+        .permission("allow-runner-folder-remove")
+        .permission("allow-runner-import")
+        .permission("allow-runner-poke")
+        .permission("allow-runner-cancel")
         .permission("allow-update-status")
         .permission("allow-update-check")
         .permission("allow-update-install")
@@ -429,6 +444,7 @@ struct Info {
     platform: &'static str,
     folders: bool, // whole folders can be chosen (desktop)
     shares: bool,  // this computer can serve connected folders (desktop)
+    agents: bool,  // the agents' runner (desktop)
     updates: bool, // the update_* commands (the dialog, the channel and Check now in Settings → App)
     host: String,  // this computer's name, as the server shows it
 }
@@ -440,6 +456,7 @@ fn info() -> Info {
         platform: std::env::consts::OS,
         folders: cfg!(desktop),
         shares: cfg!(desktop),
+        agents: cfg!(desktop),
         updates: true,
         #[cfg(desktop)]
         host: computer::host_name(),
@@ -665,6 +682,238 @@ async fn shares_reveal(app: AppHandle, id: i64) -> Result<(), String> {
     }
 }
 
+// ---------- the agents' runner (desktop): the card "Agents on this computer" in Settings → App (native.js) ----------
+// Like the folders' commands they act on the current server's account only. Whatever changes what runs here is
+// confirmed by the person in a dialog of the app (runner::Runner::change): a server's page cannot make this computer
+// run something on its own. The blocking parts (keychain, dialog, the login shell's PATH) run off the async threads.
+
+#[cfg(desktop)]
+fn agents_runner(app: &AppHandle) -> std::sync::Arc<runner::Runner> {
+    app.state::<std::sync::Arc<runner::Runner>>().inner().clone()
+}
+
+/// Runs f(runner, server) on a blocking thread: the answer, or the error as text.
+async fn on_runner<T: Send + 'static>(
+    app: &AppHandle,
+    #[cfg_attr(mobile, allow(unused_variables))] f: impl FnOnce(&runner_api::R, &str) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    let server = server_key(app)?;
+    #[cfg(desktop)]
+    {
+        let r = agents_runner(app);
+        tauri::async_runtime::spawn_blocking(move || f(&r, &server))
+            .await
+            .map_err(|e| e.to_string())?
+    }
+    #[cfg(mobile)]
+    {
+        let _ = server;
+        Err(NOT_HERE.into())
+    }
+}
+
+/// The runner's type, or a stand-in where there is none (phones: every command answers NOT_HERE).
+mod runner_api {
+    #[cfg(desktop)]
+    pub type R = std::sync::Arc<crate::runner::Runner>;
+    #[cfg(mobile)]
+    pub type R = ();
+}
+
+#[cfg(desktop)]
+fn runner_status(r: &runner_api::R, server: &str) -> Result<serde_json::Value, String> {
+    serde_json::to_value(r.status(server)).map_err(|e| e.to_string())
+}
+#[cfg(mobile)]
+fn runner_status(_: &runner_api::R, _: &str) -> Result<serde_json::Value, String> {
+    Err(NOT_HERE.into())
+}
+
+#[tauri::command]
+async fn runner(app: AppHandle) -> Result<serde_json::Value, String> {
+    on_runner(&app, runner_status).await
+}
+
+/// Turned on: the owner's token the page has just made with its session goes into the keychain, and the runner
+/// starts looking for work.
+#[tauri::command]
+async fn runner_on(
+    app: AppHandle,
+    token: String,
+    token_id: Option<i64>,
+    user: String,
+) -> Result<serde_json::Value, String> {
+    on_runner(&app, move |r, s| {
+        #[cfg(desktop)]
+        r.enable(s, &user, token, token_id)?;
+        #[cfg(mobile)]
+        let _ = (&user, token, token_id);
+        runner_status(r, s)
+    })
+    .await
+}
+
+/// Turned off: runs cancelled, tokens out of the keychain. Their ids, for the page to revoke them with its session:
+/// {person, agents: [{agent, token}]}.
+#[tauri::command]
+async fn runner_off(app: AppHandle) -> Result<serde_json::Value, String> {
+    on_runner(&app, |r, s| {
+        #[cfg(desktop)]
+        {
+            let (person, agents) = r.disable(s)?;
+            Ok(serde_json::json!({
+                "person": person,
+                "agents": agents.iter().map(|(a, t)| serde_json::json!({ "agent": a, "token": t })).collect::<Vec<_>>(),
+            }))
+        }
+        #[cfg(mobile)]
+        runner_status(r, s)
+    })
+    .await
+}
+
+/// An agent changed here (on, off, its settings, its token): {revoke: the token id to revoke, status}.
+#[tauri::command]
+async fn runner_agent(app: AppHandle, change: serde_json::Value) -> Result<serde_json::Value, String> {
+    on_runner(&app, move |r, s| {
+        #[cfg(desktop)]
+        {
+            let ch: runner::Change = serde_json::from_value(change).map_err(|e| e.to_string())?;
+            let revoke = r.change(s, ch)?;
+            Ok(serde_json::json!({ "revoke": revoke, "status": runner_status(r, s)? }))
+        }
+        #[cfg(mobile)]
+        {
+            let _ = change;
+            runner_status(r, s)
+        }
+    })
+    .await
+}
+
+/// The working folder (extra: one more folder) chosen in the system's dialog: the page never gives a path.
+#[tauri::command]
+async fn runner_folder(
+    app: AppHandle,
+    window: WebviewWindow,
+    id: i64,
+    extra: bool,
+) -> Result<serde_json::Value, String> {
+    let a = app.clone();
+    on_runner(&app, move |r, s| {
+        #[cfg(desktop)]
+        {
+            use tauri_plugin_dialog::DialogExt;
+            if let Some(p) = a
+                .dialog()
+                .file()
+                .set_parent(&window)
+                .blocking_pick_folder()
+                .and_then(|f| f.into_path().ok())
+            {
+                r.add_folder(s, id, &p, extra)?;
+            }
+        }
+        #[cfg(mobile)]
+        let _ = (a, window, id, extra);
+        runner_status(r, s)
+    })
+    .await
+}
+
+/// A folder left out (0: the working one, back to the home folder; 1…: the others).
+#[tauri::command]
+async fn runner_folder_remove(app: AppHandle, id: i64, index: usize) -> Result<serde_json::Value, String> {
+    on_runner(&app, move |r, s| {
+        #[cfg(desktop)]
+        r.remove_folder(s, id, index)?;
+        #[cfg(mobile)]
+        let _ = (id, index);
+        runner_status(r, s)
+    })
+    .await
+}
+
+/// The 0.34 settings of the owner's agents (GET api/agents/runner/import, read by the page): the agents imported.
+#[tauri::command]
+async fn runner_import(app: AppHandle, agents: Vec<serde_json::Value>) -> Result<Vec<i64>, String> {
+    on_runner(&app, move |r, s| {
+        #[cfg(desktop)]
+        return r.import(s, &agents);
+        #[cfg(mobile)]
+        {
+            let _ = (r, s, agents);
+            Err(NOT_HERE.into())
+        }
+    })
+    .await
+}
+
+/// Looks for work now (after Run now).
+#[tauri::command]
+async fn runner_poke(app: AppHandle) -> Result<(), String> {
+    on_runner(&app, |r, s| {
+        #[cfg(desktop)]
+        r.poke(s);
+        #[cfg(mobile)]
+        let _ = (r, s);
+        Ok(())
+    })
+    .await
+}
+
+/// Stops an agent's run in progress (it ends as an error, "cancelled").
+#[tauri::command]
+async fn runner_cancel(app: AppHandle, id: i64) -> Result<(), String> {
+    on_runner(&app, move |r, s| {
+        #[cfg(desktop)]
+        r.cancel(s, id, "cancelled from the Organizer app");
+        #[cfg(mobile)]
+        let _ = (r, s, id);
+        Ok(())
+    })
+    .await
+}
+
+/// What the person allows to run on this computer: a dialog of the app itself, not of the page.
+#[cfg(desktop)]
+fn confirm_run(app: &AppHandle, text: &str) -> bool {
+    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+    app.dialog()
+        .message(text)
+        .title(t("Agents on this computer", "Agenti su questo computer"))
+        .kind(MessageDialogKind::Warning)
+        .buttons(MessageDialogButtons::OkCancelCustom(
+            t("Allow", "Consenti").into(),
+            t("Cancel", "Annulla").into(),
+        ))
+        .blocking_show()
+}
+
+/// At the start: the runner, and the servers it works for (their tokens from the keychain).
+#[cfg(desktop)]
+fn start_runner(app: &tauri::App) -> tauri::Result<()> {
+    let h = app.handle().clone();
+    let confirm: runner::Confirm = std::sync::Arc::new(move |text: &str| confirm_run(&h, text));
+    let r = runner::Runner::new(
+        tauri::async_runtime::handle().inner().clone(),
+        app.path().app_config_dir()?.join("agents.json"),
+        computer::host_name(),
+        if italian() { "it" } else { "en" },
+        std::sync::Arc::new(runner::Keychain {
+            service: runner::SERVICE.into(),
+        }),
+        Some(confirm),
+    );
+    app.manage(r.clone());
+    tauri::async_runtime::spawn_blocking(move || {
+        for server in r.enabled_servers() {
+            r.resume(&server);
+        }
+    });
+    Ok(())
+}
+
 // ---------- app updates (update.rs): the dialog and Settings → App (native.js) ----------
 
 #[tauri::command]
@@ -793,6 +1042,15 @@ pub fn run() {
             shares_disconnect,
             shares_take_cli,
             shares_reveal,
+            runner,
+            runner_on,
+            runner_off,
+            runner_agent,
+            runner_folder,
+            runner_folder_remove,
+            runner_import,
+            runner_poke,
+            runner_cancel,
             update_status,
             update_check,
             update_install,
@@ -819,6 +1077,8 @@ pub fn run() {
             menu(&handle)?;
             #[cfg(desktop)]
             start_sharing(app)?;
+            #[cfg(desktop)]
+            start_runner(app)?;
             update::schedule(&handle);
 
             // A click on a system notification: the window comes forward on what it is about.
@@ -870,6 +1130,13 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Reopen { .. } = ev {
                 show_main(app);
+            }
+            // Quitting: the agents' runs in progress stop and are ended on the server ("cancelled"), a few seconds
+            // at most.
+            #[cfg(desktop)]
+            if let tauri::RunEvent::Exit = ev {
+                let r = agents_runner(app);
+                tauri::async_runtime::block_on(r.shutdown(std::time::Duration::from_secs(5)));
             }
             let _ = (app, ev);
         });

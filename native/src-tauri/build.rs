@@ -19,6 +19,16 @@ const COMMANDS: &[&str] = &[
     "shares_disconnect",
     "shares_take_cli",
     "shares_reveal",
+    // the agents' runner (desktop; refused on phones)
+    "runner",
+    "runner_on",
+    "runner_off",
+    "runner_agent",
+    "runner_folder",
+    "runner_folder_remove",
+    "runner_import",
+    "runner_poke",
+    "runner_cancel",
     // app updates: the dialog and the card in Settings → App
     "update_status",
     "update_check",

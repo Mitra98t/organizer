@@ -45,8 +45,10 @@ tauri-plugin-window-state = "2"
 # whose reads time out one by one (75 s of silence = a dead connection, after a sleep say), which ureq cannot do.
 # rustls with the system's certificates (rustls-platform-verifier): a company's own CA works as in the browser.
 reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
-tokio = { version = "1", features = ["fs", "io-util", "macros", "rt", "sync", "time"] }
+# process: the agents' commands (runner.rs), each in its own process group, stopped with it.
+tokio = { version = "1", features = ["fs", "io-util", "macros", "process", "rt", "sync", "time"] }
 tokio-util = "0.7"
+libc = "0.2" # kill(2) of a run's process group (unix)
 # The token of the folders lives in the system's keychain (macOS Keychain, Secret Service, Windows Credential
 # Manager), never in a file.
 keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
