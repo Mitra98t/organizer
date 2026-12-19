@@ -1,12 +1,12 @@
-// Package tokens: API tokens (port of server/tokens.js). The CLI (cli/ folder) and external programs (Telegram
-// bots, scripts) use the same endpoints as the app, authenticating with "Authorization: Bearer org_..." instead of
-// the cookie. See docs/API.md. Also /api/info and /api/changelog.
+// Package tokens: API tokens (port of server/tokens.js). Scripts and external programs (curl, Telegram bots) use the
+// same endpoints as the app, authenticating with "Authorization: Bearer org_..." instead of the cookie. See
+// docs/API.md. Also /api/info and /api/changelog.
 package tokens
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"organizer/internal/access"
@@ -48,20 +48,25 @@ func Revoked(userID, tokenID int64) {
 	}
 }
 
-// Version is the app's version, from package.json (one source for the whole project, as in Node).
+// BuildVersion is the version the binary was built from, stamped by the build (`-ldflags "-X
+// organizer/internal/tokens.BuildVersion=…"`: make go-build, the Dockerfile). Empty with `go run` and in the tests.
+var BuildVersion string
+
+// Version is the app's version: the VERSION file next to the app (the project's one source, which the release
+// workflow and the native app read too), else the version stamped in the binary. The file comes first because it goes
+// with the public/ and CHANGELOG.md this server serves, which a binary built earlier may not.
 func Version() string {
-	versionOnce.Do(func() {
-		data, err := os.ReadFile(filepath.Join(config.AppRoot, "package.json"))
-		if err != nil {
-			return
-		}
-		var p struct {
-			Version string `json:"version"`
-		}
-		json.Unmarshal(data, &p)
-		version = p.Version
-	})
+	versionOnce.Do(func() { version = versionOf(config.AppRoot, BuildVersion) })
 	return version
+}
+
+func versionOf(root, stamped string) string {
+	if data, err := os.ReadFile(filepath.Join(root, "VERSION")); err == nil {
+		if v := strings.TrimSpace(string(data)); v != "" {
+			return v
+		}
+	}
+	return stamped
 }
 
 func init() {

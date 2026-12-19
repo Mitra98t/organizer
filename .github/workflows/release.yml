@@ -40,19 +40,21 @@ jobs:
         with:
           go-version-file: go/go.mod
           cache-dependency-path: go/go.sum
-      # The tag is the version of the whole project: VERSION (or package.json) says the same, and CHANGELOG.md has
-      # its section. go/cmd/release-tool reads both.
+      # The tag is the version of the whole project: the VERSION file says the same, its copies in the native app
+      # (tauri.conf.json, Cargo.toml, Cargo.lock) too, and CHANGELOG.md has its section. `release-tool check` checks
+      # them and prints VERSION.
       - id: v
         run: |
           version="${GITHUB_REF_NAME#v}"
           if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
             echo "::error::Tag $GITHUB_REF_NAME is not vMAJOR.MINOR.PATCH[-rc.N]"; exit 1
           fi
-          project=$(cd go && go run ./cmd/release-tool version)
+          if ! project=$(cd go && go run ./cmd/release-tool check); then
+            echo "::error::VERSION, the native app's copies and CHANGELOG.md do not agree (release-tool check)"; exit 1
+          fi
           if [ "$project" != "$version" ]; then
             echo "::error::Tag $GITHUB_REF_NAME but the project's version is $project"; exit 1
           fi
-          (cd go && go run ./cmd/release-tool notes "$version") > /dev/null
           echo "version=$version" >> "$GITHUB_OUTPUT"
           if [[ "$version" == *-* ]]; then echo "prerelease=true"; else echo "prerelease=false"; fi >> "$GITHUB_OUTPUT"
 

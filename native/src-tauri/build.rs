@@ -38,26 +38,32 @@ const COMMANDS: &[&str] = &[
 ];
 
 fn main() {
-    // The app's version is the project's (package.json, the git tag's): tauri.conf.json points there for the bundles
-    // (Android's versionName and versionCode too), and the Rust side gets the same as ORGANIZER_VERSION.
-    // A VERSION file at the root, when there is one, says it (it will replace package.json), as the release tool
-    // reads it (go/cmd/release-tool).
+    // The app's version is the project's: the VERSION file at the root (the git tag's), which the Rust side gets as
+    // ORGANIZER_VERSION. Tauri reads a version only as a literal in tauri.conf.json (the bundles, Android's
+    // versionName and versionCode), and Cargo only as Cargo.toml's: both are copies written by
+    // `go run ./cmd/release-tool set-version V` (from go/). A copy that differs stops the build here, so no app goes
+    // out saying one version in its bundle and another to the server.
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let file = root.join("VERSION");
-    let pkg = root.join("package.json");
     println!("cargo:rerun-if-changed={}", file.display());
-    println!("cargo:rerun-if-changed={}", pkg.display());
-    let version = match std::fs::read_to_string(&file) {
-        Ok(v) => v.trim().to_string(),
-        Err(_) => {
-            let text = std::fs::read_to_string(&pkg).expect("VERSION or package.json");
-            let json: serde_json::Value = serde_json::from_str(&text).expect("package.json is JSON");
-            json["version"]
-                .as_str()
-                .expect("package.json has a version")
-                .to_string()
-        }
-    };
+    println!("cargo:rerun-if-changed=tauri.conf.json");
+    let version = std::fs::read_to_string(&file)
+        .expect("VERSION at the repository's root")
+        .trim()
+        .to_string();
+    let conf: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string("tauri.conf.json").expect("tauri.conf.json"),
+    )
+    .expect("tauri.conf.json is JSON");
+    for (what, found) in [
+        ("tauri.conf.json", conf["version"].as_str().unwrap_or("")),
+        ("Cargo.toml", env!("CARGO_PKG_VERSION")),
+    ] {
+        assert!(
+            found == version,
+            "{what} says {found:?} but VERSION {version:?}: run `go run ./cmd/release-tool set-version {version}` in go/"
+        );
+    }
     println!("cargo:rustc-env=ORGANIZER_VERSION={version}");
     tauri_build::try_build(
         tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(COMMANDS)),

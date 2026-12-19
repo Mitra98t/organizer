@@ -1,6 +1,6 @@
 # Changelog
 
-What's new in each version, most recent first. Versions are the git tags (`v0.7`, `v0.6.2`…); the number in `package.json` is the same.
+What's new in each version, most recent first. Versions are the git tags (`v0.7`, `v0.6.2`…); the number in the `VERSION` file is the same.
 Updating needs nothing by hand: the database migrates by itself at startup (the schema version is given when it changes).
 
 ## 0.36.0-rc.1 — 2026-12-19

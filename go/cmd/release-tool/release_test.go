@@ -102,19 +102,92 @@ func TestManifest(t *testing.T) {
 func TestVersion(t *testing.T) {
 	dir := t.TempDir()
 	if _, err := Version(dir); err == nil {
-		t.Error("neither file")
-	}
-	os.WriteFile(filepath.Join(dir, "package.json"), []byte(`{"name": "organizer", "version": "0.35.0-rc.5"}`), 0o644)
-	if v, err := Version(dir); v != "0.35.0-rc.5" || err != nil {
-		t.Errorf("package.json: %q %v", v, err)
+		t.Error("no VERSION")
 	}
 	os.WriteFile(filepath.Join(dir, "VERSION"), []byte("0.36.0\n"), 0o644)
 	if v, err := Version(dir); v != "0.36.0" || err != nil {
-		t.Errorf("VERSION first: %q %v", v, err)
+		t.Errorf("VERSION: %q %v", v, err)
 	}
 	os.WriteFile(filepath.Join(dir, "VERSION"), []byte("next\n"), 0o644)
 	if _, err := Version(dir); err == nil {
 		t.Error("a VERSION that is not semver")
+	}
+}
+
+// fakeRoot is a repository with the files that hold the version, all at v.
+func fakeRoot(t *testing.T, v string) string {
+	dir := t.TempDir()
+	files := map[string]string{
+		"VERSION":      v + "\n",
+		"CHANGELOG.md": "# Changelog\n\n## " + v + " — 2026-12-19\n- Something.\n",
+		"native/src-tauri/tauri.conf.json": `{
+  "productName": "Organizer",
+  "version": "` + v + `",
+  "plugins": { "x": { "version": "9.9.9" } }
+}
+`,
+		"native/src-tauri/Cargo.toml": "[package]\nname = \"organizer-app\"\nversion = \"" + v + "\" # a comment\n\n[dependencies]\nserde = { version = \"1\" }\n",
+		"native/src-tauri/Cargo.lock": "[[package]]\nname = \"aho\"\nversion = \"1.0.0\"\n\n[[package]]\nname = \"organizer-app\"\nversion = \"" + v + "\"\ndependencies = []\n",
+	}
+	for name, text := range files {
+		os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o755)
+		os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644)
+	}
+	return dir
+}
+
+func TestCheckAndSetVersion(t *testing.T) {
+	dir := fakeRoot(t, "0.36.0-rc.1")
+	if v, bad, err := CheckVersion(dir); v != "0.36.0-rc.1" || len(bad) != 0 || err != nil {
+		t.Fatalf("all agree: %q %v %v", v, bad, err)
+	}
+	// VERSION alone changed: every copy differs.
+	os.WriteFile(filepath.Join(dir, "VERSION"), []byte("0.36.0-rc.2\n"), 0o644)
+	if _, bad, _ := CheckVersion(dir); len(bad) != 3 || bad[0].Found != "0.36.0-rc.1" {
+		t.Errorf("VERSION changed by hand: %v", bad)
+	}
+	if err := SetVersion(dir, "0.36.0-rc.2"); err != nil {
+		t.Fatal(err)
+	}
+	_, bad, err := CheckVersion(dir)
+	if len(bad) != 0 || err == nil || !strings.Contains(err.Error(), "CHANGELOG.md has no section") {
+		t.Errorf("after set-version, without the changelog's section: %v %v", bad, err)
+	}
+	lock, _ := os.ReadFile(filepath.Join(dir, "native/src-tauri/Cargo.lock"))
+	cargo, _ := os.ReadFile(filepath.Join(dir, "native/src-tauri/Cargo.toml"))
+	conf, _ := os.ReadFile(filepath.Join(dir, "native/src-tauri/tauri.conf.json"))
+	if !strings.Contains(string(lock), "name = \"aho\"\nversion = \"1.0.0\"") ||
+		!strings.Contains(string(cargo), "version = \"0.36.0-rc.2\" # a comment") ||
+		!strings.Contains(string(cargo), "serde = { version = \"1\" }") ||
+		!strings.Contains(string(conf), `"version": "9.9.9"`) {
+		t.Errorf("set-version changed only the version's lines:\n%s\n%s\n%s", lock, cargo, conf)
+	}
+	if err := SetVersion(dir, "next"); err == nil {
+		t.Error("not semver")
+	}
+	// A copy where the version cannot be found: nothing is written.
+	os.WriteFile(filepath.Join(dir, "native/src-tauri/Cargo.lock"), []byte("[[package]]\n"), 0o644)
+	if err := SetVersion(dir, "0.36.0"); err == nil {
+		t.Error("a lock file without the app's crate")
+	}
+	if v, _ := Version(dir); v != "0.36.0-rc.2" {
+		t.Errorf("VERSION written although a copy was missing: %s", v)
+	}
+}
+
+// The repository itself: VERSION, tauri.conf.json, Cargo.toml and Cargo.lock say the same version, and CHANGELOG.md
+// has its section. When this fails: go run ./cmd/release-tool set-version "$(cat ../VERSION)".
+func TestTheRepositoryAgrees(t *testing.T) {
+	root, err := filepath.Abs("../../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, bad, err := CheckVersion(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range bad {
+		t.Errorf("%s says %s, VERSION %s: go run ./cmd/release-tool set-version %s", m.Path, m.Found, v, v)
 	}
 }
 

@@ -95,8 +95,8 @@ Keep a copy of `~/.organizer-keys/` somewhere safe (a password manager, an encry
 
 **Every release.**
 
-1. The version in `package.json` and its section `## X.Y.Z — date` in CHANGELOG.md (the release's notes and the "what's new" of the app's update dialog), committed.
+1. The version: `cd go && go run ./cmd/release-tool set-version X.Y.Z` writes it in `VERSION` (the one source: the server, the tests and the release read it) and in its copies in the native app (`tauri.conf.json`, `Cargo.toml`, `Cargo.lock`: Tauri and Cargo take only a literal; `go test` and the app's build fail when a copy differs). Then its section `## X.Y.Z — date` in CHANGELOG.md (the release's notes and the "what's new" of the app's update dialog). Commit.
 2. `git tag vX.Y.Z && git push origin vX.Y.Z` (or `vX.Y.Z-rc.N`).
-3. Actions → *Release*: it checks the tag against package.json, builds the four platforms, publishes the release (a prerelease for `-rc`) and replaces the manifests in the release **updater** (`latest-preview.json` at every tag, `latest.json` only for stable ones). That release is a prerelease that only holds the manifests: don't delete it.
+3. Actions → *Release*: it checks the tag against VERSION (and the copies, and the changelog's section: `release-tool check`), builds the four platforms, publishes the release (a prerelease for `-rc`) and replaces the manifests in the release **updater** (`latest-preview.json` at every tag, `latest.json` only for stable ones). That release is a prerelease that only holds the manifests: don't delete it.
 
-The server says which apps it still works with: `MIN_APP` in `go/internal/tokens/tokens.go` (`minApp` of `/api/info`). Raise it only when the server needs something new from the app's native part: older apps then say *update required*. Every push also runs `.github/workflows/ci.yml` (go vet and go test, the JS contract against Node and against the Go binary, clippy and the app's unit tests).
+The server says which apps it still works with: `MIN_APP` in `go/internal/tokens/tokens.go` (`minApp` of `/api/info`). Raise it only when the server needs something new from the app's native part: older apps then say *update required*. Every push also runs `.github/workflows/ci.yml` (go vet and go test, the HTTP contract against the Go binary included; clippy and the app's unit tests).

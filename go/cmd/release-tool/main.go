@@ -2,7 +2,12 @@
 // that neither the workflow nor native/ needs Node:
 //
 //	release-tool version
-//	    the project's version: the VERSION file at the repository's root, else package.json's "version"
+//	    the project's version: the VERSION file at the repository's root
+//	release-tool check
+//	    the version, after checking that its copies in the native app (tauri.conf.json, Cargo.toml, Cargo.lock)
+//	    say the same and that CHANGELOG.md has its section (version.go)
+//	release-tool set-version V
+//	    writes V in VERSION and in its copies: how the version changes
 //	release-tool notes VERSION
 //	    the section of CHANGELOG.md for VERSION ("## 0.35.0-rc.5 — 2026-12-18" up to the next "## "), without its
 //	    title: the release's notes and the "what's new" of the app's update dialog
@@ -34,31 +39,6 @@ import (
 )
 
 var semverRe = regexp.MustCompile(`^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$`)
-
-// Version is the project's version: VERSION (one line) when the root has it, else package.json's.
-func Version(root string) (string, error) {
-	if b, err := os.ReadFile(filepath.Join(root, "VERSION")); err == nil {
-		v := strings.TrimSpace(string(b))
-		if !semverRe.MatchString(v) {
-			return "", fmt.Errorf("VERSION is not a semver version: %q", v)
-		}
-		return v, nil
-	}
-	b, err := os.ReadFile(filepath.Join(root, "package.json"))
-	if err != nil {
-		return "", errors.New("neither VERSION nor package.json at the root")
-	}
-	var p struct {
-		Version string `json:"version"`
-	}
-	if err := json.Unmarshal(b, &p); err != nil {
-		return "", fmt.Errorf("package.json: %w", err)
-	}
-	if !semverRe.MatchString(p.Version) {
-		return "", fmt.Errorf("package.json's version is not semver: %q", p.Version)
-	}
-	return p.Version, nil
-}
 
 // NotesOf is CHANGELOG.md's section for version, without its title ("" when there is none).
 func NotesOf(changelog, version string) string {
@@ -204,7 +184,7 @@ func fail(code int, format string, a ...any) {
 	os.Exit(code)
 }
 
-const usage = "usage: release-tool [--root DIR] version | notes VERSION | manifest --version V --tag T --repo OWNER/NAME --dir DIR [--date ISO]"
+const usage = "usage: release-tool [--root DIR] version | check | set-version V | notes VERSION | manifest --version V --tag T --repo OWNER/NAME --dir DIR [--date ISO]"
 
 func main() {
 	top := flag.NewFlagSet("release-tool", flag.ExitOnError)
@@ -236,6 +216,25 @@ func main() {
 			fail(1, "%v", err)
 		}
 		fmt.Println(v)
+	case "check":
+		v, bad, err := CheckVersion(root)
+		for _, m := range bad {
+			fmt.Fprintf(os.Stderr, "%s says %s, VERSION %s: release-tool set-version %s\n", m.Path, m.Found, v, v)
+		}
+		if err != nil {
+			fail(1, "%v", err)
+		}
+		if len(bad) > 0 {
+			os.Exit(1)
+		}
+		fmt.Println(v)
+	case "set-version":
+		if len(args) < 2 {
+			fail(2, usage)
+		}
+		if err := SetVersion(root, args[1]); err != nil {
+			fail(1, "%v", err)
+		}
 	case "notes":
 		if len(args) < 2 {
 			fail(2, usage)

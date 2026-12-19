@@ -41,7 +41,7 @@ var SECURITY_HEADERS = map[string]string{
 	"Content-Security-Policy": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: blob: https:; font-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost; frame-ancestors 'none'; base-uri 'none'",
 }
 
-// PublicDir is the app's folder (public/ next to package.json).
+// PublicDir is the app's folder (public/ next to VERSION).
 func PublicDir() string { return filepath.Join(config.AppRoot, "public") }
 
 var compressible = regexp.MustCompile(`^(text/|application/(javascript|json|manifest\+json)|image/svg)`)

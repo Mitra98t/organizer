@@ -9,6 +9,10 @@ DATA_VOLUME := $(or $(DATA_PATH),organizer_organizer-data)
 BACKUPS     := $(or $(shell sed -n 's/^ORGANIZER_BACKUPS=//p' .env 2>/dev/null | tail -n 1),backups)
 NODE       := node --disable-warning=ExperimentalWarning
 APP_PORT    ?= 8080
+# The project's version (the VERSION file), stamped in the binary: the server reads VERSION next to the app first and
+# this when it is not there (go/internal/tokens).
+VERSION     := $(shell cat VERSION)
+GO_LDFLAGS  := -X organizer/internal/tokens.BuildVersion=$(VERSION)
 
 .DEFAULT_GOAL := help
 .PHONY: help up down restart logs ps https wait check-data reset protect unprotect access requests agent agent-on agent-off agent-log demo seed backup backup-auto backup-schedule backup-unschedule backup-log restore \
@@ -227,8 +231,8 @@ dev-demo: dev-reset ## Local data from scratch with the demo data (then: make de
 
 # ---------- the Go server (go/, being ported from server/) ----------
 go-build: ## Builds the Go server for this computer and for the Raspberry Pi: go/bin/organizer, go/bin/organizer-linux-arm64
-	cd go && go build -trimpath -o bin/organizer ./cmd/organizer
-	cd go && CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -o bin/organizer-linux-arm64 ./cmd/organizer
+	cd go && go build -trimpath -ldflags "$(GO_LDFLAGS)" -o bin/organizer ./cmd/organizer
+	cd go && CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "$(GO_LDFLAGS)" -o bin/organizer-linux-arm64 ./cmd/organizer
 	@ls -lh go/bin
 
 go-test: ## Runs the Go server's tests (go vet included): no Node, Node's answers are recorded in testdata

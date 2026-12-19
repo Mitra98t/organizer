@@ -31,7 +31,7 @@ var (
 	// instance's setting says. For a server reachable only at home, and the way back in for an owner who lost every
 	// device.
 	DevicesOff bool
-	// AppRoot is the folder with public/, package.json and CHANGELOG.md (Node finds them next to server/).
+	// AppRoot is the folder with public/, VERSION and CHANGELOG.md.
 	// ORGANIZER_ROOT when set (new in the Go server), otherwise the first folder that has public/ among the
 	// executable's folder and its parents, then the working directory and its parents.
 	AppRoot string

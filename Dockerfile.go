@@ -16,8 +16,11 @@ COPY go/go.mod go/go.sum ./
 RUN go mod download
 COPY go/cmd ./cmd
 COPY go/internal ./internal
-# CGO off: pure Go SQLite (modernc.org/sqlite), a static binary that runs on alpine as on anything else.
-RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/organizer ./cmd/organizer
+COPY VERSION ./
+# CGO off: pure Go SQLite (modernc.org/sqlite), a static binary that runs on alpine as on anything else. The version
+# stamped in it is VERSION's, as make go-build does (the prebuilt binary has it already).
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
+    -ldflags="-s -w -X organizer/internal/tokens.BuildVersion=$(cat VERSION)" -o /out/organizer ./cmd/organizer
 
 FROM scratch AS prebuilt
 ARG TARGETARCH
@@ -31,8 +34,8 @@ ENV DATA_DIR=/data \
     PORT=8080
 
 WORKDIR /app
-# The binary finds public/, package.json (the version) and CHANGELOG.md next to itself.
-COPY package.json CHANGELOG.md ./
+# The binary finds public/, VERSION and CHANGELOG.md next to itself.
+COPY VERSION CHANGELOG.md ./
 COPY public ./public
 COPY thunderbird ./thunderbird
 COPY --from=bin /out/organizer ./organizer

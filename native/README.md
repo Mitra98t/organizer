@@ -227,11 +227,12 @@ cargo test --lib -- --ignored keychain   # the system keychain itself (test entr
 cargo tauri icon ../../public/icons/icon.svg -o icons   # after changing the app's icon
 ```
 
-The app's version is the project's, in the repository's `package.json` (the release's tag must say the same, the
-workflow checks): `tauri.conf.json` points there (bundles, Android's versionName and versionCode) and `build.rs` gives
-it to the Rust side (`VERSION`); Cargo.toml's version is only the crate's. A `VERSION` file at the root takes
-package.json's place when there is one: `build.rs` and the release tool read it first, while `tauri.conf.json`'s
-`version` (a path, and Tauri reads a version only from a JSON file there) must then change too. A build on a computer needs no
+The app's version is the project's, the `VERSION` file at the repository's root (the release's tag must say the
+same, the workflow checks); `build.rs` gives it to the Rust side (`ORGANIZER_VERSION`). Tauri reads a version only as a
+literal in `tauri.conf.json` (or from a JSON file with a `version` key, which the project no longer has) and Cargo only
+from `Cargo.toml`, so both hold a copy, with Cargo.lock's line of the app's crate: `go run ./cmd/release-tool
+set-version X.Y.Z` (from `go/`) writes all of them. A copy that differs stops `build.rs` and fails `go test
+./cmd/release-tool` (`TestTheRepositoryAgrees`) and the release workflow (`release-tool check`). A build on a computer needs no
 private key: the updater artifacts (`createUpdaterArtifacts`) are made only by the workflow. To make them here too:
 `TAURI_SIGNING_PRIVATE_KEY="$(cat ~/.organizer-keys/updater.key)" TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$(cat ~/.organizer-keys/updater.password)" cargo tauri build
 --config '{"bundle":{"createUpdaterArtifacts":true}}'`.
@@ -244,7 +245,7 @@ the app's keychain entries with `security`: macOS asks the person every time.
 
 ### Releases
 
-Pushing a tag `vX.Y.Z` or `vX.Y.Z-rc.N` (package.json's version, with its section in CHANGELOG.md) runs
+Pushing a tag `vX.Y.Z` or `vX.Y.Z-rc.N` (VERSION's, with its section in CHANGELOG.md) runs
 `.github/workflows/release.yml`: macOS universal (dmg and the updater's `.app.tar.gz`), Linux (AppImage, deb, rpm),
 Windows (NSIS) and Android (APK), all signed, published as a GitHub Release (a prerelease for `-rc`), and the
 manifests the apps read in the release `updater`: `latest-preview.json` at every tag, `latest.json` only for tags

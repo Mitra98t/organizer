@@ -648,14 +648,16 @@ func Pluck(list any, key string) []any {
 	return out
 }
 
-// Version is the app's version, as /api/info gives it (package.json until it goes away with Node).
+// Version is the app's version, as /api/info gives it: the VERSION file at the repository's root.
 func Version(t testing.TB) string {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join(Root, "package.json"))
+	data, err := os.ReadFile(filepath.Join(Root, "VERSION"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var p struct{ Version string }
-	json.Unmarshal(data, &p)
-	return p.Version
+	v := strings.TrimSpace(string(data))
+	if v == "" {
+		t.Fatal("VERSION is empty")
+	}
+	return v
 }
