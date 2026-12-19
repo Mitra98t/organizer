@@ -292,7 +292,7 @@ export default {
   'Your devices': 'I tuoi dispositivi',
   'No device yet.': 'Ancora nessun dispositivo.',
   'No device is listed while approved devices are off.': 'Finché i dispositivi approvati sono spenti non compare nessun dispositivo.',
-  'Revoking a device ends its sessions at once and stops the tokens made from it (the CLI, scripts, agents). Each device is renewed while in use; one unused for more than a year has to be approved again.': 'Revocare un dispositivo chiude subito le sue sessioni e ferma i token creati da lì (la CLI, gli script, gli agenti). Ogni dispositivo si rinnova mentre lo usi; uno fermo da più di un anno va approvato di nuovo.',
+  'Revoking a device ends its sessions at once and stops the tokens made from it (scripts, agents, the desktop app). Each device is renewed while in use; one unused for more than a year has to be approved again.': 'Revocare un dispositivo chiude subito le sue sessioni e ferma i token creati da lì (gli script, gli agenti, l\'app desktop). Ogni dispositivo si rinnova mentre lo usi; uno fermo da più di un anno va approvato di nuovo.',
   '{name} approved: it now asks to sign in': '{name} approvato: ora chiede di accedere',
   'The device': 'Il dispositivo',
   'Add a device': 'Aggiungi un dispositivo',

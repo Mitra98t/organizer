@@ -3,7 +3,7 @@
 // inventory's items.
 //
 // Organizer never connects to the file server and knows neither its address nor its password: the computer where it
-// is mounted runs "org files run" (cli/lib/cmd-files.js, cli/lib/foldershare.js), which keeps a connection open
+// is mounted runs the Organizer desktop app (native/src-tauri/src/foldershare.rs), which keeps a connection open
 // towards Organizer (an event stream), gets the requests on it (an event per request) and answers each with one call.
 // So it works wherever Organizer runs, also behind the tunnel, while that computer is on. The computer decides what it
 // gives: only what is inside the folder it was told to share, and nothing can overwrite, rename or delete a file

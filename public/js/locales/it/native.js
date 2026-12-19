@@ -48,7 +48,7 @@ export default {
   'This computer shares folders': 'Questo computer condivide cartelle',
   'Folders of {host} (on its disk, an external disk, a file server mounted here) reachable from Organizer while the app runs, without the terminal. Each folder is chosen here, on this computer.': 'Cartelle di {host} (sul suo disco, su un disco esterno, su un file server montato qui) raggiungibili da Organizer mentre l\'app è aperta, senza terminale. Ogni cartella si sceglie qui, su questo computer.',
   'Share folders of this computer': 'Condividi cartelle di questo computer',
-  'The app makes a token of yours for it ("Organizer app on {host}", in CLI and tokens) and keeps it in the system\'s keychain.': 'L\'app crea un tuo token apposta ("Organizer app on {host}", in CLI e token) e lo tiene nel portachiavi del sistema.',
+  'The app makes a token of yours for it ("Organizer app on {host}", in Tokens and API) and keeps it in the system\'s keychain.': 'L\'app crea un tuo token apposta ("Organizer app on {host}", in Token e API) e lo tiene nel portachiavi del sistema.',
   '1 folder connected here before waits to be shared again.': '1 cartella collegata qui in precedenza aspetta di essere condivisa di nuovo.',
   '{n} folders connected here before wait to be shared again.': '{n} cartelle collegate qui in precedenza aspettano di essere condivise di nuovo.',
   'org files run on this computer serves {names}: once this is on, they can move to the app.': 'org files run su questo computer serve {names}: una volta attivato, possono passare all\'app.',

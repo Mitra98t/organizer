@@ -6,7 +6,6 @@
 //     workspace rules (the ceiling every agent stays under);
 //   - on the right the chosen agent in tabs: its tasks (agenttasks.js), what it may do (its policy), whom it talks
 //     with (links), how to connect it (token and the config to paste), what it did (its log).
-// The Node server still has the 0.34 bots: agents.js shows those when /api/sync has no "agents".
 import { h, icon, S, ui, api, act, render, fmtTime, userName, askConfirm, askFields, toast, copy, popSep } from './core.js';
 import { AREAS } from './perms.js';
 import { tr, trn } from './i18n.js';

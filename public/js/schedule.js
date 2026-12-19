@@ -1,8 +1,9 @@
-// When a bot's scheduled task is due (set up in the app, Agents → Tasks; run by org agent run). Two kinds:
+// When an agent's scheduled task is due (set up in the app, Agents → Tasks; run by the desktop app's runner). Two kinds:
 //   every  every N minutes, counted from its last run (the first one N minutes after it was made)
 //   daily  at HH:MM on the days in `days` (1 Monday … 7 Sunday), with the clock of the computer that runs the agent
 // A daily run missed by more than GRACE (the computer was off) is not made up: it waits for the next one.
-// A copy of cli/lib/schedule.js (the agent decides with that one): here only to show the next run. Keep them the same.
+// The server decides with its own port, go/internal/agents/schedule.go: here only to show the next run. Keep them the
+// same (go/internal/webjs checks this file against it).
 export const GRACE = 60 * 60e3;
 const STUCK = 30 * 60e3; // a run marked "running" for longer than this is over (the agent stopped halfway)
 

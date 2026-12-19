@@ -228,8 +228,8 @@ func init() {
 		return FoldersSync(c.WS, c.User.WorkspaceID, c.User.ID)
 	}, api.Area("documenti"))
 
-	// From the CLI (org files connect). One connected before with the same name comes back, with its links and
-	// shares.
+	// From the computer that has the folder (the desktop app). One connected before with the same name comes back,
+	// with its links and shares.
 	api.Route("POST", "/api/folders", func(c *api.Ctx) any {
 		if c.User.Bot {
 			util.Fail(403, "Bots cannot connect folders")

@@ -163,7 +163,7 @@ func TestFilesThroughTheComputer(t *testing.T) {
 	if _, f := fede.Obj("POST", "/api/folders", map[string]any{"name": "Archive", "host": "lab-pc", "write": true}); f["id"] != 1.0 {
 		t.Fatalf("folder: %v", f)
 	}
-	if st, v := fede.JSON("GET", "/api/folders/1/ls", nil); st != 409 || errorOf(v) != "The folder is not connected now: lab-pc must be on, with the Organizer desktop app or org running" {
+	if st, v := fede.JSON("GET", "/api/folders/1/ls", nil); st != 409 || errorOf(v) != "The folder is not connected now: lab-pc must be on, with the Organizer desktop app running" {
 		t.Fatalf("offline: %d %v", st, v)
 	}
 	big := make([]byte, 2*CHUNK+123)
@@ -283,7 +283,7 @@ func TestTimeouts(t *testing.T) {
 		silent.close()
 	}()
 	start = time.Now()
-	if st, v := fede.JSON("GET", "/api/folders/1/ls", nil); st != 409 || errorOf(v) != "The folder is not connected now: lab-pc must be on, with the Organizer desktop app or org running" {
+	if st, v := fede.JSON("GET", "/api/folders/1/ls", nil); st != 409 || errorOf(v) != "The folder is not connected now: lab-pc must be on, with the Organizer desktop app running" {
 		t.Errorf("connection lost: %d %v", st, v)
 	}
 	if d := time.Since(start); d > 10*time.Second {

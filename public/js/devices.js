@@ -6,8 +6,8 @@
 import { h, icon, S, ui, api, act, render, fmtTime, askConfirm, askText, askFields, toast, deviceRefused } from './core.js';
 import { tr, trn, LOCALE } from './i18n.js';
 
-// The Go server knows about devices even while they are off (it has the agents too, which Node has not): only there
-// the category exists. deviceRequired: the feature is in force now.
+// A server that knows about devices even while they are off (it has the agents too; the Node server of 0.35 had
+// not): only there the category exists. deviceRequired: the feature is in force now.
 export const devicesHere = D => !!D && (D.deviceRequired || Array.isArray(D.agents));
 const isOwner = D => D.accessFailed != null; // whoever runs the instance (they also see the access log)
 
@@ -151,7 +151,7 @@ function myCard(D, card) {
     list == null ? h('p.muted', tr('Loading…'))
       : !list.length ? h('p.muted', D.deviceRequired ? tr('No device yet.') : tr('No device is listed while approved devices are off.'))
         : h('div.dev-list', list.map(d => deviceRow(d, { mine: true }))),
-    list?.length > 0 && h('p.muted', tr('Revoking a device ends its sessions at once and stops the tokens made from it (the CLI, scripts, agents). Each device is renewed while in use; one unused for more than a year has to be approved again.')),
+    list?.length > 0 && h('p.muted', tr('Revoking a device ends its sessions at once and stops the tokens made from it (scripts, agents, the desktop app). Each device is renewed while in use; one unused for more than a year has to be approved again.')),
   ]);
 }
 

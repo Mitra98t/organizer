@@ -179,7 +179,7 @@ function taskEditor(D, nt) {
 // ---------- schedule: none, every N minutes/hours/days, daily at a time ----------
 const DAY_NAMES = () => Array.from({ length: 7 }, (_, i) => new Date(2024, 0, 1 + i).toLocaleDateString(LOCALE, { weekday: 'short' }));
 const UNITS = [[1, 'minutes'], [60, 'hours'], [1440, 'days']];
-// How a schedule reads ("Monday to Friday at 08:00"); also the 0.34 bots' tasks (agents.js).
+// How a schedule reads ("Monday to Friday at 08:00").
 export function scheduleLabel(t) {
   if (t.kind === 'every') {
     const [u, name] = [...UNITS].reverse().find(([m]) => t.every % m === 0);

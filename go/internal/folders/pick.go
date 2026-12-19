@@ -10,8 +10,9 @@ import (
 )
 
 // ---------- connecting one from the app ----------
-// The computers of a person where org runs (org files run, started by the agent's service too), and the folder asked
-// for on one of them: the window to choose it opens there, on its screen, and only who is in front of it can answer.
+// The computers of a person that serve folders (the desktop app, or any program following PROTOCOL.md), and the
+// folder asked for on one of them: the window to choose it opens there, on its screen, and only who is in front of it
+// can answer.
 // So whoever got into an account from far away cannot connect a folder by themselves, and the browser never says
 // which folder to take.
 
@@ -25,8 +26,9 @@ type computer struct {
 }
 
 var (
-	// "user:host" → its connections, the newest last: the desktop app and org on the same computer, or a connection
-	// lost and not noticed yet. The newest live one is used; when it goes the one before it takes over.
+	// "user:host" → its connections, the newest last: two programs on the same computer (the desktop app and the CLI
+	// of 0.35), or a connection lost and not noticed yet. The newest live one is used; when it goes the one before it
+	// takes over.
 	computers     = map[string][]*computer{}
 	computerOrder []string // the keys in the order they came (Node's Map: the list of the app)
 )
@@ -56,7 +58,7 @@ var (
 var PICK_PROBLEMS = map[string]string{
 	"cancelled": "No folder chosen on {host}",
 	"whole":     "Not the whole computer nor your home: choose a folder inside",
-	"failed":    "The folder could not be connected: see the log of the Organizer desktop app or of org on {host}",
+	"failed":    "The folder could not be connected: see the log of the Organizer desktop app on {host}",
 }
 
 func computerKey(userID int64, host string) string { return fmt.Sprintf("%d:%s", userID, host) }
@@ -176,7 +178,7 @@ func pickRoutes() {
 			util.Fail(409, "{host} is no longer connected", map[string]any{"host": hostOr(b.Str("host", 100))})
 		}
 		if !pc.pick {
-			util.Fail(400, "The folder cannot be chosen from the app on {host}: use org files connect there", map[string]any{"host": pc.host})
+			util.Fail(400, "The folder cannot be chosen from the app on {host}: connect it from there", map[string]any{"host": pc.host})
 		}
 		key := computerKey(c.User.ID, pc.host)
 		for _, p := range picks {

@@ -56,8 +56,8 @@ export const CHAT_COMMANDS = [
   { name: 'help', args: '', help: 'The chat commands' },
 ];
 
-// Who answers for a bot: who manages the agents, or whoever made it (a bot of their own).
-const runsBot = id => S.data.canManageBots || S.data.userById.get(id)?.bot_owner === S.data.me.id;
+// Who answers for an agent: its owner.
+const runsBot = id => S.data.userById.get(id)?.bot_owner === S.data.me.id;
 
 // The bots that may be meant in a channel: its members (in a channel for everyone, all the workspace's bots).
 const botsOf = c => S.data.users.filter(u => u.bot && u.member && (c.everyone || c.members.some(m => m.user_id === u.id)));

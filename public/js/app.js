@@ -27,8 +27,7 @@ import {
   viewAgenda, viewProjects, viewProject, viewDiary, viewItems, viewItem, viewSearch, viewSettings, viewEntryPage,
 } from './views.js';
 import { viewHistory, viewRelease } from './history.js';
-import { viewAgents } from './agents.js';
-import { hasAgents, agentAsks, consentAsks, approvalsForMe, consentsForMe, waitingCount, agentById, agentName } from './myagents.js';
+import { hasAgents, viewMyAgents, agentAsks, consentAsks, approvalsForMe, consentsForMe, waitingCount, agentById, agentName } from './myagents.js';
 import { tr, trn } from './i18n.js';
 
 const root = document.getElementById('root');
@@ -45,7 +44,7 @@ const VIEWS = {
   i: { fn: viewItem, title: tr('Item'), nav: 'magazzino' },
   storia: { fn: viewHistory, title: tr('History'), nav: 'magazzino' },
   rilascio: { fn: viewRelease, title: tr('Release'), nav: 'magazzino' },
-  agenti: { fn: viewAgents, title: tr('Agents'), nav: 'agenti' },
+  agenti: { fn: viewMyAgents, title: tr('Agents'), nav: 'agenti' },
   contatti: { fn: viewContacts, title: tr('Contacts'), nav: 'contatti' },
   cestino: { fn: viewTrash, title: tr('Trash'), nav: 'cestino' },
   d: { fn: viewDoc, title: tr('Document'), nav: 'documenti' },
@@ -75,7 +74,7 @@ const PAGE_AREA = {
   agenda: () => can('voci') || can('mail'), diario: () => can('voci'), mail: () => can('mail'), t: () => can('mail'), allegato: () => can('mail'),
   progetti: () => can('progetti'), p: () => can('progetti'),
   magazzino: () => can('magazzino'), i: () => can('magazzino'), storia: () => can('magazzino'), rilascio: () => can('magazzino'),
-  agenti: () => !!(hasAgents(S.data) || S.data?.canManageBots || S.data?.canOwnBots),
+  agenti: () => hasAgents(S.data),
   documenti: () => can('documenti'), d: () => can('documenti'), review: () => can('documenti'), cartelle: () => can('documenti'),
   contatti: () => can('contatti'), chat: () => can('chat'),
 };

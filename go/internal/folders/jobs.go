@@ -110,7 +110,7 @@ func hostOr(h string) string {
 }
 
 func notConnected(host string) *util.HttpError {
-	return &util.HttpError{Status: 409, Message: "The folder is not connected now: {host} must be on, with the Organizer desktop app or org running", Vars: map[string]any{"host": hostOr(host)}}
+	return &util.HttpError{Status: 409, Message: "The folder is not connected now: {host} must be on, with the Organizer desktop app running", Vars: map[string]any{"host": hostOr(host)}}
 }
 
 func randomID() string {

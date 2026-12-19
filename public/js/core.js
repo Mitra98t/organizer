@@ -266,7 +266,7 @@ export function deviceRefused() {
 }
 
 // The event stream does not say why it failed: when it drops and the server still answers, ask whether this device
-// is still approved (the Node server has no such endpoint: 404, nothing to do).
+// is still approved (a server without devices, as the Node one of 0.35, answers 404: nothing to do).
 function checkDevice() {
   if (!S.me) return;
   fetch('api/devices/state', { cache: 'no-store', credentials: 'same-origin' })

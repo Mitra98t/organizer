@@ -218,7 +218,7 @@ func TestMisc(t *testing.T) {
 		}
 		Equal(t, rows, []any{[]any{id, "archive", "lab-pc", 0, false, me}})
 		// Not connected now: 409 with the reason.
-		IsError(t, srv.JSON(t, "GET", fmt.Sprintf("/folders/%v/ls?path=", id), nil), 409, "The folder is not connected now: lab-pc must be on, with the Organizer desktop app or org running")
+		IsError(t, srv.JSON(t, "GET", fmt.Sprintf("/folders/%v/ls?path=", id), nil), 409, "The folder is not connected now: lab-pc must be on, with the Organizer desktop app running")
 
 		Equal(t, srv.JSON(t, "PATCH", fmt.Sprintf("/folders/%v", id), map[string]any{"name": "Lab archive"}).Status, 204)
 		Equal(t, srv.JSON(t, "GET", "/folders", nil).Get(0, "name"), "Lab archive")

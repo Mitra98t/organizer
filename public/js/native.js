@@ -5,10 +5,10 @@
 // The app grants its commands (native/src-tauri/src/lib.rs) to this server's origin only, in its main window: in
 // another window of the app, or from another site, `info` is refused and the UI behaves as in a browser.
 //   - whole folders: chosen with the system dialog (desktop) or dropped, uploaded with the usual requests, subfolders
-//     included where the target has them (connected folders); hidden and system files skipped like `org files`
+//     included where the target has them (connected folders); hidden and system files skipped as when sharing folders
 //   - notifications: the system ones for what notifiche.js shows as a toast, while the window is not in view
 //   - links to other sites open in the system browser
-//   - this computer's connected folders (desktop): the app serves them as `org files run` does (Settings → App)
+//   - this computer's connected folders (desktop): the app serves them (Settings → App)
 //   - app updates: a dialog when a release is out or this server needs a newer app; channel and Check now in
 //     Settings → App (the app checks GitHub Releases, native/src-tauri/src/update.rs)
 import { h, icon, api, render, toast, sendAll, S, act, askConfirm, fmtTime, fmtSize } from './core.js';
@@ -33,8 +33,8 @@ export const nativeReady = T?.invoke && /^https?:$/.test(location.protocol)
   }, () => null)
   : Promise.resolve(null);
 
-// Hidden and system files and folders: the rule of cli/lib/foldershare.js, so an uploaded folder has what the same
-// folder connected with `org files connect` shows.
+// Hidden and system files and folders: the rule of the app's foldershare.rs, so an uploaded folder has what the same
+// folder connected from this computer shows.
 const HIDDEN = /^(\.|~\$|@eaDir$|#recycle$|\$RECYCLE\.BIN$|System Volume Information$|Thumbs\.db$|desktop\.ini$)/i;
 const MAX_FILES = 5000;
 const CHUNK = 8 * 1048576; // what one read_file gives (folders::CHUNK)
@@ -324,10 +324,11 @@ export function nativeCard(card) {
 
 // ---------- this computer's connected folders (desktop) ----------
 // "This computer shares folders": the app is the computer's side of the connected folders (native/src-tauri/src/
-// computer.rs), in place of `org files run`. Turned on, this computer appears in "Connect a folder", the window to
-// choose the folder opens here, and its folders answer while the app runs. The app acts with a token of the person's,
-// made here with the session (like "Connect a computer" for the CLI) and kept by the app in the system's keychain;
-// turned off, the app forgets it and it is revoked. The folders' paths never reach this page: only their names.
+// computer.rs). Turned on, this computer appears in "Connect a folder", the window to choose the folder opens here,
+// and its folders answer while the app runs. The app acts with a token of the person's, made here with the session
+// and kept by the app in the system's keychain; turned off, the app forgets it and it is revoked. The folders' paths
+// never reach this page: only their names. A computer that still runs the CLI of 0.35 (`org files run`, before the
+// app) shows its folders here (s.cli), with "Move them to the app".
 let shares = null; // the app's last answer: { enabled, host, connected, error, folders, cli, elsewhere, log }
 const call = (cmd, args) => invoke(cmd, args).catch(e => { throw new Error(String(e?.message ?? e)); });
 const mac = () => native?.platform === 'macos';
@@ -399,7 +400,7 @@ function draw() {
     return fill(
       h('p', tr('Folders of {host} (on its disk, an external disk, a file server mounted here) reachable from Organizer while the app runs, without the terminal. Each folder is chosen here, on this computer.', { host })),
       h('div.toolbar', h('button.btn.primary', { onclick: () => act(async () => { await sharesOn(); draw(); }) }, icon('folder'), tr('Share folders of this computer'))),
-      h('p.muted', tr('The app makes a token of yours for it ("Organizer app on {host}", in CLI and tokens) and keeps it in the system\'s keychain.', { host })),
+      h('p.muted', tr('The app makes a token of yours for it ("Organizer app on {host}", in Tokens and API) and keeps it in the system\'s keychain.', { host })),
       s.folders.length > 0 && h('p.muted', trn(s.folders.length, '1 folder connected here before waits to be shared again.', '{n} folders connected here before wait to be shared again.')),
       s.cli.length > 0 && h('p.muted', tr('org files run on this computer serves {names}: once this is on, they can move to the app.', { names: s.cli.join(', ') })),
     );

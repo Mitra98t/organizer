@@ -1489,36 +1489,6 @@ function loadInvites() {
   api('GET', '/admin/invites').then(r => { ui.invites = r; render(); }).catch(() => {});
 }
 
-// Bots of the workspace (admins): whose they are, their token for here.
-export function loadBots() {
-  ui.bots ??= [];
-  ui.botsAt = Date.now();
-  api('GET', '/admin/bots').then(r => { ui.bots = r; render(); }).catch(() => {});
-}
-
-// How a program uses the bot's token: with the CLI, without touching the CLI already signed in on that computer.
-const botCommand = token => `ORGANIZER_URL=${location.origin} ORGANIZER_TOKEN=${token} org whoami`;
-export const showBotToken = (name, token) => showText(tr('Token of {bot} for "{ws}", shown only now. A program uses it like this (the CLI with these variables acts as the bot):', { bot: name, ws: S.data.workspace.name }), botCommand(token));
-
-export async function addBot() {
-  const v = await askFields([
-    { name: 'username', label: tr('Username (e.g. claude)'), value: '' },
-    { name: 'name', label: tr('Name shown (e.g. Claude)'), value: '' },
-  ], {
-    title: tr('Add a bot'),
-    message: S.data.canManageBots
-      ? tr('A bot is an account for a program (an AI assistant, a script): it can be mentioned and assigned things, it writes in the chat with its name. It belongs to this workspace: it has no password, only a token for here; the admins manage it and see what it creates. Another workspace can have a bot with the same username: it is a different account.')
-      : tr('A bot of your own: an account for your AI assistant, mentioned and assigned things like a person, that writes in the chat with its name. Its agent runs on your computer with your Claude account; you manage it, see what it creates and choose which of your things it sees. The admins see it too and can change or remove it. It has no password, only a token, shown once after Add.'),
-    ok: tr('Add'),
-  });
-  if (!v?.username?.trim()) return;
-  act(async () => {
-    const r = await api('POST', '/admin/bots', { username: v.username.trim(), name: v.name.trim() });
-    loadBots();
-    showBotToken(r.bot.name || r.bot.username, r.token);
-  });
-}
-
 // ---------- access log (whoever runs the instance) ----------
 const ACCESS_LABEL = {
   login: () => tr('Signed in'), login_failed: e => (e.user_id ? tr('Wrong password') : tr('Unknown account')),
@@ -1551,7 +1521,7 @@ const AREA_LABEL = {
   agenda: () => tr('Agenda'), diario: () => tr('Journal'), progetti: () => tr('Projects'), magazzino: () => tr('Inventory'),
   documenti: () => tr('Documents'), mail: () => tr('Mail'), contatti: () => tr('Contacts'), chat: () => tr('Chat'), cestino: () => tr('Trash'),
   impostazioni: () => tr('Settings'), novita: () => tr('What\'s new'), cerca: () => tr('Search'), voci: () => tr('Todos and journal'),
-  canali: () => tr('Chat'), api: () => tr('CLI and tokens'), n: () => tr('Notifications'), v: () => tr('Entries'),
+  canali: () => tr('Chat'), api: () => tr('Tokens and API'), n: () => tr('Notifications'), v: () => tr('Entries'),
 };
 const areaLabel = a => (AREA_LABEL[a] ? AREA_LABEL[a]() : a);
 
@@ -1643,7 +1613,7 @@ function requestsCard() {
       h('span.acc-t', fmtTime(e.at)),
       h('span.acc-e', h('span.mono', `${e.method} ${e.path}`), ` → ${e.status}`),
       h('span.acc-m', h('b', who(e)), ' · ', h('span.mono', e.ip), deviceOf(e.agent) && ` · ${deviceOf(e.agent)}`, ` · ${e.ms} ms`)))),
-    h('p.muted', tr('Every request made with a token (CLI, bots, Thunderbird) and every request without login (refused, to endpoints that do not exist, logins), kept 90 days; the app\'s own requests are only counted, per person. Never the contents.')),
+    h('p.muted', tr('Every request made with a token (scripts, agents, Thunderbird) and every request without login (refused, to endpoints that do not exist, logins), kept 90 days; the app\'s own requests are only counted, per person. Never the contents.')),
   ]);
 }
 
@@ -1686,12 +1656,6 @@ function loadTokens() {
   api('GET', '/tokens').then(r => { ui.tokens = r; render(); }).catch(() => {});
 }
 
-// The CLI on a computer: the browser cannot see what is installed, but the CLI's tokens say organizer-cli/<version>
-// when used, and its logins are named "cli <computer>".
-const cliVersion = t => t.last_agent?.match(/^organizer-cli\/(\S+)/)?.[1] || null;
-const isCli = t => !!cliVersion(t) || /^cli\b/.test(t.name);
-export const cliLogin = token => `org login ${location.origin} --token ${token}`;
-
 const tokenRow = t => h('div.invite',
   h('code', `…${t.hint}`),
   h('span', t.name),
@@ -1703,36 +1667,19 @@ const tokenRow = t => h('div.invite',
     onclick: async () => { if (await askConfirm(tr('Revoke the token "{name}"? Whoever uses it will no longer have access.', { name: t.name }), { ok: tr('Revoke'), danger: true })) act(async () => { await api('DELETE', `/tokens/${t.id}`); loadTokens(); }, tr('Token revoked')); },
   }, icon('x')));
 
-// Terminal (CLI): where it is connected, with which version; a token for a new computer with the command ready.
-function cliSection() {
-  if (ui.tokens == null) loadTokens();
-  const list = ui.tokens.filter(isCli);
-  const connect = () => act(async () => {
-    const r = await api('POST', '/tokens', { name: 'cli' });
-    loadTokens();
-    showText(tr('Paste this command in the terminal of the computer: it signs the CLI in. The token will not be shown again.'), cliLogin(r.token));
-  });
-  return card('set-cli', tr('Terminal (CLI)'), [
-    list.length
-      ? list.map(t => {
-        const v = cliVersion(t);
-        const old = v && S.version && v !== S.version;
-        return h('div.invite',
-          icon('terminal'),
-          h('span', t.name.replace(/^cli\s*/, '') || tr('computer')),
-          v ? h('span.chip', { class: old ? 'warn' : 'on' }, `v${v}`) : h('span.muted', tr('not used yet')),
-          old && h('span.muted', tr('older than the app: update it with make cli')),
-          h('span.muted', t.last_used_at ? tr('used {when}', { when: fmtTime(t.last_used_at) }) : ''),
-          h('span.grow'),
-          h('button.icon-btn', {
-            title: tr('Disconnect'),
-            onclick: async () => { if (await askConfirm(tr('Disconnect the CLI "{name}"? On that computer org will ask to sign in again.', { name: t.name }), { ok: tr('Disconnect'), danger: true })) act(async () => { await api('DELETE', `/tokens/${t.id}`); loadTokens(); }, tr('CLI disconnected')); },
-          }, icon('x')));
-      })
-      : h('p.muted', tr('The CLI is not connected on any computer yet.')),
-    h('p.muted', tr('To install it (needs Node 22): '), kbd('make cli'), tr(' in the Organizer folder, or '), kbd('npm install --global ./cli'), '.'),
-    h('button.btn', { onclick: connect }, icon('plus'), tr('Connect a computer')),
-  ], { count: list.length || '' });
+// What reaches Organizer from outside the app, and with what: scripts with an API token of yours (below), AI agents
+// through MCP with a token of their own (Agents → Connect), a computer's folders through the desktop app (which makes
+// its own token, Settings → App).
+function outsideSection(D) {
+  return card('set-outside', tr('Scripts, agents and folders'), [
+    h('ul.install',
+      h('li', h('b', tr('Scripts: ')), tr('a token (below) acts as you, sent in the Authorization header:'), ' ',
+        h('code.k', `curl -H "Authorization: Bearer org_…" ${location.origin}/api/me`),
+        tr('. The API is described in docs/API.md.')),
+      hasAgents(D) && h('li', h('b', tr('AI agents: ')), tr('Claude Code, Codex and the others connect with MCP and a token of their own, with only what you allow them:'), ' ',
+        h('a', { href: '#/agenti' }, tr('Agents')), ' → ', tr('Connect'), '.'),
+      h('li', h('b', tr('Folders of a computer: ')), tr('the Organizer desktop app shares them (Settings → App on that computer); then "Connect a folder" in Connected folders.'))),
+  ]);
 }
 
 // Tokens for external programs (scripts, Telegram bots): shown only once, when created. They can be bound to the
@@ -1754,12 +1701,11 @@ function tokensSection() {
       showText(tr('Copy the token now: it will not be shown again.'), r.token);
     });
   };
-  const others = ui.tokens.filter(t => !isCli(t));
   return card('set-tokens', tr('API tokens'), [
     h('p.muted', tr('For a script or a program create a token: it acts as you. Bound to a workspace it cannot read nor write the others. The API is described in docs/API.md.')),
     h('button.btn', { onclick: create }, icon('plus'), tr('Create token')),
-    others.map(tokenRow),
-  ], { count: others.length || '', collapsed: true });
+    ui.tokens.map(tokenRow),
+  ]);
 }
 
 // Token for the Thunderbird extension: like the other tokens, it is shown only once.
@@ -1889,235 +1835,11 @@ function permsSection(D) {
   ]);
 }
 
-// ---------- Settings → Agents ----------
-// The bots of the workspace and how their agent answers on the computer that runs it (cli/lib/cmd-agent.js reads
-// these settings with /api/me before each answer): active or paused, the folders, the programs, the web, the MCP
-// servers, Claude's model and effort, the limits; and whether the agent is connected (its heartbeat, once a minute).
-// For the admins and whoever has the "Manage the agents" permission.
-const BOT_MODELS = [['fable', 'Fable'], ['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku']];
-const BOT_EFFORTS = [['low', 'Effort: low'], ['medium', 'Effort: medium'], ['high', 'Effort: high'], ['xhigh', 'Effort: very high'], ['max', 'Effort: max']];
-const BOT_ENGINES = [['claude', 'Claude Code'], ['acp', 'Another ACP agent']];
-const BOT_APPROVALS = [
-  ['ask', 'It asks before every change (reads and its answers never)'],
-  ['edits', 'It asks before deleting and for programs not in the list'],
-  ['all', 'It never asks (programs still in the sandbox)'],
-];
-const AGENT_ONLINE_MS = 150e3; // two heartbeats missed: not connected
-
-export const agentOnline = b => b?.agent && Date.now() - Date.parse(b.agent.at) < AGENT_ONLINE_MS;
-// The personal agents (Go server): how many, and what waits for one's answer.
+// Settings → Agents (the agents have a page of their own): how many of yours, and what waits for your answer.
 function agentsSummary(D) {
   const n = myAgents(D).length;
   const w = waitingCount(D);
   return [n ? trn(n, '1 agent of yours', '{n} agents of yours') : tr('Your AI assistants and scripts'), w && trn(w, '1 waits for you', '{n} wait for you')].filter(Boolean).join(' · ');
-}
-
-export function botsSummary(D) {
-  // Who manages the agents: all the workspace's bots; the others: their own.
-  const bots = D.members.filter(u => u.bot && (D.canManageBots || u.bot_owner === D.me.id));
-  if (!bots.length) return tr('Bots that answer by themselves');
-  const on = (ui.bots || []).filter(b => bots.some(u => u.id === b.id) && agentOnline(b) && !b.conf?.paused).length;
-  return `${trn(bots.length, '1 bot', '{n} bots')}${ui.bots ? ` · ${trn(on, '1 active', '{n} active')}` : ''}`;
-}
-
-// ---------- what a bot sees of people (bot_access) ----------
-const ACCESS_AREAS = [['todo', 'Todos'], ['note', 'Journal'], ['mail', 'Mail'], ['projects', 'Projects'], ['contacts', 'Contacts'], ['docnotes', 'Notes on documents']];
-const ACCESS_SCOPES = [['sees', 'everything they see'], ['created', 'what they create']];
-const areaNames = areas => ACCESS_AREAS.filter(([a]) => areas.includes(a)).map(([, l]) => tr(l)).join(', ');
-// Grants grouped by bot and person: [{ bot, person, areas, scope, by, at }].
-function accessOf(D, filter) {
-  const m = new Map();
-  for (const g of (D.botAccess || []).filter(filter)) {
-    const k = `${g.bot_id}:${g.person_id}`;
-    if (!m.has(k)) m.set(k, { bot: g.bot_id, person: g.person_id, areas: [], scope: g.scope, by: g.granted_by, at: g.granted_at });
-    m.get(k).areas.push(g.area);
-  }
-  return [...m.values()];
-}
-
-// In the bot's card: whose things it sees, and in which areas. The admins and whoever manages the agents give it for
-// anyone; the owner of a bot for their own things only.
-function botAccessRow(D, b) {
-  const list = accessOf(D, g => g.bot_id === b.id);
-  const people = D.canManageBots ? D.members.filter(u => !u.bot) : D.members.filter(u => u.id === D.me.id);
-  const ed = ui.botAccessEdit?.bot === b.id ? ui.botAccessEdit : null;
-  const save = (person, areas, scope) => act(() => api('PUT', `/bots/${b.id}/access/${person}`, { areas, scope }).then(() => { ui.botAccessEdit = null; }),
-    areas.length ? tr('Access saved') : tr('Access removed'));
-  const edit = g => { ui.botAccessEdit = { bot: b.id, person: g?.person ?? (people.length === 1 ? people[0].id : ''), areas: [...(g?.areas || [])], scope: g?.scope || 'sees', fixed: !!g }; render(); };
-  return [
-    !list.length && !ed && h('span.muted', tr('Nobody\'s things: only what is shared with it, assigned to it or +all')),
-    list.map(g => h('div.agent-access', h('b', userName(g.person)), h('span', areaNames(g.areas)),
-      h('span.muted', `· ${tr(ACCESS_SCOPES.find(([s]) => s === g.scope)[1])}`),
-      (D.canManageBots || g.person === D.me.id) && [
-        h('button.icon-btn', { title: tr('Change'), 'aria-label': tr('Change'), onclick: () => edit(g) }, icon('edit')),
-        h('button.icon-btn', { title: tr('Take away'), 'aria-label': tr('Take away'), onclick: () => save(g.person, [], g.scope) }, icon('x'))])),
-    ed ? h('div.agent-access-ed',
-      h('select.sm', { disabled: ed.fixed, 'aria-label': tr('Person'), onchange: ev => { ed.person = +ev.target.value; } },
-        !ed.person && h('option', { value: '' }, tr('Whose things?')),
-        people.map(u => h('option', { value: u.id, selected: u.id === ed.person }, u.name || u.username))),
-      h('div.agent-chips', ACCESS_AREAS.map(([a, l]) => h('label.check-row', h('input', {
-        type: 'checkbox', checked: ed.areas.includes(a),
-        onchange: ev => { ed.areas = ev.target.checked ? [...ed.areas, a] : ed.areas.filter(x => x !== a); },
-      }), h('span', tr(l))))),
-      h('select.sm', { 'aria-label': tr('How much'), onchange: ev => { ed.scope = ev.target.value; } },
-        ACCESS_SCOPES.map(([v, l]) => h('option', { value: v, selected: ed.scope === v }, tr(l)))),
-      h('button.btn.sm', { onclick: () => (ed.person ? save(ed.person, ed.areas, ed.scope) : toast(tr('Choose whose things'), { err: true })) }, tr('Save')),
-      h('button.btn.sm.ghost', { onclick: () => { ui.botAccessEdit = null; render(); } }, tr('Cancel')))
-      : people.length > 0 && h('button.btn.sm.ghost', { onclick: () => edit(null) }, icon('plus'), tr('Give access')),
-  ];
-}
-
-// Settings → Privacy: which bots see my things, how much, given by whom.
-function botsSeeingMe(D) {
-  const list = accessOf(D, g => g.person_id === D.me.id);
-  return card('set-bots-me', tr('Bots that see your things'), [
-    list.length ? h('table.syntax', h('tbody', list.map(g => h('tr',
-      h('td', h('b', userName(g.bot))),
-      h('td', areaNames(g.areas), h('span.muted', ` · ${tr(ACCESS_SCOPES.find(([s]) => s === g.scope)[1])}`)),
-      h('td.muted', g.by === D.me.id ? tr('given by you') : tr('given by {name}', { name: userName(g.by) })))))) 
-      : h('p.muted', tr('No bot sees your things beyond what you share with it, assign to it or share with +all.')),
-    h('p.muted', tr('A bot given "everything they see" sees what you create and what is shared with you or assigned to you, in those areas. Who manages the agents gives and takes away the access (Settings → Agents).')),
-  ]);
-}
-
-// The rows of a bot's settings, by name (the Agents page puts them in its tabs, agents.js).
-export function botRows(D, b, patch) {
-  const c = b.conf;
-  const who = b.name || b.username;
-  const a = b.agent;
-  const on = agentOnline(b);
-  const missing = a && on ? Object.entries(a.programs || {}).filter(([, ok]) => !ok).map(([p]) => p) : [];
-  const listEdit = (key, value) => patch(b, { [key]: value });
-  // Folders: the first is the working one; empty = a folder of its own.
-  const dirs = c.dirs.length ? c.dirs : [];
-  const dirRow = (d, i) => h('div.agent-dir',
-    h('input.mono', {
-      value: d, title: d, placeholder: tr('e.g. /srv/bots/lab or ~/bots/lab'), 'data-fk': `bot-${b.id}-dir-${i}`, 'aria-label': tr('Folder {n} of {name}', { n: i + 1, name: who }),
-      onchange: ev => listEdit('dirs', dirs.map((x, j) => (j === i ? ev.target.value.trim() : x)).filter(Boolean)),
-      onkeydown: ev => { if (ev.key === 'Enter') { ev.preventDefault(); ev.target.blur(); } },
-    }),
-    h('span.muted', i === 0 ? tr('working folder') : tr('also')),
-    h('button.icon-btn', { title: tr('Remove the folder'), onclick: () => listEdit('dirs', dirs.filter((_, j) => j !== i)) }, icon('x')));
-  const addTo = (key, list, placeholder, check) => h('input.mono.agent-add', {
-    placeholder, 'data-fk': `bot-${b.id}-add-${key}`,
-    onkeydown: ev => {
-      if (ev.key !== 'Enter') return;
-      ev.preventDefault();
-      const v = ev.target.value.trim();
-      if (!v || (check && !check(v))) return;
-      ev.target.value = '';
-      listEdit(key, [...list, v]);
-    },
-  });
-  const choice = (key, first, options, label) => {
-    const v = b[key] || '';
-    const all = v && !options.some(([o]) => o === v) ? [...options, [v, v]] : options;
-    return h('select.sm', { 'aria-label': tr(label, { name: who }), onchange: ev => patch(b, { [key]: ev.target.value }) },
-      [['', first], ...all].map(([o, l]) => h('option', { value: o, selected: o === v }, tr(l))));
-  };
-  const mcpAll = a?.mcp || [];
-  const mcpOn = name => c.mcp === null || c.mcp.includes(name);
-  const used = b.tokens.map(t => t.last_used_at).filter(Boolean).sort().at(-1);
-  const row = (label, ...content) => h('div.agent-row', h('span.agent-l', label), h('div.agent-v', content));
-  const owner = b.owner_id && b.owner_id !== D.me.id ? tr('of {name}', { name: userName(b.owner_id) }) : null;
-  return {
-    // The name shown (in the chat, on what it does); the username after + stays the same.
-    name: row(tr('Name'), h('input.agent-name', {
-      value: b.name || '', placeholder: b.username, maxlength: 60, 'data-fk': `bot-${b.id}-name`, 'aria-label': tr('Name shown of @{user}', { user: b.username }),
-      onkeydown: ev => { if (ev.key === 'Enter') { ev.preventDefault(); ev.target.blur(); } },
-      onchange: ev => { const name = ev.target.value.trim(); if (name !== (b.name || '')) patch(b, { name }, 'Name saved'); },
-    }), h('span.muted', tr('mentioned as +{user}', { user: b.username }))),
-    state: row(tr('State'),
-      h('button.chip', { class: c.paused ? null : 'on', onclick: () => patch(b, { paused: !c.paused }, c.paused ? '{name} active' : '{name} paused') },
-        icon(c.paused ? 'pause' : 'check'), c.paused ? tr('Paused: it answers nothing') : tr('Active: it answers')),
-      h('span.muted', on ? tr('agent connected on {host} · v{v} · {when}', { host: a.host || '?', v: a.version || '?', when: fmtTime(a.at) })
-        : a ? tr('agent not connected (last contact {when})', { when: fmtTime(a.at) }) : tr('agent not connected'))),
-    // Who it is and how it behaves: given to Claude with every request, before the agent's rules (cmd-agent.js persona).
-    prompt: row(tr('Instructions'), richField({
-      fk: `bot-${b.id}-prompt`, cls: 'agent-prompt', value: c.prompt, rows: 3, md: true, attrs: { maxlength: 4000 },
-      placeholder: tr('Who it is and how it behaves, e.g. "You are the lab\'s hardware assistant: you know our boards and the KiCad libraries, you answer like a colleague, you use informal tone." Click to write.'),
-      onSave: prompt => patch(b, { prompt }, 'Instructions of {name} saved'),
-    })),
-    dirs: row(tr('Folders'),
-      // None chosen: its own, which the agent says in its heartbeat; otherwise where it will be (the agent names its
-      // folder after the bot and the workspace: org agent add).
-      dirs.length ? dirs.map(dirRow) : h('div.agent-dir',
-        h('span.muted', tr('Default, on the computer of its agent:')),
-        h('code.agent-default', { title: tr('Its own folder, on the computer of the agent') }, a?.work || `~/.config/organizer/agents/.${b.username}-ws${D.workspace.id}/work`)),
-      addTo('dirs', dirs, tr('+ folder (absolute path), Enter'), v => /^(\/|~\/)/.test(v))),
-    programs: row(tr('Programs'),
-      h('div.agent-chips',
-        h('span.chip.on', { title: tr('Always: the Organizer CLI, within the bot\'s permissions') }, 'org'),
-        c.programs.map(p => h('span.chip', { class: missing.includes(p) ? 'warn' : null, title: missing.includes(p) ? tr('Not found on {host}', { host: a.host }) : null },
-          p, missing.includes(p) && h('span.muted', ` · ${tr('not found')}`),
-          h('button.chip-x', { 'aria-label': tr('Remove {p}', { p }), onclick: () => listEdit('programs', c.programs.filter(x => x !== p)) }, '×'))),
-        addTo('programs', c.programs, tr('+ program, Enter'), v => /^[a-z0-9][a-z0-9._+-]{0,40}$/i.test(v) && v !== 'org'))),
-    web: row(tr('Web'), h('label.check-row', h('input', { type: 'checkbox', checked: c.web, onchange: ev => patch(b, { web: ev.target.checked }) }),
-      h('span', tr('It can look things up on the web (WebSearch, WebFetch)')))),
-    mcp: row(tr('MCP servers'), mcpAll.length
-      ? mcpAll.map(n => h('label.check-row', h('input', { type: 'checkbox', checked: mcpOn(n), onchange: ev => patch(b, { mcp: ev.target.checked ? [...new Set([...(c.mcp ?? mcpAll), n])] : (c.mcp ?? mcpAll).filter(x => x !== n) }) }), h('span.mono', n)))
-      : h('span.muted', on ? tr('None set up on {host} (agents/mcp.json)', { host: a.host }) : tr('Shown when the agent is connected'))),
-    // The engine: Claude Code through ACP (the default), or another ACP agent.
-    engine: row(tr('Engine'),
-      h('select.sm', { 'aria-label': tr('Engine of {name}', { name: who }), onchange: ev => patch(b, { engine: ev.target.value }) },
-        BOT_ENGINES.map(([v, l]) => h('option', { value: v, selected: (c.engine || 'claude') === v }, tr(l)))),
-      c.engine === 'acp' && h('input.mono.agent-cmd', {
-        value: c.engineCommand || '', placeholder: 'codex-acp · opencode acp · gemini --experimental-acp', 'data-fk': `bot-${b.id}-engine-cmd`,
-        'aria-label': tr('Command of the agent'),
-        onkeydown: ev => { if (ev.key === 'Enter') { ev.preventDefault(); ev.target.blur(); } },
-        onchange: ev => patch(b, { engineCommand: ev.target.value.trim() }),
-      }),
-      on && a.engine && !a.engine.found && a.engine.command && h('span.chip.warn', { title: (c.engine || 'claude') === 'claude' ? 'npm install -g @agentclientprotocol/claude-agent-acp' : null },
-        tr('{cmd} not found on {host}', { cmd: a.engine.command, host: a.host })),
-      h('span.muted', c.engine === 'acp' ? tr('Its own tools follow its own settings; Organizer through org mcp')
-        : tr('One program per bot that stays on; Organizer through org mcp'))),
-    // What the bot asks before doing (in the chat, to whoever asked it), and what was allowed for good.
-    approvals: row(tr('Approvals'),
-      h('select.sm', { 'aria-label': tr('Approvals of {name}', { name: who }), onchange: ev => patch(b, { approvals: ev.target.value }) },
-        BOT_APPROVALS.map(([v, l]) => h('option', { value: v, selected: (c.approvals || 'edits') === v }, tr(l)))),
-      (c.always || []).length > 0 && h('div.agent-chips', h('span.muted', tr('Always allowed:')),
-        c.always.map(k => h('span.chip', h('span.mono', k),
-          h('button.chip-x', { 'aria-label': tr('Ask again for {k}', { k }), title: tr('Ask again for {k}', { k }), onclick: () => patch(b, { always: c.always.filter(x => x !== k) }) }, '×'))))),
-    access: row(tr('Access'), botAccessRow(D, b)),
-    // Who may call it (mention it, write to it, assign it something): its owner only, some people, everyone.
-    callers: (() => {
-      const owner = b.owner_id;
-      const mode = c.callers === 'all' ? 'all' : (c.callers || []).length ? 'some' : 'owner';
-      const people = D.members.filter(u => !u.bot && u.id !== owner);
-      const set = callers => patch(b, { callers }, 'Saved');
-      return row(tr('Who may call it'),
-        h('select.sm', { 'aria-label': tr('Who may call {name}', { name: who }), onchange: ev => set(ev.target.value === 'all' ? 'all' : ev.target.value === 'owner' ? [] : people.slice(0, 1).map(u => u.id)) },
-          h('option', { value: 'owner', selected: mode === 'owner' }, tr('Only {name}', { name: userName(owner) })),
-          people.length > 0 && h('option', { value: 'some', selected: mode === 'some' }, tr('{name} and the people chosen', { name: userName(owner) })),
-          h('option', { value: 'all', selected: mode === 'all' }, tr('Everyone in the workspace'))),
-        mode === 'some' && h('div.agent-chips', people.map(u => h('label.check-row', h('input', {
-          type: 'checkbox', checked: c.callers.includes(u.id),
-          onchange: ev => set(ev.target.checked ? [...c.callers, u.id] : c.callers.filter(x => x !== u.id)),
-        }), h('span', u.name || u.username)))),
-        h('span.muted', mode === 'all' ? tr('Anyone may mention it, write to it or assign it something.')
-          : tr('The others may mention it, but it does not answer them. By default it writes in its private chat with {name}.', { name: userName(owner) })));
-    })(),
-    claude: (c.engine || 'claude') !== 'acp' && row(tr('Claude'), choice('agent_model', 'Default model', BOT_MODELS, 'Model of {name}'), choice('agent_effort', 'Default effort', BOT_EFFORTS, 'Effort of {name}')),
-    limits: row(tr('Limits'),
-      h('label.agent-num', h('input', { type: 'number', min: 1, max: 2000, value: c.maxPerHour, onchange: ev => patch(b, { maxPerHour: +ev.target.value }) }), h('span', tr('answers an hour at most'))),
-      h('label.agent-num', h('input', { type: 'number', min: 0, max: 120, value: c.followMinutes, onchange: ev => patch(b, { followMinutes: +ev.target.value }) }),
-        h('span', tr('minutes it follows a conversation without the tag (0: always the tag)'))),
-      h('label.agent-num', h('input', { type: 'number', min: 0, max: 240, value: c.sessionMinutes ?? 30, onchange: ev => patch(b, { sessionMinutes: +ev.target.value }) }),
-        h('span', tr('minutes it remembers a conversation after the last message (0: each answer from scratch; /new in a message starts again)'))),
-      h('label.agent-num', h('input', { type: 'number', min: 0, max: 50, value: c.botTurns, onchange: ev => patch(b, { botTurns: +ev.target.value }) }),
-        h('span', tr('messages in a row it sends to other bots in a channel, until a person writes (0: it never answers bots)')))),
-    token: row(tr('Token'),
-      h('span.muted', !b.tokens.length ? tr('no token') : used ? tr('used {when}', { when: fmtTime(used) }) : tr('never used')),
-      h('button.btn.sm.ghost', {
-        onclick: async () => {
-          if (!await askConfirm(tr('A new token for {bot} in "{ws}"? The current one stops working.', { bot: who, ws: D.workspace.name }), { ok: tr('New token') })) return;
-          act(async () => { const r = await api('POST', `/admin/bots/${b.id}/token`); loadBots(); showBotToken(who, r.token); });
-        },
-      }, icon('key'), tr('New token')),
-      h('button.btn.sm.danger', {
-        onclick: async () => { if (await askConfirm(tr('Remove the bot {user} from "{ws}"? Its token stops working and its account goes; what it wrote stays.', { user: b.username, ws: D.workspace.name }), { ok: tr('Remove'), danger: true })) act(async () => { await api('DELETE', `/admin/bots/${b.id}`); loadBots(); }); },
-      }, tr('Remove'))),
-  };
 }
 
 // Non-admins see their own permissions, if they have restrictions.
@@ -2147,9 +1869,9 @@ function settingsCategories(D) {
     ['mail', tr('Mail and Thunderbird'), 'mail', D.mailExt ? tr('Thunderbird connected') : tr('Extension for Thunderbird')],
     ['workspace', tr('Workspace and people'), 'users', `${D.workspace.name} · ${trn(D.members.length, '1 person', '{n} people')}`],
     me.is_admin && ['permessi', tr('Permissions'), 'lock', tr('What each person can do, chat channels')],
-    (hasAgents(D) || D.canManageBots || D.canOwnBots) && ['agenti', tr('Agents'), 'bot', hasAgents(D) ? agentsSummary(D) : botsSummary(D)],
+    hasAgents(D) && ['agenti', tr('Agents'), 'bot', agentsSummary(D)],
     devicesHere(D) && ['dispositivi', tr('Devices'), 'laptop', devicesSummary(D)],
-    ['token', tr('CLI and tokens'), 'key', tr('Terminal, bots and scripts')],
+    ['token', tr('Tokens and API'), 'key', tr('Scripts, agents and folders')],
     ['barra', tr('Quick bar'), 'keyboard', tr('Syntax and shortcuts')],
     ['app', tr('App and help'), 'phone', `${tr('Installation, language, what\'s new, feedback')}${S.version ? ` · v${S.version}` : ''}`],
     ['backup', me.is_admin ? tr('Backup and data') : tr('Your data'), 'download', me.is_admin ? tr('Workspace backup, export and import') : tr('Export and import your data')],
@@ -2200,7 +1922,6 @@ function settingsPane(sec, D) {
     ];
     case 'privacy': return [
       card('set-privacy', tr('Who sees what'), [h('p.pm-note', icon('lock'), tr(PRIVACY_NOTE))]),
-      botsSeeingMe(D),
       card('set-tracked', tr('Access and usage'), [
         h('p', tr('Whoever runs this Organizer (the admin of the first workspace) sees when each person signs in and from where (address, country, browser), the failed attempts, and how much each person uses the app: per day, which sections they open, how many changes they save per area, and how many mentions, assignments and messages reach the others.')),
         h('p.muted', tr('Only numbers and times: what you read or write, your mails and your private things are never recorded. Kept for about a year.')),
@@ -2237,10 +1958,10 @@ function settingsPane(sec, D) {
     case 'workspace': return [workspaceSection(D), peopleCard(D)];
     case 'permessi': return me.is_admin ? [permsSection(D)] : null;
     case 'agenti': // the agents have a page of their own now
-      if (hasAgents(D) || D.canManageBots || D.canOwnBots) setTimeout(() => { location.replace('#/agenti'); });
+      if (hasAgents(D)) setTimeout(() => { location.replace('#/agenti'); });
       return null;
     case 'dispositivi': return devicesHere(D) ? devicesPane(D, card) : null;
-    case 'token': return [cliSection(), tokensSection()];
+    case 'token': return [outsideSection(D), tokensSection()];
     case 'barra': return [card('set-syntax', tr('Quick bar syntax'), [
       h('table.syntax', h('tbody',
         [
@@ -2359,34 +2080,15 @@ function notificationsPane(D) {
 
 function peopleCard(D) {
   const me = D.me;
-  if (me.is_admin && ui.bots == null) loadBots();
-  const botInfo = u => (ui.bots || []).find(b => b.id === u.id);
-  const botRow = u => {
-    const b = botInfo(u);
-    const used = b?.tokens.map(t => t.last_used_at).filter(Boolean).sort().at(-1);
-    return [
-      me.is_admin && h('span.muted', b && !b.tokens.length ? tr('no token') : used ? tr('used {when}', { when: fmtTime(used) }) : tr('never used')),
-      h('span.grow'),
-      me.is_admin && [
-        h('button.btn.sm.ghost', {
-          onclick: async () => {
-            if (!await askConfirm(tr('A new token for {bot} in "{ws}"? The current one stops working.', { bot: u.name || u.username, ws: D.workspace.name }), { ok: tr('New token') })) return;
-            act(async () => { const r = await api('POST', `/admin/bots/${u.id}/token`); loadBots(); showBotToken(u.name || u.username, r.token); });
-          },
-        }, icon('key'), tr('New token')),
-        h('button.btn.sm.danger', {
-          onclick: async () => { if (await askConfirm(tr('Remove the bot {user} from "{ws}"? Its token stops working and its account goes; what it wrote stays.', { user: u.username, ws: D.workspace.name }), { ok: tr('Remove'), danger: true })) act(async () => { await api('DELETE', `/admin/users/${u.id}`); loadBots(); }); },
-        }, tr('Remove')),
-      ],
-    ];
-  };
+  // An agent belongs to a person, who manages it on the Agents page (its token, what it may do): here only whose it is.
+  const agentRow = u => [u.bot_owner && h('span.muted', tr('agent of {owner}', { owner: userName(u.bot_owner) })), h('span.grow')];
   return card('set-users', tr('People in "{name}"', { name: D.workspace.name }), [
     D.members.map(u => h('div.user-row',
       icon(u.bot ? 'bot' : 'user'),
       h('span', u.name || u.username), h('span.muted', `@${u.username}`),
       botTag(u.id),
       u.is_admin ? h('span.chip.on', 'admin') : null,
-      u.bot ? botRow(u) : h('span.grow'),
+      u.bot ? agentRow(u) : h('span.grow'),
       !u.bot && me.is_admin && u.id !== me.id && [
         h('button.btn.sm.ghost', { onclick: () => act(() => api('PATCH', `/admin/users/${u.id}`, { is_admin: !u.is_admin })) }, u.is_admin ? tr('Remove admin') : tr('Make admin')),
         h('button.btn.sm.ghost', {
@@ -2402,8 +2104,7 @@ function peopleCard(D) {
     me.is_admin && h('div.invites',
       h('p.muted', tr('To let someone into "{ws}" create an invite and send them the link (valid 7 days, for one person). Whoever already has an account signs in with their credentials.', { ws: D.workspace.name })),
       h('div.toolbar',
-        h('button.btn', { onclick: () => act(async () => { const r = await api('POST', '/admin/invites'); ui.newInvite = r.code; loadInvites(); }) }, icon('plus'), tr('Create invite')),
-        h('button.btn', { onclick: addBot }, icon('bot'), tr('Add a bot'))),
+        h('button.btn', { onclick: () => act(async () => { const r = await api('POST', '/admin/invites'); ui.newInvite = r.code; loadInvites(); }) }, icon('plus'), tr('Create invite'))),
       // Each invite is a link: it can be opened (here too, to see what the recipient will see), copied or shared.
       (ui.invites || []).map(i => {
         const link = inviteLink(i.code);
@@ -2427,7 +2128,7 @@ export function viewSettings(sec) {
   const shown = cur || cats[0];
   return h('div.view.settings2', { class: cur ? 'has-sec' : null },
     h('nav.set-nav', { 'aria-label': tr('Settings categories') },
-      // Agents: their own page (agents.js).
+      // Agents: their own page (myagents.js).
       cats.map(([id, label, ic, desc]) => h('a.set-cat', { href: id === 'agenti' ? '#/agenti' : `#/impostazioni/${id}`, class: id === shown[0] ? 'on' : null, 'aria-current': id === shown[0] ? 'page' : null },
         icon(ic), h('span.set-cat-t', h('b', label), h('span.muted', desc)), icon('back', 'set-cat-go')))),
     h('div.set-pane',
