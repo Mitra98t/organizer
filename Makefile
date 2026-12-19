@@ -14,9 +14,12 @@ VERSION     := $(shell cat VERSION)
 GO_LDFLAGS  := -X organizer/internal/tokens.BuildVersion=$(VERSION)
 # The server built for this computer (make dev, dev-demo).
 GO_SERVER   ?= go/bin/organizer
-# PREBUILT=1: the image takes the Linux binary that make go-build compiles here instead of compiling it in Docker
+# PREBUILT=1: the image takes a Linux binary compiled here (make prebuilt) instead of compiling it in Docker
 # (Dockerfile, BIN_FROM), for a Docker whose disk has no room for the Go toolchain.
 BUILD_ENV    = $(if $(PREBUILT),GO_BIN_FROM=prebuilt)
+# The architecture of Docker's machine (arm64 on a Mac with Apple silicon and on the Pi, amd64 on most others), asked
+# only when PREBUILT needs it.
+DOCKER_ARCH  = $(shell docker version -f '{{.Server.Arch}}' 2>/dev/null)
 
 .DEFAULT_GOAL := help
 .PHONY: help up up-go down restart logs ps https wait check-data prebuilt reset protect unprotect access requests demo seed backup backup-auto backup-schedule backup-unschedule backup-log restore \
@@ -27,7 +30,7 @@ help: ## Shows this list
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[36m%-22s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 # ---------- Docker ----------
-up: check-data prebuilt ## Builds and starts the app (http://localhost:8080) [PREBUILT=1: the binary of make go-build]
+up: check-data prebuilt ## Builds and starts the app (http://localhost:8080) [PREBUILT=1: the binary compiled here, needs Go]
 	$(BUILD_ENV) $(COMPOSE) up -d --build app
 	@$(MAKE) --no-print-directory wait
 	@echo "Organizer ready at http://localhost:$(APP_PORT)"
@@ -35,9 +38,9 @@ up: check-data prebuilt ## Builds and starts the app (http://localhost:8080) [PR
 # The name `make up` had while the Go server ran beside the Node one (0.36's first days).
 up-go: up
 
-# With PREBUILT=1, the binaries of make go-build first (the image copies go/bin/organizer-linux-ARCH).
+# With PREBUILT=1, the Linux binary for Docker's machine first (the image copies go/bin/organizer-linux-ARCH).
 prebuilt:
-	$(if $(PREBUILT),@$(MAKE) --no-print-directory go-build >/dev/null)
+	$(if $(PREBUILT),cd go && CGO_ENABLED=0 GOOS=linux GOARCH=$(DOCKER_ARCH) go build -trimpath -ldflags "$(GO_LDFLAGS)" -o bin/organizer-linux-$(DOCKER_ARCH) ./cmd/organizer)
 
 down: ## Stops all the containers, tunnel included (the data stays)
 	$(COMPOSE) --profile https --profile tunnel down

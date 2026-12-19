@@ -4,8 +4,9 @@
 #   docker buildx build --platform linux/arm64 -t organizer --load .
 # The binary is compiled for the target on the build machine's own platform (no emulation needed).
 
-# BIN_FROM=prebuilt (make up PREBUILT=1): the binary compiled on the host by make go-build, for a Docker whose disk
-# has no room for the Go image; the build stage is then skipped (BuildKit builds only the stages used).
+# BIN_FROM=prebuilt (make up PREBUILT=1): the binary compiled on the host for Docker's architecture (make prebuilt,
+# go/bin/organizer-linux-ARCH), for a Docker whose disk has no room for the Go image; the build stage is then skipped
+# (BuildKit builds only the stages used).
 ARG BIN_FROM=build
 
 FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
