@@ -564,12 +564,15 @@ async fn serves_folders_through_the_server() {
     })
     .await;
 
-    // The token revoked in Settings → CLI and tokens: its stream stays open, but no answer gets through; the card
-    // says why.
+    // The token revoked in Settings → CLI and tokens: no answer gets through, and the server ends the stream (Go
+    // server, 1cdf22a); the app's next connection is refused and the card says why.
     page.ok(Method::DELETE, &format!("/tokens/{}", t["id"]), None).await;
     let (s, _) = page.call(Method::GET, &format!("/folders/{nas_id}/ls"), None).await;
     assert_eq!(s, StatusCode::CONFLICT, "no answer (FOLDER_WAIT_MS)");
-    assert_eq!(sharing.status(&base).error.map(|e| e.status), Some(401));
+    until("the card says the token is refused", || async {
+        sharing.status(&base).error.map(|e| e.status) == Some(401)
+    })
+    .await;
     sharing.stop_all();
     drop(srv);
 }
