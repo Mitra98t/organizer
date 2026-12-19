@@ -1781,10 +1781,7 @@ const AREA_DESC = {
   chat: tr('messages in the channels one belongs to'),
 };
 const LEVEL_FULL = { none: tr('No access'), read: tr('Read'), write: tr('Write') };
-const CAP_DESC = {
-  canali: tr('create, rename, delete channels and choose their people'), agenti: tr("add bots and set up how their agent answers (Settings → Agents)"),
-  bot: tr('make bots of their own and give them access to their own things (Settings → Agents)'),
-};
+const CAP_DESC = { canali: tr('create, rename, delete channels and choose their people') };
 
 // Table: one row per area, one column per person (not admin); in each cell the level in full.
 // Changing a level adjusts the linked areas by themselves (see perms.js).
@@ -1811,7 +1808,7 @@ function permsSection(D) {
           h('th', { scope: 'col' }, tr('Area')),
           others.map(u => h('th', { scope: 'col' },
             h('span.pm-name', who(u)), h('span.muted', `@${u.username}`),
-            isRestricted(D.memberPerms?.[u.id]) || D.memberPerms?.[u.id]?.canali === 'write' || D.memberPerms?.[u.id]?.agenti === 'write'
+            isRestricted(D.memberPerms?.[u.id]) || D.memberPerms?.[u.id]?.canali === 'write'
               ? h('button.btn.sm.ghost', { title: tr('Full access for {name} (without managing channels)', { name: who(u) }), onclick: () => setPerms(u, null) }, tr('reset'))
               : h('span.muted.pm-full', tr('full access')))))),
         h('tbody',

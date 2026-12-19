@@ -18,7 +18,7 @@ export const AREAS = {
 export const LEVELS = { none: 'none', read: 'read', write: 'write' };
 
 // Capabilities that are not an area: yes ('write') or no ('none'), no by default. They live in the same permissions.
-export const CAPS = { canali: 'Manage chat channels', agenti: 'Manage the agents', bot: 'Create their own bots' };
+export const CAPS = { canali: 'Manage chat channels' };
 
 // What one sees (checked by the server, VIS_ANY and the like in server/api.js): permissions decide what can be done
 // in the areas, they do not show other people's things.

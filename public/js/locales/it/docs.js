@@ -44,7 +44,5 @@ export default {
   read: 'lettura',
   write: 'scrittura',
   'Manage chat channels': 'Gestire i canali della chat',
-  'Manage the agents': 'Gestire gli agenti',
-  'Create their own bots': 'Creare bot propri',
   'Everything is private to whoever creates it, except inventory and documents: todos, journal, mails, projects, contacts and notes on documents are seen only by their creator (and whoever has an entry assigned), until they share them with +person or +all. Nobody, not even an admin, sees what is not shared with them; an agent sees only what its owner allows it, never more than its owner sees (Agents). Incoming mail from Thunderbird always belongs only to whoever receives it. The permissions below decide what each person can do in the areas.': 'Tutto è privato di chi lo crea, tranne magazzino e documenti: todo, diario, mail, progetti, contatti e note sui documenti li vede solo chi li ha creati (e chi ha una voce assegnata), finché non li condivide con +persona o +all. Nessuno, nemmeno un admin, vede ciò che non è condiviso con lui; un agente vede solo ciò che gli permette chi lo possiede, mai più di quanto vede lui (Agenti). La posta in arrivo da Thunderbird è sempre solo di chi la riceve. I permessi qui sotto decidono cosa ognuno può fare nelle aree.',
 };
