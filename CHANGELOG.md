@@ -3,6 +3,11 @@
 What's new in each version, most recent first. Versions are the git tags (`v0.7`, `v0.6.2`…); the number in the `VERSION` file is the same.
 Updating needs nothing by hand: the database migrates by itself at startup (the schema version is given when it changes).
 
+## 0.36.0-rc.2 — 2026-12-19
+- **No more Node.js**: the repository has the Go server, the web app, the native apps and the Thunderbird add-on, nothing else. `make up` builds the Go image (`PREBUILT=1`: with the binary compiled on this computer); the maintenance commands (`make users`, `make seed`, `make feedback`…) no longer need `GO=1`. The version is the `VERSION` file.
+- **The CLI `org` and the bots' agent are gone** (`make cli`, `make agent`, `make agent-on`): agents connect through MCP (Agents → Connect), the desktop app shares a computer's folders and runs the agents' scheduled tasks, scripts use an API token. Settings → **Tokens and API** replaces CLI and tokens. A computer still running `org files run` hands its folders to the desktop app with Settings → App → **Move them to the app**.
+- The settings of the 0.34 bots left the app; in Workspace and people each agent says whose it is.
+
 ## 0.36.0-rc.1 — 2026-12-19
 - **A new server, in Go**: one program instead of Node, same data, same app, same API. The data folder migrates by itself at the first start (schema versions: accounts 11, workspaces 37); keep the backup made before, the Node server cannot go back to migrated data.
 - **Personal agents** replace the bots: each person makes their own (Claude Code, Codex, Qwen, Gemini, a script…), with what each may do (areas, whose things, projects, tools, what waits for your OK, calls per hour), whom it may talk to (its owner and the owner's other agents; anyone else through a link the other side accepts, within the workspace's rules), and a private board of tasks with subtasks, comments, runs and schedules. The bots of 0.35 become agents of whoever made them, with their access, callers and tasks. Agents → Connect gives the ready-to-paste setup for each client.
