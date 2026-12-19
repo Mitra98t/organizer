@@ -105,6 +105,6 @@ registered (`POST /api/folders` in that workspace; a name taken by another folde
 the same path connected again keeps its name), or `{"problem": "cancelled" | "whole" | "failed"}` (`whole`: the root,
 the home or a folder containing the home, refused). 404: too late.
 
-The app's side (session only, not tokens or bots): `GET /api/folders/computers` → `[{"host", "pick"}]`,
+The app's side (session only, not tokens or agents): `GET /api/folders/computers` → `[{"host", "pick"}]`,
 `POST /api/folders/pick {"host", "read_only"}` → `{"id"}`, `GET /api/folders/pick/<id>` →
 `{"status": "waiting" | "done" | "error", "name", "folder", "message"}`, `DELETE /api/folders/pick/<id>`.
