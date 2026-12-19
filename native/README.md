@@ -127,9 +127,7 @@ go/cmd/release-tool   the release workflow's helper (Go): the version, notes fro
   profile) is the same device. The first time the app introduces itself (`POST api/devices/hello`, *Organizer app on
   macOS*) and the server's pairing page shows the code to approve (Settings → Devices on another device of yours, or
   `organizer devices approve CODE USER` on the server). A revoked device starts again with a new code. While the
-  webview has its cookie the keychain is not read (a note of what it holds is in `devices.json`, only hashes): on
-  macOS an ad-hoc signed app may be asked for the keychain after an update, and that happens only if the cookie is
-  lost.
+  webview has its cookie the keychain is not read (a note of what it holds is in `devices.json`, only hashes).
 - **Updates**: at the start and every 6 hours the app reads the manifest of its channel on GitHub Releases (Settings
   → App → **Updates**: *stable*, the default, or *preview*, which sees the release candidates too; kept in
   `updates.json`). A newer version: a dialog in the window with the version and what's new, **Update** / **Later**
@@ -166,8 +164,8 @@ go/cmd/release-tool   the release workflow's helper (Go): the version, notes fro
   dialog on this computer (asked by the server, opened here), never by the page or the server; the server only ever
   learns a folder's id and name. Every request is checked again here on the real files (`foldershare.rs`), whatever
   the server asks. The token is a normal API token of the person's: revoked from Settings → Tokens and API, the card
-  says so and the folders stop answering. On macOS the keychain may ask once to let the app read it, and again after
-  an update of an ad-hoc-signed build (the signature changes).
+  says so and the folders stop answering. On macOS the keychain may ask once to let the app read it (*Always
+  Allow*); since 1.0.1 the releases are signed with the app's own certificate, so an update does not ask again.
 - **Navigation**: the window stays on the bundled pages and the current server. Other http(s) URLs are refused,
   including in frames, so an uploaded HTML document cannot embed other sites inside the app. `mailto:` and `tel:` go
   to the system. `file:` and other apps' schemes are refused. Tauri injects its IPC script only into the main frame,

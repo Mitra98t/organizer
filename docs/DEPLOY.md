@@ -106,8 +106,10 @@ The native app (`native/`) is built and published by GitHub Actions (`.github/wo
 | `ANDROID_KEYSTORE_PASSWORD` | its password (`~/.organizer-keys/android-release.password`) |
 | `ANDROID_KEY_ALIAS` | `organizer` |
 | `ANDROID_KEY_PASSWORD` | the same password (optional: the keystore's when missing) |
+| `MACOS_CERTIFICATE_BASE64` | the app's macOS signing certificate (self-signed) in base64: `base64 -i ~/.organizer-keys/macos-signing.p12 \| pbcopy` |
+| `MACOS_CERTIFICATE_PASSWORD` | its password (`~/.organizer-keys/macos-signing.password`) |
 
-Keep a copy of `~/.organizer-keys/` somewhere safe (a password manager, an encrypted disk): **without the updater key no installed app accepts an update any more** (a new key means installing the apps again by hand). The Android keystore must stay the same for the same reason: an APK signed by another key does not install over the app. Without these secrets the workflow stops with a message instead of publishing apps that cannot update.
+Keep a copy of `~/.organizer-keys/` somewhere safe (a password manager, an encrypted disk): **without the updater key no installed app accepts an update any more** (a new key means installing the apps again by hand). The Android keystore must stay the same for the same reason: an APK signed by another key does not install over the app. The macOS certificate too: an app signed by another one is a different app for the keychain, which asks again for everything the app keeps there. Without these secrets the workflow stops with a message instead of publishing apps that cannot update.
 
 **Every release.**
 

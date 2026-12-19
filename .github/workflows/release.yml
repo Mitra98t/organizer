@@ -7,7 +7,8 @@
 #   - updates the manifests the apps read, in the release "updater": latest-preview.json at every tag, latest.json
 #     (stable) only for tags without -rc.
 # Secrets (Settings → Secrets and variables → Actions): TAURI_SIGNING_PRIVATE_KEY, TAURI_SIGNING_PRIVATE_KEY_PASSWORD,
-# ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD (docs/DEPLOY.md).
+# ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD, MACOS_CERTIFICATE_BASE64,
+# MACOS_CERTIFICATE_PASSWORD (docs/DEPLOY.md).
 name: Release
 
 on:
@@ -103,6 +104,32 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential curl wget file libwebkit2gtk-4.1-dev libxdo-dev libssl-dev \
             libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev pkg-config rpm
+      # macOS: the app is signed with the app's own certificate (self-signed, not Apple's), always the same one, so the
+      # system's keychain recognises every version as the same app and does not ask again after an update. Gatekeeper
+      # does not trust it: the first open of a downloaded app still needs Open anyway (native/README.md).
+      - name: macOS signing certificate
+        if: runner.os == 'macOS'
+        env:
+          MACOS_CERTIFICATE_BASE64: ${{ secrets.MACOS_CERTIFICATE_BASE64 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+        run: |
+          if [ -z "$MACOS_CERTIFICATE_BASE64" ] || [ -z "$MACOS_CERTIFICATE_PASSWORD" ]; then
+            echo "::error::The secrets MACOS_CERTIFICATE_BASE64 and MACOS_CERTIFICATE_PASSWORD are missing: the app must always be signed by the same certificate (docs/DEPLOY.md)"; exit 1
+          fi
+          kc="$RUNNER_TEMP/organizer.keychain-db"
+          kp="$(openssl rand -hex 16)"
+          echo "$MACOS_CERTIFICATE_BASE64" | base64 -d > "$RUNNER_TEMP/organizer.p12"
+          security create-keychain -p "$kp" "$kc"
+          security set-keychain-settings -lut 21600 "$kc"
+          security unlock-keychain -p "$kp" "$kc"
+          security import "$RUNNER_TEMP/organizer.p12" -k "$kc" -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$kp" "$kc" > /dev/null
+          rm "$RUNNER_TEMP/organizer.p12"
+          # In the search list, or codesign does not find it; by its hash, since it is not trusted (not Apple's).
+          security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
+          id="$(security find-identity -p codesigning "$kc" | awk '/"Organizer"/ {print $2; exit}')"
+          [ -n "$id" ] || { echo "::error::No signing identity in the certificate"; exit 1; }
+          echo "APPLE_SIGNING_IDENTITY=$id" >> "$GITHUB_ENV"
       # The app's version is the project's (tauri.conf.json and build.rs read it), checked against the tag above.
       - name: Build
         working-directory: native/src-tauri
@@ -115,6 +142,11 @@ jobs:
           fi
           # createUpdaterArtifacts only here: a build on a computer needs no private key.
           cargo tauri build --ci ${{ matrix.args }} --config '{"bundle":{"createUpdaterArtifacts":true}}'
+          if [ "$RUNNER_OS" = macOS ]; then
+            app=target/universal-apple-darwin/release/bundle/macos/Organizer.app
+            codesign --verify --deep --strict "$app"
+            codesign -d -r- "$app" 2>&1 | grep -q 'certificate root = H"' || { echo "::error::The app is not signed with the app's certificate"; exit 1; }
+          fi
       - name: Collect
         run: |
           v="${{ needs.version.outputs.version }}"

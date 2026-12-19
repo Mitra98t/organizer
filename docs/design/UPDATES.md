@@ -20,7 +20,10 @@ Windows builds that cannot be made on the owner's Mac.
   key is in `tauri.conf.json`.
 - Android: the APK of the release. Its signing key: **later** (owner's choice, 2026-12-18) — until then APKs are signed
   with the debug key, and moving to the release key will need one uninstall on each phone.
-- macOS notarization: not now (ad-hoc signed; first open with right click → Open).
+- macOS: signed with the app's own self-signed certificate (`~/.organizer-keys/macos-signing.p12`, in the Actions
+  secrets), always the same, so the keychain keeps trusting the app across updates. Not notarized (it would need an
+  Apple Developer account): the first open of a downloaded app needs System Settings → Privacy & Security → Open
+  anyway; updates through the app do not.
 
 ## Channels
 

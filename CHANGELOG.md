@@ -4,6 +4,10 @@ What's new in each version, most recent first. Versions are the git tags (`v1.0.
 Updating needs nothing by hand: the database migrates by itself at startup (the schema version is given when it changes).
 The history before 1.0.0 is in git.
 
+## 1.0.1 — 2026-12-19
+- **macOS: the keychain stops asking after every update.** The app is signed with its own certificate, always the same, so the system recognises each new version as the same app. Updating to 1.0.1 asks one last time for what the app keeps in the keychain: choose **Always Allow**. The first open of a downloaded app still needs System Settings → Privacy & Security → Open anyway (the app is not notarized by Apple).
+- **Agents → Connect**: the command to paste has the new token in it (it had `$ORGANIZER_TOKEN`, empty in most terminals), names the server `organizer-<agent>` so that several agents sit side by side in the same Claude Code, and adds it for every folder (`-s user`).
+
 ## 1.0.0 — 2026-12-19
 Organizer as it is now, without what was there only to come from the versions before.
 - **The server** is one Go program with its SQLite databases: workspaces, people, approved devices, the MCP server for agents, the web app it serves. No Node.js anywhere.
