@@ -19,7 +19,6 @@ var (
 	// ClientIPHeader is CLIENT_IP_HEADER (util.ClientIP), lower case: the header with the real client address behind a
 	// proxy (cf-connecting-ip behind Cloudflare). When set the access log also trusts cf-ipcountry (package access).
 	ClientIPHeader string
-	WorkspaceName  string  // WORKSPACE_NAME: no longer read (it named the workspace of an imported old installation)
 	MaxUploadMB    float64 // MAX_UPLOAD_MB (documents, folders), default 200
 	TrashDays      float64 // TRASH_DAYS (trash), default 30
 	RemoteMaxMB    float64 // REMOTE_MAX_MB (webpage), default 60
@@ -59,7 +58,6 @@ func Load() {
 	DataDir, _ = filepath.Abs(str("DATA_DIR", "data"))
 	UploadDir = filepath.Join(DataDir, "uploads")
 	ClientIPHeader = strings.ToLower(os.Getenv("CLIENT_IP_HEADER"))
-	WorkspaceName = str("WORKSPACE_NAME", "Main")
 	MaxUploadMB = num("MAX_UPLOAD_MB", 200)
 	TrashDays = num("TRASH_DAYS", 30)
 	RemoteMaxMB = num("REMOTE_MAX_MB", 60)

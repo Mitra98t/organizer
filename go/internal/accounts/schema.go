@@ -133,8 +133,7 @@ var Schema = db.Schema{
     value TEXT NOT NULL
   );
 
-  -- The inbox passed on by the Thunderbird extension: personal, seen in every workspace; thread_ws/thread_entry: the
-  -- conversation it belongs to.
+  -- Unused: the inbox of 0.14 and earlier, since moved into the conversations of each workspace.
   CREATE TABLE mail_inbox (
     id INTEGER PRIMARY KEY,
     user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,

@@ -5,7 +5,6 @@ import (
 	"strings"
 	"unicode"
 
-	"organizer/internal/accounts"
 	"organizer/internal/api"
 	"organizer/internal/db"
 	"organizer/internal/parse"
@@ -237,33 +236,8 @@ func renameCode(s, old, code string) string {
 	return b.String()
 }
 
-// BackfillLinks: the first time with the links table, compute them for the entries already there. How many.
-func BackfillLinks(w *db.WS) int {
-	if w.Get("SELECT 1 FROM entry_links LIMIT 1") != nil {
-		return 0
-	}
-	ids := db.Ints(w.All("SELECT id FROM entries"), "id")
-	w.Tx(func() {
-		for _, id := range ids {
-			SyncEntryLinks(w, id)
-		}
-	})
-	return len(ids)
-}
-
 // AddLog adds an update line to an entry (system: written by the server, e.g. "due date 25/11 → 28/11").
 func AddLog(w *db.WS, entryID, userID int64, text string, system bool) {
 	w.Exec("INSERT INTO entry_log (entry_id, user_id, text, system, created_at) VALUES (?, ?, ?, ?, ?)",
 		entryID, userID, util.CanonRefs(text), util.Bool(system), util.Now())
-}
-
-func init() {
-	// Entry links (backlinks): computed once for data written before they existed.
-	api.Startup("entries-backfill-links", func() {
-		for _, ws := range accounts.Acc.All("SELECT id, file FROM workspaces WHERE deleted_at IS NULL") {
-			if n := BackfillLinks(accounts.Scope(ws)); n > 0 {
-				logf("Links computed for %d entries of workspace %d", n, ws.Int("id"))
-			}
-		}
-	})
 }
