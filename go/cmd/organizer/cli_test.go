@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 	"organizer/internal/apitest"
 	"organizer/internal/auth"
 	"organizer/internal/db"
+	"organizer/internal/golden"
 )
 
 func run(t *testing.T, args ...string) (int, string, string) {
@@ -114,25 +116,26 @@ func TestCommands(t *testing.T) {
 	}
 }
 
-// The tables are printed as Node's console.table prints them.
+// The tables are printed as Node's console.table prints them (testdata/node/console-table-N.txt, recorded with
+// NODE_GOLDEN=1).
 func TestConsoleTableAsNode(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
-		t.Skip("node not found")
-	}
 	rows := []*db.Row{
 		db.NewRow("id", int64(1), "username", "fede", "name", nil, "workspace", "Main (admin), Lab (member)"),
 		db.NewRow("id", int64(12), "username", "anna", "name", "Anna O'Neil", "workspace", nil),
 		db.NewRow("id", int64(3), "username", "日本", "name", "say \"hi\" it's\tme", "workspace", "x`y"),
 		db.NewRow("id", int64(4), "username", "ms", "name", 2.5, "workspace", "line\nbreak"),
 	}
-	for _, set := range [][]*db.Row{rows, {}} {
-		data, _ := json.Marshal(set)
-		cmd := exec.Command(node, "-e", "console.table(JSON.parse(process.argv[1]))", string(data))
-		want, err := cmd.Output()
-		if err != nil {
-			t.Fatal(err)
+	for i, set := range [][]*db.Row{rows, {}} {
+		file := filepath.Join("testdata", "node", fmt.Sprintf("console-table-%d.txt", i))
+		if golden.Update() {
+			data, _ := json.Marshal(set)
+			out, err := exec.Command(golden.Node(t), "-e", "console.table(JSON.parse(process.argv[1]))", string(data)).Output()
+			if err != nil {
+				t.Fatal(err)
+			}
+			golden.Write(t, file, out)
 		}
+		want := golden.Read(t, file)
 		var got bytes.Buffer
 		consoleTable(&got, set)
 		if got.String() != string(want) {

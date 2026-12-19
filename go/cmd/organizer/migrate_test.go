@@ -62,9 +62,9 @@ func dump(t *testing.T, dir string) string {
 
 // Data of older versions (accounts.db before bots belonged to one workspace, a workspace before mail threads and
 // the inventory history): the Go and the Node server migrate it to the same result, and Go's own migrations (the
-// bots become agents) give the same on Node's result as on the old data.
+// bots become agents) give the same on Node's result as on the old data. Node's result is a fixture
+// (testdata/node/migrated, recorded with NODE_GOLDEN=1 by running Node on the same old data).
 func TestOldDataMigratesAsInNode(t *testing.T) {
-	nodeOrSkip(t)
 	old := filepath.Join(t.TempDir(), "old")
 	t.Setenv("DATA_DIR", old)
 	config.Load()
@@ -92,12 +92,14 @@ func TestOldDataMigratesAsInNode(t *testing.T) {
 		d.Close()
 	}
 
-	nodeCopy, goCopy := filepath.Join(t.TempDir(), "node"), filepath.Join(t.TempDir(), "go")
-	copyDir(t, old, nodeCopy)
+	goCopy := filepath.Join(t.TempDir(), "go")
 	copyDir(t, old, goCopy)
-
-	n := startNode(t, nodeCopy) // migrates accounts.db and, at start-up, every workspace
-	n.stop()
+	nodeCopy, _ := nodeData(t, "migrated", func(dir string) map[string]any {
+		copyDir(t, old, dir)
+		n := startNode(t, dir) // migrates accounts.db and, at start-up, every workspace
+		n.stop()
+		return map[string]any{}
+	})
 
 	// Go opens both: Node's migrated data goes on with Go's own migrations (agents, approved devices), the old data does all of
 	// them in Go. Both must end the same.
