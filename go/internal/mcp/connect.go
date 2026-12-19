@@ -91,7 +91,7 @@ func init() {
 			util.Fail(403, "Only its owner manages this agent")
 		}
 		url := publicBase(c) + api.MCP_PATH
-		// One server per agent in the client (organizer-kelly, organizer-lab…): several agents side by side.
+		// One server per agent in the client (organizer-helper, organizer-lab…): several agents side by side.
 		name := "organizer-" + a.Username
 		return map[string]any{
 			"url": url, "token_var": TOKEN_VAR, "agent": a.Username,

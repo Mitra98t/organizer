@@ -9,13 +9,13 @@ import (
 	_ "organizer/internal/trash"
 )
 
-// owned: marco (a member) and his agent kelly, which may write in every area and keeps to its own things (scope
+// owned: marco (a member) and his agent helper, which may write in every area and keeps to its own things (scope
 // own); anna, another member; fede, the admin.
 type owned struct {
 	*world
-	anna            *apitest.Client
-	annaID, kellyID int64
-	kelly           *apitest.Client
+	anna             *apitest.Client
+	annaID, helperID int64
+	helper           *apitest.Client
 }
 
 func newOwned(t *testing.T) *owned {
@@ -24,7 +24,7 @@ func newOwned(t *testing.T) *owned {
 	_, inv := w.fede.Obj("POST", "/api/admin/invites", nil)
 	o := &owned{world: w, anna: w.s.Register(inv["code"].(string), "anna", "anna-password")}
 	o.annaID = idOf(t, o.anna)
-	o.kellyID, o.kelly = w.agent(t, w.marco, "kelly", map[string]any{"scope": "own", "approve": []any{},
+	o.helperID, o.helper = w.agent(t, w.marco, "helper", map[string]any{"scope": "own", "approve": []any{},
 		"areas": map[string]any{"voci": "write", "progetti": "write", "contatti": "write", "documenti": "write", "mail": "write", "chat": "write"}})
 	return o
 }
@@ -60,8 +60,8 @@ func synced(t *testing.T, c *apitest.Client, key string) map[float64]bool {
 
 func TestOwnerManagesTheAgentsEntries(t *testing.T) {
 	o := newOwned(t)
-	todo := made(t, o.kelly, "/api/entries", map[string]any{"text": "order the spare relays"})
-	note := made(t, o.kelly, "/api/entries", map[string]any{"text": "the bench supply drifts", "kind": "note"})
+	todo := made(t, o.helper, "/api/entries", map[string]any{"text": "order the spare relays"})
+	note := made(t, o.helper, "/api/entries", map[string]any{"text": "the bench supply drifts", "kind": "note"})
 	for _, id := range []float64{todo, note} {
 		if !synced(t, o.marco, "entries")[id] || ref(t, o.marco, "voce", id) != "ok" {
 			t.Errorf("entry %v: its owner does not see it", id)
@@ -74,11 +74,11 @@ func TestOwnerManagesTheAgentsEntries(t *testing.T) {
 	expect(t, "anna edits it", status(t, o.anna, "PATCH", fmt.Sprintf("/api/entries/%v", todo), map[string]any{"title": "x"}), 404)
 	expect(t, "anna shares it", status(t, o.anna, "PUT", fmt.Sprintf("/api/shares/entry/%v", todo), map[string]any{"users": []any{o.annaID}}), 403)
 	// Only the creator decides who sees it: the owner of the agent too, from the panel and from the bar.
-	expect(t, "the owner shares it", status(t, o.marco, "PUT", fmt.Sprintf("/api/shares/entry/%v", todo), map[string]any{"users": []any{o.annaID, o.kellyID}}), 204)
+	expect(t, "the owner shares it", status(t, o.marco, "PUT", fmt.Sprintf("/api/shares/entry/%v", todo), map[string]any{"users": []any{o.annaID, o.helperID}}), 204)
 	if !synced(t, o.anna, "entries")[todo] {
 		t.Error("shared by the owner: anna does not see it")
 	}
-	if n := ws(t).Get("SELECT COUNT(*) AS n FROM shares WHERE kind = 'entry' AND obj_id = ? AND user_id = ?", todo, o.kellyID).Int("n"); n != 0 {
+	if n := ws(t).Get("SELECT COUNT(*) AS n FROM shares WHERE kind = 'entry' AND obj_id = ? AND user_id = ?", todo, o.helperID).Int("n"); n != 0 {
 		t.Error("shared with its own creator")
 	}
 	expect(t, "the owner shares it from the bar", status(t, o.marco, "PATCH", fmt.Sprintf("/api/entries/%v", note), map[string]any{"text": "the bench supply drifts +fede"}), 204)
@@ -86,8 +86,8 @@ func TestOwnerManagesTheAgentsEntries(t *testing.T) {
 		t.Error("+fede by the owner: fede does not see it")
 	}
 	// Its updates: the owner deletes them, anna (who sees the entry now) does not.
-	expect(t, "the agent writes an update", status(t, o.kelly, "POST", fmt.Sprintf("/api/entries/%v/log", todo), map[string]any{"text": "asked for a quote"}), 204)
-	logID := ws(t).Get("SELECT id FROM entry_log WHERE entry_id = ? AND user_id = ?", todo, o.kellyID).Int("id")
+	expect(t, "the agent writes an update", status(t, o.helper, "POST", fmt.Sprintf("/api/entries/%v/log", todo), map[string]any{"text": "asked for a quote"}), 204)
+	logID := ws(t).Get("SELECT id FROM entry_log WHERE entry_id = ? AND user_id = ?", todo, o.helperID).Int("id")
 	expect(t, "anna deletes the agent's update", status(t, o.anna, "DELETE", fmt.Sprintf("/api/logs/%d", logID), nil), 403)
 	expect(t, "the owner deletes the agent's update", status(t, o.marco, "DELETE", fmt.Sprintf("/api/logs/%d", logID), nil), 204)
 	// Trash: the owner deletes it and empties it for good (as its creator would).
@@ -97,8 +97,8 @@ func TestOwnerManagesTheAgentsEntries(t *testing.T) {
 
 	// What anna shares with the agent, or assigns to it, stays between them.
 	secret := made(t, o.anna, "/api/entries", map[string]any{"text": "anna's draft budget"})
-	ws(t).Exec("INSERT INTO shares (kind, obj_id, user_id) VALUES ('entry', ?, ?)", secret, o.kellyID)
-	if !synced(t, o.kelly, "entries")[secret] {
+	ws(t).Exec("INSERT INTO shares (kind, obj_id, user_id) VALUES ('entry', ?, ?)", secret, o.helperID)
+	if !synced(t, o.helper, "entries")[secret] {
 		t.Fatal("the agent does not see what anna shared with it")
 	}
 	if synced(t, o.marco, "entries")[secret] || ref(t, o.marco, "voce", secret) != "hidden" {
@@ -106,7 +106,7 @@ func TestOwnerManagesTheAgentsEntries(t *testing.T) {
 	}
 	// The agent sees what it saw before, and no more.
 	mine := made(t, o.marco, "/api/entries", map[string]any{"text": "marco's own todo"})
-	if synced(t, o.kelly, "entries")[mine] {
+	if synced(t, o.helper, "entries")[mine] {
 		t.Error("scope own: the agent sees its owner's todo")
 	}
 }
@@ -114,10 +114,10 @@ func TestOwnerManagesTheAgentsEntries(t *testing.T) {
 func TestOwnerManagesTheAgentsMail(t *testing.T) {
 	o := newOwned(t)
 	// The agent writes a new mail: its draft lives in a conversation of its own, which it does not share.
-	draft := made(t, o.kelly, "/api/entries", map[string]any{"kind": "mail", "text": "Quote for 20 relay boards"})
+	draft := made(t, o.helper, "/api/entries", map[string]any{"kind": "mail", "text": "Quote for 20 relay boards"})
 	tr := ws(t).Get("SELECT t.id, t.topic_id, t.owner_id FROM mail_threads t JOIN entries e ON e.thread_id = t.id WHERE e.id = ?", draft)
 	thread, topic := tr.Int("id"), tr.Int("topic_id")
-	if tr.Int("owner_id") != o.kellyID {
+	if tr.Int("owner_id") != o.helperID {
 		t.Fatalf("the draft's conversation is %d's", tr.Int("owner_id"))
 	}
 	// Its owner sees the conversation and the topic: in /api/sync, by id, as a link.
@@ -168,15 +168,15 @@ func TestOwnerManagesTheAgentsMail(t *testing.T) {
 	// anna's conversation shared with the agent: the agent reads it, its owner does not.
 	hers := made(t, o.anna, "/api/entries", map[string]any{"kind": "mail", "text": "Anna's offer"})
 	ht := ws(t).Get("SELECT thread_id FROM entries WHERE id = ?", hers).Int("thread_id")
-	ws(t).Exec("INSERT INTO shares (kind, obj_id, user_id) VALUES ('mail', ?, ?)", ht, o.kellyID)
-	expect(t, "the agent reads anna's shared conversation", status(t, o.kelly, "GET", fmt.Sprintf("/api/mail/threads/%d", ht), nil), 200)
+	ws(t).Exec("INSERT INTO shares (kind, obj_id, user_id) VALUES ('mail', ?, ?)", ht, o.helperID)
+	expect(t, "the agent reads anna's shared conversation", status(t, o.helper, "GET", fmt.Sprintf("/api/mail/threads/%d", ht), nil), 200)
 	expect(t, "the owner reads anna's conversation shared with his agent", status(t, o.marco, "GET", fmt.Sprintf("/api/mail/threads/%d", ht), nil), 404)
 	if synced(t, o.marco, "mailThreads")[float64(ht)] || ref(t, o.marco, "mail", ht) != "hidden" {
 		t.Error("the owner sees anna's conversation shared with his agent")
 	}
 
 	// The agent deleted: what it owned stays, and its owner keeps seeing it.
-	expect(t, "delete the agent", status(t, o.marco, "DELETE", fmt.Sprintf("/api/agents/%d", o.kellyID), nil), 204)
+	expect(t, "delete the agent", status(t, o.marco, "DELETE", fmt.Sprintf("/api/agents/%d", o.helperID), nil), 204)
 	expect(t, "the owner reads it after", status(t, o.marco, "GET", fmt.Sprintf("/api/mail/threads/%d", thread), nil), 200)
 	if !synced(t, o.marco, "entries")[draft] {
 		t.Error("the deleted agent's draft: its owner does not see it")
@@ -185,11 +185,11 @@ func TestOwnerManagesTheAgentsMail(t *testing.T) {
 
 func TestOwnerManagesTheAgentsProjectsContactsNotes(t *testing.T) {
 	o := newOwned(t)
-	project := made(t, o.kelly, "/api/projects", map[string]any{"name": "Relay tester", "tag": "relaytester"})
-	contact := made(t, o.kelly, "/api/contacts", map[string]any{"name": "Example Supplier", "email": "sales@example.com"})
+	project := made(t, o.helper, "/api/projects", map[string]any{"name": "Relay tester", "tag": "relaytester"})
+	contact := made(t, o.helper, "/api/contacts", map[string]any{"name": "Example Supplier", "email": "sales@example.com"})
 	item := made(t, o.marco, "/api/items", map[string]any{"code": "RLY-001", "name": "relay board"})
 	doc := made(t, o.marco, fmt.Sprintf("/api/items/%v/docs", item), map[string]any{"url": "https://example.com/rly-001.pdf", "label": "Datasheet"})
-	note := made(t, o.kelly, fmt.Sprintf("/api/docs/%v/notes", doc), map[string]any{"text": "pin 3 is not GND"})
+	note := made(t, o.helper, fmt.Sprintf("/api/docs/%v/notes", doc), map[string]any{"text": "pin 3 is not GND"})
 
 	for _, c := range []struct {
 		kind, key, refKind, share string
@@ -220,8 +220,8 @@ func TestOwnerManagesTheAgentsProjectsContactsNotes(t *testing.T) {
 
 	// anna's contact shared with the agent: not its owner's.
 	hers := made(t, o.anna, "/api/contacts", map[string]any{"name": "Anna's Contact"})
-	ws(t).Exec("INSERT INTO shares (kind, obj_id, user_id) VALUES ('contact', ?, ?)", hers, o.kellyID)
-	if !synced(t, o.kelly, "contacts")[hers] || synced(t, o.marco, "contacts")[hers] {
+	ws(t).Exec("INSERT INTO shares (kind, obj_id, user_id) VALUES ('contact', ?, ?)", hers, o.helperID)
+	if !synced(t, o.helper, "contacts")[hers] || synced(t, o.marco, "contacts")[hers] {
 		t.Error("anna's contact shared with the agent: seen by the agent only")
 	}
 }
@@ -231,14 +231,14 @@ func TestOwnerDeletesTheAgentsMessages(t *testing.T) {
 	_, general := o.marco.Obj("GET", "/api/sync", nil)
 	generalID := apitest.Path(general, "chatChannels", 0, "id")
 	// The agent writes in #general through a link: its owner opens it, fede (who manages the channels) consents.
-	st, l := o.marco.Obj("POST", "/api/agent-links", map[string]any{"agent_id": o.kellyID, "peer_kind": "channel", "peer_id": generalID})
+	st, l := o.marco.Obj("POST", "/api/agent-links", map[string]any{"agent_id": o.helperID, "peer_kind": "channel", "peer_id": generalID})
 	if st != 200 {
 		t.Fatalf("channel link: %d %v", st, l)
 	}
 	if l["status"] != "active" {
 		expect(t, "fede consents", status(t, o.fede, "POST", fmt.Sprintf("/api/agent-links/%v/consent", l["id"]), nil), 204)
 	}
-	msg := made(t, o.kelly, "/api/chat", map[string]any{"channel": generalID, "text": "the build is green"})
+	msg := made(t, o.helper, "/api/chat", map[string]any{"channel": generalID, "text": "the build is green"})
 	expect(t, "anna deletes the agent's message", status(t, o.anna, "DELETE", fmt.Sprintf("/api/chat/%v", msg), nil), 403)
 	expect(t, "the owner edits it (it is the agent's word)", status(t, o.marco, "PATCH", fmt.Sprintf("/api/chat/%v", msg), map[string]any{"text": "x"}), 403)
 	expect(t, "the owner deletes it", status(t, o.marco, "DELETE", fmt.Sprintf("/api/chat/%v", msg), nil), 204)
