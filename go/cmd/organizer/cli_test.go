@@ -114,9 +114,8 @@ func TestCommands(t *testing.T) {
 	}
 }
 
-// The tables are printed as Node's console.table printed them (testdata/node/console-table-N.txt, recorded while
-// Node was in the repository): the maintenance commands' output did not change with the server.
-func TestConsoleTableAsNode(t *testing.T) {
+// The tables the maintenance commands print, character by character (testdata/console-table-N.txt).
+func TestConsoleTable(t *testing.T) {
 	rows := []*db.Row{
 		db.NewRow("id", int64(1), "username", "fede", "name", nil, "workspace", "Main (admin), Lab (member)"),
 		db.NewRow("id", int64(12), "username", "anna", "name", "Anna O'Neil", "workspace", nil),
@@ -124,12 +123,12 @@ func TestConsoleTableAsNode(t *testing.T) {
 		db.NewRow("id", int64(4), "username", "ms", "name", 2.5, "workspace", "line\nbreak"),
 	}
 	for i, set := range [][]*db.Row{rows, {}} {
-		file := filepath.Join("testdata", "node", fmt.Sprintf("console-table-%d.txt", i))
+		file := filepath.Join("testdata", fmt.Sprintf("console-table-%d.txt", i))
 		want := golden.Read(t, file)
 		var got bytes.Buffer
 		consoleTable(&got, set)
 		if got.String() != string(want) {
-			t.Errorf("go:\n%s\nnode:\n%s", got.String(), want)
+			t.Errorf("got:\n%s\nwant:\n%s", got.String(), want)
 		}
 	}
 }
