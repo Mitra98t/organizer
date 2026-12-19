@@ -1,4 +1,4 @@
-// Package server: the HTTP server (port of server/index.js): the API router with authentication, CSRF rule,
+// Package server: the HTTP server (port of the Node server's index.js): the API router with authentication, CSRF rule,
 // permissions and error answers, the static files of public/, /healthz.
 package server
 

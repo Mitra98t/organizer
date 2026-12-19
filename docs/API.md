@@ -1,19 +1,19 @@
 # Organizer API
 
-The same REST API the app uses, open to external programs: the CLI (`cli/`), bots (Telegram, Matrix…), scripts, integrations. Everything is JSON over HTTP, with no client-side dependencies.
+The same REST API the app uses, open to scripts, agents and other programs (a Telegram or Matrix bridge, an integration). Everything is JSON over HTTP, with no client-side dependencies. AI agents can also use the MCP server (below, *MCP*).
 
 API version: **1** (`GET /api/info`). The number changes only if an existing client would stop working; new fields in the responses can arrive at any time, so ignore those you do not know.
 
 Some identifiers are Italian words, kept for compatibility with existing data: the permission areas (`voci`, `progetti`…), the link kinds (`[[voce:ID]]`, `[[progetto:ID]]`…) and the built-in document kinds (`schema`, `manuale`, `foto`, `altro`). Their meaning is given where they appear.
 
-**Language**: error messages and notifications are in English, or in Italian when the request says so: the `X-Lang: it` header (the app and the CLI send it), otherwise the browser's `Accept-Language`.
+**Language**: error messages and notifications are in English, or in Italian when the request says so: the `X-Lang: it` header (the app sends it), otherwise the browser's `Accept-Language`.
 
 ## Authentication
 
-Each program uses a **personal token**: it has the same permissions as the person who created it, in all their workspaces, or in one only if it was created bound to it. A program that should act under its own name uses a **bot** (below).
+Each program uses a **personal token**: it has the same permissions as the person who created it, in all their workspaces, or in one only if it was created bound to it. A program that should act under its own name, with only what its owner allows, uses an **agent** (below, *Agents*).
 
-- **From the app**: Settings → *CLI and tokens* → **Create token**, choosing where it works (only the current workspace, or all of yours). The token (`org_…`) is shown only once; from there you see when it was last used and revoke it. **Connect a computer** makes one for the CLI and shows the `org login … --token …` command to paste.
-- **With user and password** (this is what `org login` does):
+- **From the app**: Settings → *Tokens and API* → **Create token**, choosing where it works (only the current workspace, or all of yours). The token (`org_…`) is shown only once; from there you see when it was last used and revoke it.
+- **With user and password** (a program that signs in by itself):
   ```bash
   curl -X POST http://localhost:8080/api/auth/token \
     -H 'X-Requested-With: organizer' -H 'Content-Type: application/json' \
@@ -30,7 +30,7 @@ X-Workspace: 2          (optional)
 ```
 
 - **Workspace**: each workspace has its own data. `X-Workspace` says which one to work on (the ids from `GET /api/workspaces`); without it, the one the person last used in the app applies, so it can change. **A program should always send it.** A workspace one is not part of → `403`.
-- **Token bound to a workspace** (bots' tokens always; people's when created so): it works only there. Another `X-Workspace` → `403`; the endpoints outside the workspaces (creating or switching workspaces, the account, the personal mail of the Thunderbird extension) → `403`; `GET /api/workspaces`, `GET /api/me` and the notifications show only its workspace. `GET /api/me` says `bound` (the workspace id) for such a token.
+- **Token bound to a workspace** (agents' tokens always; people's when created so): it works only there. Another `X-Workspace` → `403`; the endpoints outside the workspaces (creating or switching workspaces, the account, the personal mail of the Thunderbird extension) → `403`; `GET /api/workspaces`, `GET /api/me` and the notifications show only its workspace. `GET /api/me` says `bound` (the workspace id) for such a token.
 - An invalid or revoked token → `401` on any endpoint.
 - With the token the `X-Requested-With` header is not needed: it is the CSRF protection of the app, which uses a cookie. Requests without a token (like `/api/auth/token`) must have it.
 - Tokens are revoked from the app, with `DELETE /api/tokens/:id`, and all together when an admin resets the person's password. A token cannot create other tokens.
@@ -42,7 +42,7 @@ Each member of a workspace has a level per area: `none` (does not see it), `read
 - `/api/sync` returns `perms` (yours; `null` = everything) and sends only the data of the areas you can read; to admins also `memberPerms` (`{ userId: perms | null }`).
 - A request outside the permissions answers `403` with the reason ("You are not allowed to change the Mail area in this workspace"). Entries belong to the area of their kind (mails to `mail`, todos and notes to `voci`).
 - Without write access to projects and inventory, `@new` in an entry does not create the project (403) and `#NEW` does not create the item (it stays text).
-- `POST /api/usage` `{ page: "agenda" }`: the app says which section was opened (for the usage below; the CLI does not need it).
+- `POST /api/usage` `{ page: "agenda" }`: the app says which section was opened (for the usage below; other programs need not send it).
 - `GET /api/admin/usage?days=30` (whoever runs the instance only): per account `{ activeDays, views, writes, perDay, areas: [{ area, views, writes }], lastUse, lastLogin, sessions, tokens, workspaces, involved: [{ user_id, n }] }`.
 - `GET /api/admin/requests?limit=300&who=token|anon&errors=1` (whoever runs the instance only): the API requests written (with a token or without login), newest first, with `tokens` (7 days), `anon` (24 hours: `n`, `refused`, `ips`, `routes`) and `dropped`.
 - `GET /api/admin/access?limit=200&failed=1` (whoever runs the instance only): the access log, newest first `{ rows: [{ at, event, user_id, username, name, ip, country, agent }], failed24h, ips24h, failed }` (`failed` = the events that count as failed attempts).
@@ -68,13 +68,13 @@ In `/api/sync` each object has `shared_all`, and `shares` lists `{kind, obj_id, 
 - Dates: due dates are `YYYY-MM-DD`; instants are ISO 8601 UTC (`2026-10-27T14:37:49.124Z`).
 - **`today`**: where relative dates are accepted (`!tomorrow`, `"fri"`), pass today's date in your time zone (`"today": "2026-10-27"`), otherwise the server's applies.
 - Deleting moves to the **trash** (recoverable for 30 days, see below).
-- The HTTP tests (`test/contract-*.test.js` and the other tests that start a server, see `test/README.md`) are the executable version of this page: status codes, JSON shapes (the keys of every object in `/api/sync`) and error texts.
+- The HTTP tests (`go/contract/`, see `go/README.md`) are the executable version of this page: status codes, JSON shapes (the keys of every object in `/api/sync`) and error texts.
 
 ## Reading
 
 | | |
 |---|---|
-| `GET /api/info` | `{app, version, api, minApp}`, without authentication. `minApp` (Go server): the oldest version of the native app it works with; an older app asks to be updated |
+| `GET /api/info` | `{app, version, api, minApp}`, without authentication. `minApp`: the oldest version of the native app it works with; an older app asks to be updated |
 | `GET /api/export` | `.zip` with `organizer-export.json` and `files/`: the workspace's inventory and documents and what the requester created (areas they can read) |
 | `POST /api/import` | body: the `.zip` of an export → summary (`articoli` new items, `articoliUniti` items already present, `documenti`, `voci` entries, `progetti`, `progettiUniti`, `contatti`, `contattiUniti`, `note`, `conversazioni`, `saltati` skipped areas); adds without overwriting, only in the areas where they can write |
 | `GET /api/me` | account, active workspace (`id`, `name`, `role`) and list of workspaces |
@@ -231,6 +231,8 @@ Parameters: `kind`, `name` (file name), `version`, `label` (shown name). A `firm
 | `POST /api/docs/:id/notes` `{text, page?, x?, y?, z?, quote?, marks?}` | note: without `page` it is general, with `page`/`x`/`y` (0..1) it is a pin (`z` in 3D models); `quote` and `marks` (`[[page, x, y, w, h], …]` in 0..1, max 300) for a note on a piece of a PDF's text |
 | `PATCH /api/doc-notes/:id` `{text?, resolved?, page?, x?, y?, z?}` · `DELETE /api/doc-notes/:id` | edits, resolves, moves; to the trash |
 
+**Uploaded .html with its scripts.** `POST /api/docs/:id/run` (session) → `{src: "api/run/TOKEN"}`; `GET /api/run/:token` (no session: the token, valid 5 minutes, says workspace and document) gives the file as it is, with a bridge script at its top that sends `{organizer: "height", h}` and `{organizer: "open", url}` to the parent with `postMessage`, and the headers `sandbox allow-scripts allow-forms` (no `allow-same-origin`: an origin of its own), `form-action 'none'`, `frame-ancestors 'self'`. `GET /api/docs/:id/page` gives an uploaded .html cleaned, without scripts.
+
 ### Connected folders
 
 Folders of a computer (file servers mounted there), in `folders` of `/api/sync`: `{id, name, host, can_write, created_by, shared_all, online}`, only those one sees (`PUT /api/shares/folder/:id` shares them). A document with `folder_id` is a link to a file of one (`folder_path` only for who sees the folder); `GET /api/docs/:id/file` reads it there. Paths are relative to the folder, with `/`. 409 when the folder is not connected now.
@@ -247,15 +249,15 @@ Folders of a computer (file servers mounted there), in `folders` of `/api/sync`:
 | `POST /api/folders/:id/from-doc` `{doc_id, path}` | copies a document there → `{path}` or `{pending: true}` |
 | `PATCH /api/folders/:id` `{name}` · `DELETE /api/folders/:id` | renames, disconnects (only whoever connected it; the files stay) |
 
-`POST /api/folders` `{name, host, write}`, `GET /api/folders/link` (events) and `/api/folders/jobs/:id` are for the computer that has the folder: see `cli/lib/foldershare.js`. `GET /api/folders/computer` (events), `GET /api/folders/computers` and `/api/folders/pick` are the app's **Connect a folder**: the request starts from the app only (not with a token) and is answered on the computer.
+`POST /api/folders` `{name, host, write}`, `GET /api/folders/link` (events) and `/api/folders/jobs/:id` are for the computer that has the folder, which is the desktop app: see `go/internal/folders/PROTOCOL.md`. `GET /api/folders/computer` (events), `GET /api/folders/computers` and `/api/folders/pick` are the app's **Connect a folder**: the request starts from the app only (not with a token) and is answered on the computer.
 
-Go server: two computers may serve the same folder (or the desktop app and `org` the same computer): the newest connection is asked, and when it goes the one before it takes over instead of the folder going offline; what was sent on the connection that went fails at once. Revoking a token (`DELETE /api/tokens/:id`) ends the folder and computer connections opened with it.
+Two connections may serve the same folder (two computers, or two programs on the same computer): the newest connection is asked, and when it goes the one before it takes over instead of the folder going offline; what was sent on the connection that went fails at once. Revoking a token (`DELETE /api/tokens/:id`) ends the folder and computer connections opened with it.
 
 ## Mail
 
 A mail is an entry with `kind: "mail"`. The server sends nothing: the mail opens already filled in in the mail client.
 
-**Shared conversations**: a conversation is its owner's (`mailThreads[].created_by` in `/api/sync`), who shares it with `PUT /api/shares/mail/:id`, or with its whole topic with `PUT /api/shares/mailtopic/:id`. Links (`POST /api/mail/threads/:id/links`, `POST /api/mail/topics/:id/links` `{kind, id}`) are added by whoever sees the conversation or the topic and may write in the mail area; taking one away (`DELETE …/links/:kind/:target`) is its owner's, or a bot's given access to the owner's mail. Whoever it is shared with gets it in `/api/sync` (with its topic) and reads it with the routes below; for them every message is read (read or not follows the owner's Thunderbird) and `PATCH /api/mail/messages/:id` changes nothing. They may prepare a reply (`POST /api/mail/messages/:id/reply`, `POST /api/mail/threads/:id/draft`): the draft is theirs, shared with the owner, who is notified and sends it. Archive, rename, star, colour, links, moving and deleting stay the owner's (404 for the others). Received attachments are fetched from the owner's Thunderbird.
+**Shared conversations**: a conversation is its owner's (`mailThreads[].created_by` in `/api/sync`), who shares it with `PUT /api/shares/mail/:id`, or with its whole topic with `PUT /api/shares/mailtopic/:id`. Links (`POST /api/mail/threads/:id/links`, `POST /api/mail/topics/:id/links` `{kind, id}`) are added by whoever sees the conversation or the topic and may write in the mail area; taking one away (`DELETE …/links/:kind/:target`) is its owner's, or one of the owner's agents that sees the owner's things. Whoever it is shared with gets it in `/api/sync` (with its topic) and reads it with the routes below; for them every message is read (read or not follows the owner's Thunderbird) and `PATCH /api/mail/messages/:id` changes nothing. They may prepare a reply (`POST /api/mail/messages/:id/reply`, `POST /api/mail/threads/:id/draft`): the draft is theirs, shared with the owner, who is notified and sends it. Archive, rename, star, colour, links, moving and deleting stay the owner's (404 for the others). Received attachments are fetched from the owner's Thunderbird.
 
 | | |
 |---|---|
@@ -265,7 +267,7 @@ A mail is an entry with `kind: "mail"`. The server sends nothing: the mail opens
 | `GET /api/attachments/:id/file` | downloads an attachment |
 | `GET /api/entries/:id/eml` | the mail as `.eml` (recipients, subject, text, attachments) |
 | `POST /api/entries/:id/send` | `{token}` for the Thunderbird helper: `organizer-mail://open?server=…&token=…` (15 minutes) |
-| `POST /api/entries/:id/compose` | opens the mail in the connected Thunderbird extension (409 if there is none, or if the mail is a reply in someone else's conversation: its owner sends it; 403 for a bot, which never sends). A new mail (its conversation has no message yet) is sent by whoever it is shared with: when Thunderbird reports it sent (`POST /api/mail/sent`) the conversation becomes the sender's, and its previous owner keeps it shared |
+| `POST /api/entries/:id/compose` | opens the mail in the connected Thunderbird extension (409 if there is none, or if the mail is a reply in someone else's conversation: its owner sends it; 403 for an agent, which never sends). A new mail (its conversation has no message yet) is sent by whoever it is shared with: when Thunderbird reports it sent (`POST /api/mail/sent`) the conversation becomes the sender's, and its previous owner keeps it shared |
 | `GET /api/mail/threads/:id` | a (personal) conversation with the full messages (`direction` `out`/`in`, `message_id`, `in_reply_to`, `refs`, `from_addr`, `to_addr`, `cc`, `subject`, `body`, `attachments`, `date`, `read_at`) and `entries`, the mails written in Organizer that are part of it. In `/api/sync`: `mailTopics`, `mailThreads` (with `topic_id`, `hue`, `starred`, `archived_at`), `mailMsgs` (without the full text) and `threadLinks` |
 | `GET /api/mail/topics/:id` | a topic with all its conversations (`threads`, as above); someone else's topic: only the conversations shared with you |
 | `PATCH /api/mail/threads/:id` | `{read, archived, subject, starred, hue, topic}`: `archived: true` archives and marks read; `hue` 0..359 or `null` (automatic); `topic` moves to another topic (id) or to a new one (`"new"`) → `{topic}` |
@@ -324,12 +326,12 @@ Links are in the text and the app shows them as links with the current name: `#C
 |---|---|
 | `GET /api/chat?channel=ID&limit=50` | the channel's latest messages (by id or name), in chronological order (max 500) |
 | `GET /api/chat?before=ID` | those before ID (to scroll back) |
-| `GET /api/chat?after=ID` | those after ID (for a bot: on each `change` event of `/api/events`) |
-| `POST /api/chat` `{text, channel}` | writes (max 4000 characters) → `{id, channel_id}`; 403 where one can only read. Go server: `unreached` (usernames) lists who was mentioned and not told: someone else's agent without a link (the message goes all the same) |
+| `GET /api/chat?after=ID` | those after ID (for a program: on each `change` event of `/api/events`) |
+| `POST /api/chat` `{text, channel}` | writes (max 4000 characters) → `{id, channel_id}`; 403 where one can only read. `unreached` (usernames) lists who was mentioned and not told: someone else's agent without a link (the message goes all the same) |
 | `PATCH /api/chat/:id` `{text}` | edits one's own message |
 | `DELETE /api/chat/:id` | deletes (one's own, or any if admin or channel manager) |
 | `POST /api/chat/read` `{id, channel}` | read up to `id` in the channel |
-| `POST /api/chat/direct` `{user_id}` | the private chat with that person (or with one's own bot; a bot with its owner), made the first time → `{id, name}`; channels have `direct: 1`, seen only by the two |
+| `POST /api/chat/direct` `{user_id}` | the private chat with that person (or with one's own agent; an agent with its owner), made the first time → `{id, name}`; channels have `direct: 1`, seen only by the two |
 | `POST /api/chat/channels` `{name, everyone, members}` | creates a channel (admin or `canali` permission) |
 | `PATCH /api/chat/channels/:id` | name, `everyone`, `members` |
 | `DELETE /api/chat/channels/:id` | deletes the channel |
@@ -359,7 +361,7 @@ In `/api/sync`: `notifications` (the last 40, of all workspaces: `id`, `workspac
 | `PATCH /api/feedback/:id` `{status: "open"\|"done"}` | |
 | `GET /api/feedback/files/:id` | the image |
 
-A bridge to Telegram: follow `/api/events`, on each `change` read `/api/chat?after=LAST` and forward; in the other direction `POST /api/chat`. From the terminal there is `org chat -f`.
+A bridge to Telegram: follow `/api/events`, on each `change` read `/api/chat?after=LAST` and forward; in the other direction `POST /api/chat`.
 
 ## Trash
 
@@ -373,17 +375,17 @@ A bridge to Telegram: follow `/api/events`, on each `change` read `/api/chat?aft
 
 | | |
 |---|---|
-| `GET /api/tokens` | your tokens: `id`, `name`, `hint` (last 4 characters), `created_at`, `last_used_at`, `last_agent` (the program that last used it: the CLI says `organizer-cli/<version>`), `workspace_id` and `workspace_name` (bound to it; null = all), `current` (the one in use) |
+| `GET /api/tokens` | your tokens: `id`, `name`, `hint` (last 4 characters), `created_at`, `last_used_at`, `last_agent` (the program that last used it: its User-Agent), `workspace_id` and `workspace_name` (bound to it; null = all), `current` (the one in use) |
 | `POST /api/tokens` `{name, workspace?}` | new token (only from the app, not with a token); `workspace`: it works only there |
-| `PATCH /api/tokens/current` `{name}` | renames the token in use (the CLI gives the computer's name to a token made in the app) |
-| `POST /api/auth/token` `{username, password, name}` | new token with the credentials (not for bots) |
-| `DELETE /api/tokens/:id` | revokes (Go server: the connected-folder streams and MCP sessions opened with it end too) |
+| `PATCH /api/tokens/current` `{name}` | renames the token in use (e.g. a program gives it the computer's name) |
+| `POST /api/auth/token` `{username, password, name}` | new token with the credentials (not for agents) |
+| `DELETE /api/tokens/:id` | revokes (the connected-folder streams and MCP sessions opened with it end too) |
 
-## Devices (Go server)
+## Devices
 
-**Approved devices** (only the Go server; the design: [design/DEVICES.md](design/DEVICES.md)). With the feature on, a server answers only the devices its people approved: a password alone is not enough. On for a new instance, off for one already in use until its owner turns it on; `DEVICES=off` in the server's environment turns it off whatever the setting says (a server reachable only at home, or the way back in). `organizer devices [on | off | approve CODE USER]` does the same from the server's terminal.
+**Approved devices** (the design: [design/DEVICES.md](design/DEVICES.md)). With the feature on, a server answers only the devices its people approved: a password alone is not enough. On for a new instance, off for one already in use until its owner turns it on; `DEVICES=off` in the server's environment turns it off whatever the setting says (a server reachable only at home, or the way back in). `organizer devices [on | off | approve CODE USER]` does the same from the server's terminal.
 
-A **device** (a browser, an app install, the CLI) is known by a secret the server gives it in the cookie `dev` (`HttpOnly; SameSite=Strict`, `Secure` over HTTPS, 400 days, renewed once a day while in use); the server keeps only its hash. A device that is not approved reaches only:
+A **device** (a browser, an app install, a program that paired itself) is known by a secret the server gives it in the cookie `dev` (`HttpOnly; SameSite=Strict`, `Secure` over HTTPS, 400 days, renewed once a day while in use); the server keeps only its hash. A device that is not approved reaches only:
 
 - `GET /healthz`, `GET /api/info`, `POST /api/devices/hello`, `GET /api/devices/state`;
 - `POST /api/register` once it said hello (the invite approves it);
@@ -415,12 +417,12 @@ Everything else → `403 {"error": "Device not approved", "device": "pending"}` 
 
 ## Agents
 
-The Go server (the `native` branch) has **personal agents** in place of the bots (design: `docs/design/AGENTS.md`); the
-Node server 0.35 still has the bots of the next section. When the Go server first opens a data folder its bots become
-agents (below, *From the bots*).
+**Personal agents** (design: `docs/design/AGENTS.md`) took the place of the bots of 0.34 and 0.35: the server turned
+those into agents (below, *From the bots*), and the old endpoints (`/api/bots…`, `/api/admin/bots…`, `/api/admin/bot-tasks…`)
+answer `410` with the path that replaces them.
 
-An **agent** is an account of kind `agent` in one workspace, with exactly one **owner** (a person, `owner_id`). Like a
-bot it has no password, only tokens bound to its workspace, it can be mentioned (`+claude`) and assigned things, and
+An **agent** is an account of kind `agent` in one workspace, with exactly one **owner** (a person, `owner_id`). It has
+no password, only tokens bound to its workspace, it can be mentioned (`+claude`) and assigned things, and
 `/api/sync` marks it in `users` (`bot: 1`, `bot_owner`: its owner). Every person makes their own agents and connects
 them from wherever they run (Claude Code, Codex, a script) with the agent's token. What an agent may do is decided in
 one place, for every request made with its token:
@@ -509,7 +511,7 @@ runner imports them.
 object), `agentLinks` (`status`: `pending`, `active`, `suspended`; `owner_id`: the agent's owner), `agentRules` and
 `agentApprovals` (the requests waiting for one's answer; for an agent, its own).
 
-**From the bots.** On its first start the Go server turns every bot into an agent: its owner (who made it, otherwise
+**From the bots.** On its first start on data of 0.35 or older the server turns every bot into an agent: its owner (who made it, otherwise
 the workspace's first admin), its policy (areas from its permissions; approvals `ask` → `approve: [write, delete,
 share]`, `edits` → `[delete]`, `all` → `[]`; `maxPerHour` kept; scope from its access to its owner's things: `sees` →
 `owner`, `created` → `owner-own`, none → `own`), links already consented with the people it answered (`callers`) and
@@ -519,9 +521,9 @@ programs, engine, MCP servers, web, sessions, chat settings, instructions) goes 
 data folder (readable by the server's user only), for the desktop app's runner. The bots' endpoints answer `410` with
 the new path.
 
-## MCP (Go server)
+## MCP
 
-The Go server is a remote **MCP server** at `/mcp` (Streamable HTTP), for agents (Claude Code, Codex, Qwen Code, Gemini
+The server is a remote **MCP server** at `/mcp` (Streamable HTTP), for agents (Claude Code, Codex, Qwen Code, Gemini
 CLI, a script) and for a person's own assistant. Authentication: `Authorization: Bearer org_…`, an agent's token (it
 acts as the agent: its policy, links, approvals, limits, log) or a person's own token (they act with their own
 permissions: no approvals, no limit). `X-Workspace` as for the API when a person's token is not bound. No cookie: with
@@ -598,69 +600,20 @@ routes as the app, so links, validation, notifications and the items' history ar
 `organizer://doc/{id}` (its text, as `doc_read`), with the same policy, limits and log. Not found → `-32602` (modern) or
 `-32002` (legacy).
 
+## Example: what is due today
 
-## Bots (Node server 0.35)
+A script with `curl` and `jq` (`ORGANIZER_URL`, `ORGANIZER_TOKEN`, `ORGANIZER_WS` in the environment):
 
-The Node server's bots; the Go server replaces them with the agents above (`410` there).
+```bash
+H=(-H "Authorization: Bearer $ORGANIZER_TOKEN" -H "X-Workspace: $ORGANIZER_WS")
+today=$(date +%F)
 
-A **bot** is an account used by a program (an AI assistant, a script) that takes part in the workspace like a person: it can be mentioned (`+claude`) and assigned things, it writes in the chat, its entries and messages show its name with a **bot** mark. It belongs to **one workspace** (`workspace_id`): it has no password, only tokens bound to that workspace, so a bot of workspace A cannot read nor write B; another workspace can have a bot with the same username, a different account. The workspace's admins manage it and see everything it creates, even when not shared. In `/api/sync` the users have `bot` (1 for bots).
+# the open todos and mails due today or earlier
+curl -s "${H[@]}" "$ORGANIZER_URL/api/sync" |
+  jq -r --arg d "$today" '.entries[] | select(.done_at == null and .kind != "note" and .due != null and .due <= $d) | "• \(.title)"'
 
-With the CLI a program acts as the bot through the variables, without touching the login of the computer: `ORGANIZER_URL=https://… ORGANIZER_TOKEN=org_… org notifications`.
-
-Admins of the workspace and the members with the **Manage the agents** permission (`perms.agenti = 'write'`, set in Settings → Permissions; never a bot; `/api/sync` says `canManageBots`), from the app only (not with a token):
-
-| | |
-|---|---|
-| `GET /api/admin/bots` | the workspace's bots: `id`, `username`, `name`, `owner_id` (who added it), `agent_dir`, `agent_model`, `agent_effort`, `conf` (the agent's settings, below), `agent` (its last heartbeat: `at`, `host`, `version`, `programs` {name: found}, `mcp`; null if never), `created_at`, `tokens` |
-| `POST /api/admin/bots` `{username, name}` | new bot in the workspace: `{bot, token}`, the token shown only now (`409` if a person has that username, or a bot of this workspace) |
-| `POST /api/admin/bots/:id/token` | new token; the previous ones stop working |
-| `PATCH /api/admin/bots/:id` `{name, agent_dir, agent_model, agent_effort}` | renames it; `agent_dir`: the folder where its agent works (an absolute path on the computer that runs it, or `~/…`; empty = its own); `agent_model`: the Claude model it answers with (an alias, `fable`, `opus`, `sonnet`, `haiku`, or a model's full name); `agent_effort`: `low`, `medium`, `high`, `xhigh` or `max`; empty = the agent's default. The agent reads them in `GET /api/me` → `user` |
-| `PATCH /api/admin/bots/:id` `{name, dirs, programs, web, mcp, maxPerHour, followMinutes, botTurns, paused, prompt, engine, engineCommand}` | the agent's settings, only those given change: `dirs` up to 10 absolute folders on the agent's computer (the first is its working folder, the others it may also read and write; none = its own); `programs` the commands it may run besides `org` (default `kicad-cli`, `python3`, `node`); `web` WebSearch and WebFetch (default yes); `mcp` the MCP servers it may use among those set up there (null = all); `maxPerHour` 1-2000 (200); `followMinutes` 0-120 (10; 0 = always the tag); `botTurns` 0-50 (3): messages in a row it sends to other bots in a channel before a person writes there (0 = it never answers bots); `name` the name shown (the username stays); `paused` it answers nothing; `sessionMinutes` 0-240 (30): how long a conversation stays open after the last message (0 = each answer from scratch); `approvals` `ask` (every change in Organizer asks; reads and its answers in the chat and on entries never), `edits` (the default: deletions and programs not in the list ask) or `all` (nothing asks); `always` what was allowed for good (keys like `org item rm`, `run uname`); `engine` `claude` (Claude Code through ACP, the default) or `acp` (another ACP agent, started with `engineCommand`, one line); `prompt` who the bot is and how it behaves, given to Claude with each request (text, at most 4000 characters; empty = none). The agent reads them in `GET /api/me` → `user.agent_conf` (JSON) before each answer |
-| `DELETE /api/admin/bots/:id` | removes it from the workspace: its account and token go; what it wrote stays (admins: `DELETE /api/admin/users/:id` too) |
-
-The bot itself (with its token): `POST /api/bots/heartbeat` `{host, version, programs, mcp}` once a minute (Settings → Agents shows the agent connected for 2½ minutes after the last one); `POST /api/bots/working` `{working: true, where: "#channel"}` or `{working: true, entry: ID}` (and `for`: who asked) when it starts answering, `{step: {kind: "run"|"say"|"error", text}}` for each step, `{working: false}` when done. `/api/sync` has `botsWorking` (`user_id`, `where`, `entry`, `for`, `started`, `done`, `steps`: only for who asked and the admins, otherwise null); the app shows a ring around the connection dot and the steps on a click. A finished answer stays 2 minutes; without news it is forgotten after 6.
-
-**Uploaded .html with its scripts.** `POST /api/docs/:id/run` (session) → `{src: "api/run/TOKEN"}`; `GET /api/run/:token` (no session: the token, valid 5 minutes, says workspace and document) gives the file as it is, with a bridge script at its top that sends `{organizer: "height", h}` and `{organizer: "open", url}` to the parent with `postMessage`, and the headers `sandbox allow-scripts allow-forms` (no `allow-same-origin`: an origin of its own), `form-action 'none'`, `frame-ancestors 'self'`. `GET /api/docs/:id/page` gives an uploaded .html cleaned, without scripts.
-
-**Access to people's things.** `PUT /api/bots/:id/access/:person` `{areas: ["todo"|"note"|"mail"|"projects"|"contacts"|"docnotes"…], scope: "created"|"sees"}` replaces what the bot sees of that person (`areas: []` takes it away): what they create, or everything they see. Who manages the agents, for anyone; the owner of a bot (permission `bot`, "Create their own bots"), for their own things only; from the app. The person is notified (`security`). `/api/sync` has `botAccess` (`bot_id`, `person_id`, `area`, `scope`, `granted_by`, `granted_at`): all of it for who manages the agents, otherwise those about oneself and one's own bots; `canOwnBots`; `users[].bot_owner`. `/api/admin/bots` lists only one's own bots to who is not a manager.
-
-**Approvals and stop.** What the agent may not do by itself it asks: `POST /api/bots/approvals` `{what, key, for?, channel?, entry?}` (bot; who asked and where default to the answer in progress; that person is notified) → `{id}`. `/api/sync` has `botApprovals` (`id`, `bot`, `for`, `channel`, `entry`, `what`, `key`, `created`) for whoever asked the bot and whoever manages the agents, who answer with `POST /api/bots/approvals/:id` `{decision: "allow"|"always"|"deny"}` (`always`, only by who manages the agents, adds `key` to the bot's `always`). `POST /api/bots/:id/stop` (whoever asked, or manages the agents) stops the answer in progress (`botsWorking[].stopped`). The agent reads both with `GET /api/bots/control` → `{stop, decisions: {id: decision}}`, every few seconds while it answers, and `DELETE /api/bots/approvals/:id` when it stops waiting (4 minutes: then it is a no). The end of an answer (`working: false`) takes its requests away.
-
-**Who may call it.** `conf.callers`: `"all"`, or the ids of the people who may call the bot besides its owner (`[]` = its owner only, what a new bot starts with; bots made before 0.34 have `"all"`). `PATCH /api/admin/bots/:id` `{callers}`. The agent does not answer the others.
-
-**Scheduled tasks.** A prompt the bot runs by itself: `kind: "every"` with `every` (minutes, 5 to 44640) or `kind: "daily"` with `at` (`HH:MM`) and `days` (`"12345"`: 1 Monday … 7 Sunday); `channel_id` where it reports (`null` = its private chat with whoever made the task). The bot's agent decides when, with its computer's clock (`cli/lib/schedule.js`). In `GET /api/admin/bots` each bot has `tasks`.
-
-| | |
-|---|---|
-| `POST /api/admin/bots/:id/tasks` `{title, prompt, kind, every?, at?, days?, channel_id?, active?}` | new task |
-| `PATCH /api/admin/bot-tasks/:id` · `DELETE` | change, delete |
-| `POST /api/admin/bot-tasks/:id/run` | run it once now (also when switched off) |
-| `GET /api/bots/tasks` | (the bot) its tasks, with `channel` (name) and `direct` |
-| `POST /api/bots/tasks/:id/ran` `{status}` | (the bot) `running` when it starts, then `ok`, `error` or `skipped` |
-
-A bot cannot become admin nor get a password; permissions per area apply to it like to anyone.
-
-## Example: a bot that answers "what is due today?"
-
-```js
-// Node 22, no dependencies. ORGANIZER_URL, ORGANIZER_TOKEN, ORGANIZER_WS in the environment.
-const { ORGANIZER_URL: url, ORGANIZER_TOKEN: token, ORGANIZER_WS: ws } = process.env;
-const headers = { Authorization: `Bearer ${token}`, 'X-Workspace': ws };
-
-async function dueToday() {
-  const today = new Date().toLocaleDateString('sv'); // YYYY-MM-DD in the local time zone
-  const d = await (await fetch(`${url}/api/sync`, { headers })).json();
-  return d.entries.filter(e => !e.done_at && e.kind !== 'note' && e.due && e.due <= today).map(e => `• ${e.title}`);
-}
-
-async function add(text) {
-  const r = await fetch(`${url}/api/entries`, {
-    method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text, today: new Date().toLocaleDateString('sv') }),
-  });
-  if (!r.ok) throw new Error((await r.json()).error);
-  return (await r.json()).id;
-}
+# a new todo, with the quick bar's syntax
+curl -s "${H[@]}" -H 'Content-Type: application/json' \
+  -d "{\"text\": \"flash fw 2.4.0 #SCH-042 @rover !fri\", \"today\": \"$today\"}" "$ORGANIZER_URL/api/entries"
+# → {"id": 57}
 ```
-
-For everything else the CLI is a complete example: `cli/lib/client.js` (requests) and `cli/lib/data.js` (reading `/api/sync`). With `org api METHOD PATH [JSON]` you can try any endpoint from the terminal.

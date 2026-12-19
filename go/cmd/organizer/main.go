@@ -1,5 +1,5 @@
-// The Organizer server (port of server/index.js): the same data folder, the same API and the same app as the Node
-// server. Settings from the environment: PORT, HOST, DATA_DIR and the others in package config.
+// The Organizer server (it began as the port of the Node server's index.js, with its data folder, API and app).
+// Settings from the environment: PORT, HOST, DATA_DIR and the others in package config.
 package main
 
 import (

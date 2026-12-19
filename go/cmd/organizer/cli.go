@@ -1,7 +1,7 @@
 package main
 
-// Maintenance commands (port of server/cli.js, plus server/snapshot.js): `organizer <command> …` runs one and exits,
-// `organizer` alone starts the server. The make targets use them with GO=1, e.g.
+// Maintenance commands (port of the Node server's cli.js and snapshot.js): `organizer <command> …` runs one and exits,
+// `organizer` alone starts the server. The make targets (make users, make reset-password…) run them in the container:
 //
 //	docker compose exec app /app/organizer reset-password marco
 //
