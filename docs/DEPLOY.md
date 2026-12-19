@@ -6,6 +6,22 @@ How it works: the app listens only on the computer that hosts it (`127.0.0.1:808
 
 It works the same on a Mac today and on a Raspberry Pi tomorrow: only the place where Docker runs changes.
 
+## 0. The app in Docker
+
+The app is one Go program (`go/`) with the web app it serves (`public/`): the `Dockerfile` compiles it and puts it in a
+small Alpine image with the app's files and `VERSION`; `docker-compose.yml` runs it as the service `app`, with the data
+in `/data` (the Docker volume, or a folder of the host: `ORGANIZER_DATA=/path` in `.env`).
+
+```bash
+make up              # builds the image and starts it: http://localhost:8080
+make up PREBUILT=1   # the same, with the binary compiled on this computer (needs Go): for a Docker whose disk has no room for the Go toolchain
+make users           # a maintenance command, run inside the container (/app/organizer users); make help lists them
+```
+
+Without Docker: `make go-build` (or `cd go && go build -o bin/organizer ./cmd/organizer`), then
+`DATA_DIR=/path/to/data PORT=8080 go/bin/organizer`; the binary finds `public/` next to it or above it
+(`ORGANIZER_ROOT` to say where). Its settings are environment variables (`go/internal/config`).
+
 ## 1. The domain on Cloudflare (once)
 
 1. Create a free account on cloudflare.com.
@@ -47,7 +63,7 @@ Useful commands: `make tunnel-status` (status and log), `make tunnel-off` (turns
 ## 3. Afterwards
 
 - **Phone**: open the new address, sign in and install the app (iPhone: Safari → Share → "Add to Home Screen"; Android: Chrome → "Install app"). If you had installed it from another address (e.g. a Tailscale one), remove it and install this one.
-- **CLI**: `org login https://organizer.example.com`.
+- **Desktop app**: on first start it asks for the server: give it the new address (Settings → App → Change server if it had another one).
 - **Thunderbird**: the extension downloaded from the new address is already set up for it; the old helper works by itself with the address you open the app from.
 - **At home**: from the phone on Wi-Fi you use the domain address too. The app is no longer reachable at `http://COMPUTER-IP:8080`; if you need it, `APP_BIND=0.0.0.0` in `.env` and `make up` open it on the local network again (it is an open port on the LAN).
 
@@ -62,7 +78,7 @@ Useful commands: `make tunnel-status` (status and log), `make tunnel-off` (turns
 - **No open ports**: the tunnel is outgoing; the app listens only on `127.0.0.1`.
 - **HTTPS** always, with Cloudflare's certificate; the browser remembers to use only HTTPS (HSTS).
 - **Access to the app**: user and password (scrypt), sign-up only with an invite, a limit of 10 wrong attempts every 15 minutes per address and user (behind the tunnel the real address counts, from `CF-Connecting-IP`). Every login, failed attempt, block and token is written in the **access log** (Settings → Access for whoever runs the instance, `make access` from the terminal), with address, country (`CF-IPCountry`) and browser; a block sends a notification. Sessions with `HttpOnly`, `Secure`, `SameSite=Lax` cookies; revocable API tokens; permissions per area.
-- **Extra (optional)**: Cloudflare **Access** (Zero Trust → Access → Applications) puts a second sign-in in front of the app (code by email, Google…). Careful: it also blocks the CLI, bots and the Thunderbird extension, which use the API without going through that page; if you turn it on, create a rule that lets `/api/` through or use Cloudflare service tokens for those programs.
+- **Extra (optional)**: Cloudflare **Access** (Zero Trust → Access → Applications) puts a second sign-in in front of the app (code by email, Google…). Careful: it also blocks scripts, agents (MCP), the desktop app's folders and the Thunderbird extension, which use the API with their tokens without going through that page; if you turn it on, create a rule that lets `/api/` through or use Cloudflare service tokens for those programs.
 - **Before exposing a new installation** (e.g. the Raspberry Pi): bring the data over first (section below). On an empty installation the first-start page creates the admin for whoever arrives first.
 
 ## Backup

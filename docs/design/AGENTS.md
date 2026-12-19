@@ -1,7 +1,7 @@
 # Personal agents — design
 
-Status: draft for the `native` branch (Go server + Tauri apps). Replaces the bots of 0.34 (`server/bots.js`,
-`server/botstate.js`, `cli/lib/cmd-agent.js`, `cli/lib/acp.js`).
+Status: built in 0.36 (Go server + Tauri apps; `go/internal/agents`, `go/internal/mcp`, the desktop app's runner).
+Replaces the bots of 0.34/0.35, which the Node server and its CLI ran (both gone).
 
 ## What changes, in one paragraph
 
@@ -134,23 +134,41 @@ document.) What was built, and how: `docs/API.md`, *MCP*.
 
 ## Runner (desktop app)
 
-Optional, in the Tauri desktop app, per computer. For each of the owner's agents enabled on that computer it stores
-locally (never on the server: they are this computer's paths) the working folder, extra folders, the command and its
-environment. Defaults per `vendor`:
+Optional, in the Tauri desktop app (Settings → App → *Agents on this computer*), per computer
+(`native/src-tauri/src/runner.rs`, the commands in `agentcmd.rs`). For each of the owner's agents enabled on that
+computer it stores locally, in the app's `agents.json` (never on the server: they are this computer's paths), the
+vendor, the working folder and the extra ones, the model and effort, the tools allowed beyond Organizer's, extra
+instructions, and for *custom* the command. Whatever changes what runs (the command, the tools, turning an agent on,
+an import) is confirmed in a dialog of the app itself, so a server's page cannot make the computer run something.
+The commands, per `vendor` (the program found through the login shell's `PATH`):
 
 | vendor | command |
 |---|---|
-| claude | `claude -p --mcp-config <generated> --output-format stream-json "<prompt>"` |
-| codex | `codex exec --json "<prompt>"` with the MCP server in a generated `config.toml` |
-| qwen / gemini | `qwen -p "<prompt>"` / `gemini -p "<prompt>"` with a generated settings file |
-| custom | any command template with `{prompt}`, `{mcp_url}`, `{token_file}` |
+| claude | `claude -p "<prompt>" --mcp-config <run>/mcp.json --strict-mcp-config --tools <allowed built-ins, "" by default> --allowedTools mcp__organizer[,…] --permission-mode dontAsk --output-format stream-json --verbose --no-session-persistence` (+ `--model`, `--effort`, `--add-dir`) |
+| codex | `codex exec --json --skip-git-repo-check --ephemeral --sandbox <read-only\|workspace-write\|danger-full-access> -C <folder> -c approval_policy="never" -c mcp_servers.organizer.url=… -c mcp_servers.organizer.bearer_token_env_var="ORGANIZER_TOKEN" -c shell_environment_policy.exclude=["ORGANIZER_TOKEN"] "<prompt>"` (+ network, `-m`, `model_reasoning_effort`, `--add-dir`) |
+| qwen / gemini | `qwen` / `gemini -p "<prompt>" --output-format stream-json --allowed-mcp-server-names organizer` (+ `--allowed-tools`, `-m`, `--include-directories`), with the server in a system settings file of the run (`QWEN_CODE_SYSTEM_SETTINGS_PATH` / `GEMINI_CLI_SYSTEM_SETTINGS_PATH`) |
+| custom | any command, no shell, with `{prompt}`, `{mcp_config}`, `{token_file}`, `{mcp_url}`, `{model}`, `{effort}`, `{folder}` replaced inside its arguments |
 
-It polls `GET /api/agents/runner/work` (owner's session) for **runs due** (scheduled tasks, tasks marked *auto*,
-messages to an agent set *answer while I'm away*), claims one (`POST …/claim`, so two computers never run the same),
-starts the command, streams its steps to the server (the "working" ring of 0.34), ends the run. The agent token is
-written to a 0600 file and passed by path, never in the prompt or the environment the model can read.
-`make agent` and `org agent run` go away, and so does the whole Node CLI (`org`): the agents reach Organizer through
-MCP, the folders through the desktop app.
+It polls `GET /api/agents/runner/work` for **runs due** (scheduled tasks, *Run now*, tasks marked to start by
+themselves), claims one (`POST …/claim`, so two computers never run the same), starts the command, streams its steps
+to the server (`POST …/steps`: what the card shows while it works) and ends the run (`POST …/end`, ok or error; also on
+a timeout, a cancel from the card, or when the app quits). The runner talks to the server with a token of the owner's
+(made by the page with its session, "Organizer app on <host> (agents)"); each agent uses its own named token, only
+through the MCP server. The tokens are kept in the system's keychain. For a run the agent's token is written to a
+0600 file in a 0700 folder of that run, removed at its end, and never goes in the prompt nor in argv:
+
+- **claude**: the generated MCP configuration has a `headersHelper` that prints the `Authorization` header from that
+  file when Claude Code connects; the configuration itself holds no secret.
+- **qwen, gemini**: the run's system settings file (0600) holds the server with its header, trusted and the only
+  one allowed.
+- **codex**: Codex reads a bearer token only from an environment variable, so `ORGANIZER_TOKEN` is set for the codex
+  process; its shell tool does not get it (`shell_environment_policy` leaves out names with TOKEN, and the command
+  excludes `ORGANIZER_TOKEN` by name too).
+- **custom**: `{token_file}` and `{mcp_config}` (Claude Code's format, with the header) are there for the command
+  to use.
+
+There is no command-line client: people and their agents reach Organizer through the app, the API and MCP; a
+computer's folders are served by the desktop app (`go/internal/folders/PROTOCOL.md`).
 
 Scheduled tasks belong to whoever uses the client: they run only while the owner's desktop app is running. With the
 computer off nothing starts, and a missed time is not made up later: the run is recorded as `skipped` (the next one
@@ -158,7 +176,7 @@ comes at its time). There is no server-side or headless runner on purpose.
 
 ## Migration from 0.34
 
-On first start of the Go server (one migration, data dir stays readable by Node 0.35 for rollback only until then):
+On first start of the Go server (one migration; before it, the data folder of 0.35 is the only way back):
 - `users.kind = 'bot'` → `'agent'`; `owner_id` null → the workspace's first admin.
 - `agent_conf` → `policy`: areas from the bot's `perms`, `approvals` (`ask|edits|all`) → `approve` lists,
   `maxPerHour` kept; `dirs`, `programs`, `engine*`, `mcp`, `web`, `sessionMinutes` move to the runner's local settings

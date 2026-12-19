@@ -11,9 +11,9 @@ native/
   src-tauri/
     src/lib.rs        windows, navigation policy, permissions granted at runtime, the commands
     src/servers.rs    the known servers (servers.json), address normalization, the api/info check
-    src/folders.rs    whole folders: walk (hidden files skipped like the CLI), checked reads
+    src/folders.rs    whole folders: walk (hidden files skipped as foldershare.rs does), checked reads
     src/computer.rs   this computer's connected folders: the streams to the server, the folder dialog, the keychain
-    src/foldershare.rs  their files: the answers to the server's requests (the rules of cli/lib/foldershare.js)
+    src/foldershare.rs  their files: the answers to the server's requests (go/internal/folders/PROTOCOL.md)
     src/runner.rs     the agents' runner: runs due, claimed, the agent's CLI started, its steps, the end of the run
     src/agentcmd.rs   the agents' commands per vendor, the login shell's PATH, the CLIs' output read as steps
     src/device.rs     approved devices: the device secret in the keychain, the webview's `dev` cookie put back
@@ -38,7 +38,7 @@ go/cmd/release-tool   the release workflow's helper (Go): the version, notes fro
 ## How it works
 
 - **First start**: the bundled page asks for the server's address. The app checks it with `GET <address>/api/info`
-  (the same request `org login` makes), remembers it, and the window goes there. Cookies, the live events (SSE)
+  (the request any client makes first), remembers it, and the window goes there. Cookies, the live events (SSE)
   and the service worker work as in a browser, because the UI and the API have the same origin.
   `organizer.example.com` means `https://`. A path is kept (`https://example.com/organizer/`), and an
   `http://192.168.1.20:8080` on the local network works too.
@@ -51,14 +51,14 @@ go/cmd/release-tool   the release workflow's helper (Go): the version, notes fro
 - **Whole folders** (desktop): in a connected folder (Connected folders), the **Folder** button opens the system
   dialog. You can also drop one or more folders on the page. The subfolders are created on the file server and each
   file goes into its own, through the same requests as the **File** button. Hidden and system files are skipped,
-  with the same rule as `org files` (`cli/lib/foldershare.js`). Empty files are skipped too, since the server refuses
+  with the same rule as the shared folders (`foldershare.rs`). Empty files are skipped too, since the server refuses
   them. Nothing is overwritten: a name already taken gets a number. Dropped on an item's Documents, a folder's files
   become documents side by side, because an item has no subfolders (the toast says so). The upload bar is the usual
   one. At most 5000 files per folder.
-- **This computer's connected folders** (desktop): the app is the computer's side of Connected folders, what
-  `org files run` does, with no terminal. **Settings → App → This computer shares folders → Share folders of this
+- **This computer's connected folders** (desktop): the app is the computer's side of Connected folders, with no
+  terminal. **Settings → App → This computer shares folders → Share folders of this
   computer**: the page makes an API token of the person's with its session (`POST /api/tokens`, named
-  `Organizer app on <host>`, for all of the person's workspaces like the CLI's) and hands it to the app, which keeps
+  `Organizer app on <host>`, for all of the person's workspaces) and hands it to the app, which keeps
   it in the system's keychain (macOS Keychain, Secret Service on Linux, Windows Credential Manager) and never in a
   file. From then on this computer is listed in **Connect a folder** (Documents → Connected folders, from any device):
   the system's folder dialog opens here, on this screen, and the chosen folder is registered with its own name. Its
@@ -68,17 +68,17 @@ go/cmd/release-tool   the release workflow's helper (Go): the version, notes fro
   refuses (on macOS: System Settings → Privacy & Security → Files and Folders → Organizer, *Network Volumes* for a
   file server, or Full Disk Access) and the recent activity. **Stop sharing** closes the connections, removes the
   token from the keychain and revokes it; the folders stay in Organizer, offline, and come back when it is turned on
-  again. The rules are those of `org files` (`go/internal/folders/PROTOCOL.md`): only what is inside the folder
+  again. The rules are those of `go/internal/folders/PROTOCOL.md`: only what is inside the folder
   (links checked), no hidden or system files, nothing overwritten (`name (2).ext`), nothing renamed or deleted, read
   only when connected so, `unmounted` when a file server's share is gone. The page never gets a folder's path, only its
   name (the **Show** button reveals it in the file manager).
-- **With `org files run` on the same computer** (the bots' agent service runs it too): both can run. They use the
-  same computer name (`os.hostname()` without `.local`), so for the server they are one computer: each folder answers
-  from the connection that came last, the other one idles, and "Connect a folder" goes to whichever connected last.
-  The card lists the folders that `org files run` has for the same server and **Move them to the app** takes them
-  over: same ids (links and shares kept), removed from the CLI's `~/.config/organizer/folders.json`, which
-  `org files run` reads again every 4 s and stops serving them. Don't use `org files disconnect` for that: it
-  disconnects the folder from Organizer.
+- **Moving from the CLI of 0.35** (no longer in the repository, but maybe still running on a computer as
+  `org files run`): both can run. They use the same computer name (the hostname without `.local`), so for the server
+  they are one computer: each folder answers from the connection that came last, the other one idles, and "Connect a
+  folder" goes to whichever connected last. The card lists the folders the CLI has for the same server (its
+  `~/.config/organizer/folders.json`) and **Move them to the app** takes them over: same ids (links and shares kept),
+  removed from the CLI's list, which it reads again every 4 s and stops serving them. Then the CLI can be stopped and
+  uninstalled. (Disconnecting a folder with the CLI would disconnect it from Organizer instead.)
 - **Agents on this computer** (desktop): the app is the **runner** of the person's agents (`docs/design/AGENTS.md`,
   *Runner*). **Settings → App → Agents on this computer** lists one's agents of the workspace; **Run on this
   computer** turns one on here. While the app runs (on macOS also with the window closed, until ⌘Q) it asks the
@@ -178,7 +178,7 @@ go/cmd/release-tool   the release workflow's helper (Go): the version, notes fro
   server's page can turn on, read and change only its own. Which folder is connected is always chosen in the system's
   dialog on this computer (asked by the server, opened here), never by the page or the server; the server only ever
   learns a folder's id and name. Every request is checked again here on the real files (`foldershare.rs`), whatever
-  the server asks. The token is a normal API token of the person's: revoked from Settings → CLI and tokens, the card
+  the server asks. The token is a normal API token of the person's: revoked from Settings → Tokens and API, the card
   says so and the folders stop answering. On macOS the keychain may ask once to let the app read it, and again after
   an update of an ad-hoc-signed build (the signature changes).
 - **Navigation**: the window stays on the bundled pages and the current server. Other http(s) URLs are refused,

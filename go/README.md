@@ -1,21 +1,25 @@
 # Organizer server in Go
 
-The port of `server/` (Node 22) to Go. Same data folder (`DATA_DIR`: `accounts.db`, one SQLite file per
-workspace, `uploads/`, `vapid.json`), same HTTP API and JSON shapes, same app (`public/`, served as it is): the
-web app, the Thunderbird add-on and the CLI do not change. Node and Go can open the same data folder, so going
-back to Node stays possible.
+Organizer's server: one Go program, SQLite inside (pure Go, no cgo), serving the API and the app (`public/`, as it
+is), with the data in one folder (`DATA_DIR`: `accounts.db`, one SQLite file per workspace, `uploads/`,
+`vapid.json`). It began as the port of the Node server of 0.35, which is gone from the repository (0.36): the
+package names, the notes below and the frozen test files (*Node's answers, recorded*) still say where each piece came
+from, and the data folders of 0.35 migrate by themselves at the first start.
 
 ```
 make go-build      # go/bin/organizer (this computer) and go/bin/organizer-linux-arm64 (Raspberry Pi, no cgo)
-make go-test       # go vet + go test ./...
+make go-test       # go vet + go test ./... (make test)
+make dev           # builds go/bin/organizer and runs it on ./data, port 8080
 DATA_DIR=data PORT=8080 go/bin/organizer
 DATA_DIR=data go/bin/organizer users   # a maintenance command (cmd/organizer/cli.go)
-make up-go         # the Docker image of the Go server (Dockerfile.go) in place of the Node one, on the same data
+make up            # the Docker image (../Dockerfile), PREBUILT=1 with the binary compiled here
 ```
 
-The binary finds `public/`, `package.json` (the version) and `CHANGELOG.md` in the folder that contains
-`public/index.html`, looking from the executable's folder upwards, then from the working directory;
-`ORGANIZER_ROOT` forces it. The other settings are the Node server's environment variables (`internal/config`).
+The binary finds `public/`, `VERSION` and `CHANGELOG.md` in the folder that contains `public/index.html`, looking
+from the executable's folder upwards, then from the working directory; `ORGANIZER_ROOT` forces it. The version is
+that `VERSION` file, else the one stamped at build (`-ldflags "-X organizer/internal/tokens.BuildVersion=…"`, as
+make go-build and the Dockerfile do); `cmd/release-tool set-version` changes it everywhere (`docs/DEPLOY.md`). The
+other settings are environment variables (`internal/config`).
 
 ## Layout
 
@@ -27,7 +31,7 @@ internal/config            environment variables (PORT, HOST, DATA_DIR, CLIENT_I
 internal/util              util.js + the JavaScript semantics the Node code relied on (below)
 internal/i18n              i18n.js; it.json is the Italian catalog
 internal/db                db.js: open, migrations, Row, Q, WS (the request's workspace), transactions, itemstate.js
-internal/perms             public/js/perms.js + server/perms.js
+internal/perms             public/js/perms.js + the Node server's perms.js
 internal/auth              auth.js: scrypt hashes, cookie, validation, random codes
 internal/accounts          accounts.js (Acc = accounts.db)
 internal/events            events.js: SSE (/api/events), Bump, Rev, DropUser, the Thunderbird extension's streams
@@ -73,22 +77,22 @@ the same time can call each other by a name known in advance.
 | api.js (documents, uploads, doc notes, doc kinds) | `documents` | done; `SaveUpload`, `SendStored`, `DownloadName` used by mail/history; `SendLinked` hook |
 | contacts.js | `contacts` | done |
 | history.js | `history` | done; itemstate.js is `db.ItemSnapshot` / `db.StateKey`; `FlushHistory` is an `api.AfterWrite` (it also empties item_dirty) |
-| folders.js, folderstate.js | `folders` | done; sets `documents.SendLinked`; `FoldersSync(w, ws, uid)`, `Online(ws, id)`, `MimeOfName`. The computer's side (org files run) is described in `internal/folders/PROTOCOL.md`. Go only: a stack of live connections per folder and per computer (the newest is asked, the previous one takes over), and a revoked token ends the streams opened with it |
+| folders.js, folderstate.js | `folders` | done; sets `documents.SendLinked`; `FoldersSync(w, ws, uid)`, `Online(ws, id)`, `MimeOfName`. The computer's side (the desktop app) is described in `internal/folders/PROTOCOL.md`. Go only: a stack of live connections per folder and per computer (the newest is asked, the previous one takes over), and a revoked token ends the streams opened with it |
 | transfer.js | `transfer` | done |
 | webpage.js, remote.js | `webpage` | done. `FetchPublic` (fetchPublic) pins the checked IPs for the connection; `ParseURL`/`Abs` are JavaScript's URL class (WHATWG); `TestSameAsNode` compares the cleaning with Node's (recorded: `testdata/node.json`) |
-| mail.js, maildata.js | `mail` | done; sets the entries hooks (below); `MailParts`, `OwnerSends`, `SendFile`, `NewThread`, `TouchThread`, `HandOverThread`, `FindThread`, `AutoLink`, `RelinkThread`, `ThreadsSync`…; the text functions are checked against Node's own answers (`testdata/vectors.json`, recorded by `testdata/vectors.mjs`) |
+| mail.js, maildata.js | `mail` | done; sets the entries hooks (below); `MailParts`, `OwnerSends`, `SendFile`, `NewThread`, `TouchThread`, `HandOverThread`, `FindThread`, `AutoLink`, `RelinkThread`, `ThreadsSync`…; the text functions are checked against Node's own answers (`testdata/vectors.json`, recorded from the Node functions) |
 | thunderbird.js | `thunderbird` | done; streams: `events.OpenMailExtStream`, `events.NotifyMailExt`; `MigrateInbox`/`RelinkAllActive` are `api.Startup` (`thunderbird-inbox`, `thunderbird-relink` 1.5 s later) |
 | chat.js, chatdata.js | `chat` | done. `core.ReadKey` is chatdata's readKey (the sync ETag); `DirectChannel(w, a, b)` (inside `w.Tx`), `MyChannels`, `ChannelReaders`, `CanManageChannels`, `ChatSync` |
 | notifications.js | `notifications` | done (also /api/push/*); the helpers of notify.js are in `notify` |
 | push.js | `push` | done: sets `notify.SendPush`; `VapidPublic()`, `SendPush(Sub, data)`, `Encrypt`/`Decrypt` (RFC 8291), the same vapid.json as Node |
-| feedback.js, feedback-export.js | `feedback` | done; `Export(out, all)` is feedback-export.js: `organizer feedback-export [DIR] [--all]` (`make feedback GO=1`) |
+| feedback.js, feedback-export.js | `feedback` | done; `Export(out, all)` is feedback-export.js: `organizer feedback-export [DIR] [--all]` (`make feedback`) |
 | trash.js | `trash` | done; cleanTrash (start-up + every 6 hours) is an `api.Startup` |
 | tour.js | `tour` | done (its sync part, `onboarded`/`tourWs`, is the core's); mail sets `tour.NewThread` (below) |
-| demo.js | `demo` | done: `organizer demo [--force] [--workspace N]` (registered in `commands` by `cmd/organizer/demo.go`); `make seed` / `make demo` / `make dev-demo` with `GO=1` |
-| backup.js, snapshot.js | `backup` | done (the download is core's). `db.Migrate(d)` brings a restored file to the latest schema; a local `saveUpload` until `documents.SaveUpload` exists (TODO(documents)); `Snapshot` is `organizer snapshot DIR`, which `scripts/backup.sh` runs when the container is the Go one (it has `/app/organizer`) |
+| demo.js | `demo` | done: `organizer demo [--force] [--workspace N]` (registered in `commands` by `cmd/organizer/demo.go`); `make seed` / `make demo` / `make dev-demo` |
+| backup.js, snapshot.js | `backup` | done (the download is core's). `db.Migrate(d)` brings a restored file to the latest schema; a local `saveUpload` until `documents.SaveUpload` exists (TODO(documents)); `Snapshot` is `organizer snapshot DIR`, which `scripts/backup.sh` runs in the container |
 | bots.js, botstate.js | `agents` | not ported: replaced by the personal agents (below, *Agents*); their endpoints answer 410 |
 | appicons.js | `appicons` | done: an `api.Static`; `icons.json` comes from public/js/appicons.js (`go generate ./internal/appicons`, read with goja: no Node) |
-| cli.js | subcommands of the binary | done: `cmd/organizer/cli.go` (`organizer users`, `reset-password NAME`, `make-admin NAME [WS]`, `invite [WS]`, `workspaces`, `access`, `requests`, `snapshot DIR`, `feedback-export [DIR] [--all]`); `make users GO=1` runs them in the image of `make up-go` (Dockerfile.go). A module's own subcommand goes in a file of `cmd/organizer` that registers it in `commands` from its `init` (the demo data: `commands["demo"]` in `cmd/organizer/demo.go`, run by `make seed GO=1` with `[--force]`) |
+| cli.js | subcommands of the binary | done: `cmd/organizer/cli.go` (`organizer users`, `reset-password NAME`, `make-admin NAME [WS]`, `invite [WS]`, `workspaces`, `access`, `requests`, `snapshot DIR`, `feedback-export [DIR] [--all]`); `make users` and the others run them in the container. A module's own subcommand goes in a file of `cmd/organizer` that registers it in `commands` from its `init` (the demo data: `commands["demo"]` in `cmd/organizer/demo.go`, run by `make seed` with `[--force]`) |
 
 ### Calls across modules (entries, documents, contacts, trash)
 
@@ -129,13 +133,11 @@ Hooks, because the module that has the code imports the one that needs it (Go ha
 `internal/entries/differential_test.go` sends to this server the requests the Node server answered and compares the
 answers, the notifications and the tables with Node's, recorded in `internal/entries/testdata/node-answers.json`
 (blanked: instants, random names, today's date; the tour's due dates only as present or not). It covers entries,
-documents, mail, the history, versions, releases, export/import and the tour (zip answers compared by their files),
-and runs without Node. While Node is in the repository, `NODE_GOLDEN=1 go test -run TestSameAnswersAsNode
-./internal/entries` runs both servers, compares them live and records Node's side again (a new step needs it: its
-key is missing from the file otherwise); the switch goes away with Node.
+documents, mail, the history, versions, releases, export/import and the tour (zip answers compared by their files).
+A new step, or an answer changed on purpose, needs its key in that file, written by hand (*Node's answers, recorded*).
 
-`cmd/organizer/testdata/node-routes.txt` lists every Node route with its file; `go test -v -run TestRoutesAsInNode
-./cmd/organizer` prints those still to port. `TestRoutesAreNotAmbiguous` fails if two routes of one method can
+`cmd/organizer/testdata/node-routes.txt` lists every route the Node server had, with its file; `go test -v -run
+TestRoutesAsInNode ./cmd/organizer` prints those Go does not have. `TestRoutesAreNotAmbiguous` fails if two routes of one method can
 match the same path (Node took the first registered; Go's registration order is not Node's, so it must never
 matter).
 
@@ -190,8 +192,7 @@ func init() {
 - Any other panic is a 500 "Internal server error", logged with its stack; a SQLite constraint failure is 409
   "Conflict with existing data" (as index.js did).
 - New texts: add the English → Italian pair to `internal/i18n/it.json` (keys in English, `"Open||project status"`
-  for a context). `go generate ./internal/i18n` merges what is new in `server/locales/it.js` (read with goja, no
-  Node; the step goes with server/) and keeps the Go-only texts.
+  for a context). it.json is the catalog, edited by hand (it began as the Node server's locales/it.js).
 - Notifications are in the recipient's language: `notify.Notify(ids, notify.Note{WS: c.WS.ID, Kind: "mention",
   Title: notify.T("{actor} mentioned you", vars), Body: notify.Plain(text), URL: "#/v/12", Actor: c.User.ID})`.
 
@@ -202,7 +203,7 @@ func init() {
   Background work: `accounts.Scope(wsRow)` or `db.Workspace(id, file)` (Node's `withWorkspace`).
 - `Exec(sql, args...) db.Result{Changes, LastInsertID}`, `Get(...) *db.Row` (nil = no row), `All(...) []*db.Row`
   (never nil). Errors panic. Positional `?` or named: `c.WS.All("… WHERE x = $uid", db.P{"uid": id})` (`$uid`, the
-  same SQL as Node). Arguments are bound as node:sqlite bound them: float64 integers as integers, NaN as NULL,
+  same SQL as Node). Arguments are bound as Node's SQLite module bound them: float64 integers as integers, NaN as NULL,
   bools as 1/0, `*int64`/`*string` nil as NULL.
 - Ids from the URL: pass `util.Num(c.Params["id"])` to the query, as Node passed `+params.id` (a non-number is NaN
   → NULL → no row → your 404); use `row.Int("id")` once the row is found.
@@ -223,16 +224,15 @@ func init() {
 
 ### Migrations
 
-`db.MIGRATIONS` (workspaces, server/db.js) and `accounts.MIGRATIONS` (server/accounts.js) are the Node lists,
+`db.MIGRATIONS` (workspaces) and `accounts.MIGRATIONS` begin with the Node server's lists (its db.js and accounts.js),
 verbatim; the version is `PRAGMA user_version` = how many ran. Never change one that was released: add a
 `db.Migration{SQL: "…"}` at the end (`Step: func(q db.Q)` for Go code in the same transaction; `Own` for one that
-needs pragmas outside a transaction and sets user_version itself). From now on migrations are added in Go only;
-keep them additive (new tables, new nullable or defaulted columns), so the Node server can still open the files
-(it runs nothing when user_version is beyond its list). The first Go-only ones are the agents' (accounts v10:
-`agentsFrom034` in `internal/accounts/agents_migrate.go`; workspaces v37: `step37`): the bots become agents, which Node
-0.35 no longer sees as bots, and Node refuses the backups of a Go server (a newer version): going back to Node means
-the data folder of before. The compatibility tests (`cmd/organizer`) check that Node's migrations are the first of
-Go's and that Go migrates Node's data as it migrates old data.
+needs pragmas outside a transaction and sets user_version itself). Keep them additive (new tables, new nullable or
+defaulted columns). The first Go-only ones are the agents' (accounts v10: `agentsFrom034` in
+`internal/accounts/agents_migrate.go`; workspaces v37: `step37`): the bots become agents. The Node server of 0.35
+refuses the backups of a newer version, so going back to it means the data folder of before the upgrade. The
+compatibility tests (`cmd/organizer`) check that Go migrates the data Node made (frozen fixtures) as it migrates old
+data.
 
 `c.WS.FreshID("mail_topics")` is db.js `freshId()` (v36): new mail topics and conversations take an explicit
 id that is never reused (maildata.js newTopic/newThread, thunderbird.js topic move); call it in the inserting
@@ -308,7 +308,7 @@ For the MCP server (and any module acting for an agent), with `w` the workspace 
   `LinksFor(w, uid, agent, managesChannels)`, `RulesOf(wsID)`.
 - Tasks: `Board(u)`, `TasksOf(w, u)`, `TaskFor(w, u, id)`, `TaskView`, `CreateTask(w, u, b)`, `UpdateTask`,
   `DeleteTask`, `CommentTask`, `RunNow`, `StartRun(w, u, task, runner, reason)`, `RunStep`, `EndRun`, `RunsOf`,
-  `DueWork(w, owner, now)`, `DueReason(t, now)`, `NextRun` (cli/lib/schedule.js).
+  `DueWork(w, owner, now)`, `DueReason(t, now)`, `NextRun` (public/js/schedule.js shows the same).
 - `SyncScope(w, a)` after a change of policy or owner.
 - `Reaches(w, from, to, channel, mentioned)` (whom a chat message reaches: `chat.Reaches`), `Free(tool)` (not counted by
   `Spend`), `PreApproved(r)` (a request whose approval was asked as a whole).
@@ -339,15 +339,15 @@ in both.
 
 ## Tests
 
-`make test` (= `make go-test`: `go vet ./...` + `go test ./...`). No Node is needed, nor any other runtime: the
-browser's JavaScript is tested in goja and Node's answers are recorded files (below). Three kinds of tests:
+`make test` (= `make go-test`: `go vet ./...` + `go test ./...`). Nothing but Go is needed: the browser's
+JavaScript is tested in goja and Node's answers are frozen files (below). Three kinds of tests:
 
 - **Unit and module tests** in each package (`internal/…`, `cmd/organizer`), with `apitest` (below).
-- **The HTTP contract**, `contract/` (the port of the Node suite in `test/`): each scenario runs the real executable
-  on a fresh data folder and free port with the environment the JS suite gave it, and talks HTTP to it as the app,
-  the Thunderbird add-on and scripts do: statuses, the keys of every JSON object, texts. One package per area
-  (`accounts`, `entries`, `inventory`, `mail`, `misc`, `cli`: what `test/cli.test.js` checked through the Node CLI,
-  as the requests the CLI sent); each builds the server once (`ORGANIZER_SERVER_BIN=path` tests another build).
+- **The HTTP contract**, `contract/` (it began as the port of the JavaScript suite of 0.35): each scenario runs the
+  real executable on a fresh data folder and free port, and talks HTTP to it as the app, the Thunderbird add-on,
+  the desktop app and scripts do: statuses, the keys of every JSON object, texts. One package per area (`accounts`,
+  `entries`, `inventory`, `mail`, `misc`, `cli`: the sequences of requests the CLI of 0.35 sent, which scripts
+  may still send); each builds the server once (`ORGANIZER_SERVER_BIN=path` tests another build).
   `contract.Start(t, contract.Opts{})`, `srv.JSON(t, method, path, body, opts…)`, `HasKeys`, `IsError`, `Equal`
   (`contract/contract.go`). A change of behaviour visible over HTTP gets its assertion there.
 - **The browser's JavaScript**, in goja (`internal/jsmod` loads public/js's ES modules): the quick bar's parser
@@ -356,20 +356,20 @@ browser's JavaScript is tested in goja and Node's answers are recorded files (be
 
 ### Node's answers, recorded
 
-The tests that compared Go with Node read what Node answered from `testdata` files: the differential scenario
-(`internal/entries/testdata/node-answers.json`), data folders Node made and migrated, its backup, the visibility SQL
-and console.table (`cmd/organizer/testdata/node/`, databases gzipped), a Go password hash Node verified
-(`internal/auth/testdata`), the cleaning of pages (`internal/webpage/testdata/node.json`), the mail text functions
-(`internal/mail/testdata/vectors.json`), the app icons drawn by Node (`internal/appicons/testdata`). While Node is in
-the repository:
+The tests that compared Go with Node read what Node answered from `testdata` files, recorded while it was in the
+repository: the differential scenario (`internal/entries/testdata/node-answers.json`), data folders Node made and
+migrated, its backup, the visibility SQL and console.table (`cmd/organizer/testdata/node/`, databases gzipped, read by
+`fixtures_test.go`), a Go password hash Node verified (`internal/auth/testdata`), the cleaning of pages
+(`internal/webpage/testdata/node.json`), the mail text functions (`internal/mail/testdata/vectors.json`), the app
+icons drawn by Node (`internal/appicons/testdata`). `internal/golden` reads them.
 
-```
-NODE_GOLDEN=1 go test ./...     # make go-golden: runs Node and records them again (git diff shows what changed)
-```
-
-That run also checks the way back (Node opening Go's data, restoring Go's backup), which means nothing once Node is
-gone. With server/ deleted, `NODE_GOLDEN` and the recording code (`internal/golden`'s Node, `cmd/organizer/node_test.go`'s
-nodeServer, the record functions, `internal/mail/testdata/vectors.mjs`) go; the files stay as the reference.
+Node is gone, so they are never recorded again: they are frozen, and they document how Node behaved. When a change on
+purpose makes one of these tests fail (a text, a JSON key, a rule of the visibility SQL), change the file by hand,
+only where the change is meant to reach, and say so in the commit: the diff of the file is reviewed like code, since
+nothing checks it against Node any more. A new case is added the same way, its expected answer worked out from the
+rules (not copied from what Go answers, or the test proves nothing). An app icon whose description changes is no
+longer compared (look at the new picture). The data-folder fixtures are not edited: a test that needs other data
+makes it with Go.
 
 `apitest` runs a server on a temporary data folder, in the test's process:
 
@@ -386,7 +386,6 @@ apitest.Path(v, "rows", 0, "event")
 A test in a module's package imports the packages whose routes it needs (`_ "organizer/internal/core"` for
 setup and login). Tests in `cmd/organizer` see every module. One `apitest` server at a time per test binary (the
 databases are global, as in the server): the contract's packages, with a process per scenario, run in parallel.
-Until it is deleted, the Node suite in `test/` still runs against the Go binary (`make legacy-test-js-go`).
 Examples in tests and docs are invented (`SCH-042`, `fede`, `test-password`), never real data.
 
 ### Approved devices in tests

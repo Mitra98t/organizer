@@ -52,9 +52,9 @@ default).
 - Throttling: pairing codes are tried at most 5 times per device and per IP per 15 minutes; `hello` is rate-limited
   per IP. Access log events: `device_hello`, `device_paired`, `device_refused`, `device_revoked`.
 
-## Tokens, CLI, agents
+## Tokens, scripts, agents
 
-An API token (CLI, scripts, MCP agents) is created only from an approved device and remembers it (`api_tokens.device_id`).
+An API token (scripts, MCP agents, the desktop app) is created only from an approved device and remembers it (`api_tokens.device_id`).
 The token is the credential: it works without a device cookie, from anywhere, but it is listed under the device that
 made it and **dies when that device is revoked**. Existing tokens: attached to the first approved device of their
 person when the feature is turned on.

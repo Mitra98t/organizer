@@ -162,7 +162,8 @@ Plus Vaporwave, an amber terminal, Halloween, Sorbet. Why not.
 
 ### Your machine, your data
 
-Node.js + SQLite, nothing else to install. Runs in Docker on a Mac mini, a Raspberry Pi, an office server.
+One program written in Go, with SQLite inside: nothing else to install. Runs in Docker on a Mac mini, a Raspberry Pi,
+an office server, or as a single binary.
 
 ```bash
 make up        # http://localhost:8080
@@ -171,21 +172,23 @@ make backup    # everything into backups/
 make tunnel    # reach it from your phone, anywhere, via Cloudflare Tunnel
 ```
 
-### From the terminal: `org`
+Without Docker: `make go-build`, then `DATA_DIR=data go/bin/organizer` (details in [go/README.md](go/README.md)).
 
-```bash
-org add 'flash fw 2.3.1 #SCH-042 @rover !fri +marco'
-org ls -p rover --late
-org item show SCH-042
-org doc up SCH-060 fw_1.1.bin -V 1.1
-org mail new 'send firmware #SCH-060 >purchasing@supplier.example'
-```
+### Your AI agents, on a leash
 
-Everything you do in the app, from the terminal. Guide: [cli/README.md](cli/README.md).
+Claude Code, Codex, Qwen Code, Gemini CLI or a script of yours connect through **MCP** at `/mcp`, each with its own
+token and only what you allow it: which areas, whose things, what waits for your OK, how many calls an hour. In the
+app, Agents → New agent, then Connect gives the setup to paste. The desktop app can run their scheduled tasks on
+your computer.
+
+### Your folders, from the desktop app
+
+The Organizer app for macOS, Linux and Windows ([native/](native/README.md)) shares folders of your computer (a disk,
+a file server mounted there) with Organizer: browse them, put their files on items, add files from your phone.
 
 ### Open API
 
-One token, and your tools can talk to Organizer: bots, scripts, the test bench.
+One token (Settings → Tokens and API), and your tools can talk to Organizer: scripts, Telegram bots, the test bench.
 
 ```bash
 curl -X POST http://localhost:8080/api/entries \
@@ -201,7 +204,7 @@ Endpoints and examples: [docs/API.md](docs/API.md).
 
 - [Full guide](docs/GUIDE.md): every feature, page by page.
 - [Install and remote access](docs/DEPLOY.md): domain, tunnel, phone.
-- [API](docs/API.md) · [CLI](cli/README.md) · [Changelog](CHANGELOG.md)
+- [API and MCP](docs/API.md) · [The server](go/README.md) · [The apps](native/README.md) · [Changelog](CHANGELOG.md)
 
 ## License
 
