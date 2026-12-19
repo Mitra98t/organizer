@@ -11,10 +11,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"testing"
 
 	"organizer/internal/apitest"
+	"organizer/internal/appicons/iconsgen"
 	"organizer/internal/config"
+	"organizer/internal/golden"
 )
 
 func TestServe(t *testing.T) {
@@ -70,23 +73,30 @@ func TestServe(t *testing.T) {
 	}
 }
 
-// The same descriptions, the same SVG and the same pixels as Node's server/appicons.js.
-func TestSameAsNode(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
-		t.Skip("node not found")
-	}
-	gen := exec.Command(node, "--disable-warning=ExperimentalWarning", "gen.mjs", "--stdout")
-	want, err := gen.Output()
+// icons.json is what public/js/appicons.js describes now (read with goja: iconsgen).
+func TestIconsJSONIsTheApps(t *testing.T) {
+	want, err := iconsgen.JSON()
 	if err != nil {
 		t.Fatal(err)
 	}
 	if string(want) != string(iconsJSON) {
 		t.Fatal("icons.json is behind public/js/appicons.js: go generate ./internal/appicons")
 	}
+}
 
+// The same SVG and the same pixels as Node's server/appicons.js: testdata/node-icons.json, recorded with
+// NODE_GOLDEN=1 (see internal/golden), with the icons' descriptions it was recorded from (a changed icon asks for
+// a new recording while Node is there; once it is gone, for a look at the new picture).
+func TestSameAsNode(t *testing.T) {
 	ids := []string{"organizer", "organizer-light", "min-dark", "min-green", "min-dot", "min-ring", "min-tile", "t-nord", "t-synthwave", "t-latte"}
-	script := `
+	type drawn struct{ SVG, PNG, Mask string }
+	type recorded struct {
+		Icons json.RawMessage  `json:"icons"` // icons.json then
+		Drawn map[string]drawn `json:"drawn"`
+	}
+	file := filepath.Join("testdata", "node-icons.json")
+	if golden.Update() {
+		script := `
 const { iconSvg, iconPng } = await import(process.env.APPICONS_JS);
 const { iconById } = await import(process.env.APPICONS_PUBLIC_JS);
 const out = {};
@@ -95,23 +105,36 @@ for (const id of JSON.parse(process.argv[1])) {
   out[id] = { svg: iconSvg(i), png: iconPng(i, 64).toString('base64'), mask: iconPng(i, 48, true).toString('base64') };
 }
 process.stdout.write(JSON.stringify(out));`
-	ids2, _ := json.Marshal(ids)
-	cmd := exec.Command(node, "--disable-warning=ExperimentalWarning", "--input-type=module", "-e", script, string(ids2))
-	cmd.Env = append(os.Environ(), "APPICONS_JS="+filepath.Join(config.AppRoot, "server", "appicons.js"),
-		"APPICONS_PUBLIC_JS="+filepath.Join(config.AppRoot, "public", "js", "appicons.js"))
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	raw, err := cmd.Output()
-	if err != nil {
-		t.Fatalf("%v: %s", err, stderr.String())
+		ids2, _ := json.Marshal(ids)
+		cmd := exec.Command(golden.Node(t), "--disable-warning=ExperimentalWarning", "--input-type=module", "-e", script, string(ids2))
+		cmd.Env = append(os.Environ(), "APPICONS_JS="+filepath.Join(config.AppRoot, "server", "appicons.js"),
+			"APPICONS_PUBLIC_JS="+filepath.Join(config.AppRoot, "public", "js", "appicons.js"))
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+		raw, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("%v: %s", err, stderr.String())
+		}
+		var d map[string]drawn
+		if err := json.Unmarshal(raw, &d); err != nil {
+			t.Fatal(err)
+		}
+		golden.WriteJSON(t, file, recorded{Icons: iconsJSON, Drawn: d})
 	}
-	var res map[string]struct{ SVG, PNG, Mask string }
-	if err := json.Unmarshal(raw, &res); err != nil {
-		t.Fatal(err)
+	var rec recorded
+	golden.ReadJSON(t, file, &rec)
+	var a, b any
+	json.Unmarshal(rec.Icons, &a)
+	json.Unmarshal(iconsJSON, &b)
+	if !reflect.DeepEqual(a, b) {
+		t.Fatal("the icons changed since Node drew them: NODE_GOLDEN=1 go test ./internal/appicons (needs node)")
 	}
 	for _, id := range ids {
 		icon := ByID(id)
-		r := res[id]
+		r, ok := rec.Drawn[id]
+		if !ok {
+			t.Fatalf("%s: not in %s", id, file)
+		}
 		if SVG(icon) != r.SVG {
 			t.Errorf("%s svg:\n go: %s\nnode: %s", id, SVG(icon), r.SVG)
 		}

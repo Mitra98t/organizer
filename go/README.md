@@ -86,7 +86,7 @@ the same time can call each other by a name known in advance.
 | demo.js | `demo` | done: `organizer demo [--force] [--workspace N]` (registered in `commands` by `cmd/organizer/demo.go`); `make seed` / `make demo` / `make dev-demo` with `GO=1` |
 | backup.js, snapshot.js | `backup` | done (the download is core's). `db.Migrate(d)` brings a restored file to the latest schema; a local `saveUpload` until `documents.SaveUpload` exists (TODO(documents)); `Snapshot` is `organizer snapshot DIR`, which `scripts/backup.sh` runs when the container is the Go one (it has `/app/organizer`) |
 | bots.js, botstate.js | `agents` | not ported: replaced by the personal agents (below, *Agents*); their endpoints answer 410 |
-| appicons.js | `appicons` | done: an `api.Static`; `icons.json` comes from public/js/appicons.js (`go generate ./internal/appicons`) |
+| appicons.js | `appicons` | done: an `api.Static`; `icons.json` comes from public/js/appicons.js (`go generate ./internal/appicons`, read with goja: no Node) |
 | cli.js | subcommands of the binary | done: `cmd/organizer/cli.go` (`organizer users`, `reset-password NAME`, `make-admin NAME [WS]`, `invite [WS]`, `workspaces`, `access`, `requests`, `snapshot DIR`, `feedback-export [DIR] [--all]`); `make users GO=1` runs them in the image of `make up-go` (Dockerfile.go). A module's own subcommand goes in a file of `cmd/organizer` that registers it in `commands` from its `init` (the demo data: `commands["demo"]` in `cmd/organizer/demo.go`, run by `make seed GO=1` with `[--force]`) |
 
 ### Calls across modules (entries, documents, contacts, trash)
