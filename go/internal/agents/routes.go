@@ -18,6 +18,8 @@ import (
 
 // The app's API for agents (session only: a token, an agent's or a person's, manages nothing here): a person's own
 // agents, the links, the tasks, the approvals, the workspace's ceiling (its admins), the runner of the desktop app.
+// The workspace's admins also see every agent and stop it (All agents): pause, revoke a token, delete, read its log;
+// never act as it (no token), change what it may do or see its owner's board.
 
 // fromApp: these routes are the app's (a person with the session).
 func fromApp(c *api.Ctx) {
@@ -27,16 +29,58 @@ func fromApp(c *api.Ctx) {
 }
 
 // ownAgent is one of the user's agents in the workspace (404 when it is not an agent here, 403 when it is someone
-// else's: admins included, they manage the ceiling, not the agents).
+// else's: admins included, see watched).
 func ownAgent(c *api.Ctx, id any) *Agent {
-	a := InWorkspace(c.WS.ID, id)
-	if a == nil {
-		util.Fail(404, "Agent not found")
-	}
-	if a.OwnerID != c.User.ID {
+	a, other := watched(c, id)
+	if other {
 		util.Fail(403, "Only its owner manages this agent")
 	}
 	return a
+}
+
+// watched is an agent of the workspace for its owner or, on the routes of All agents, for an admin of the workspace
+// (other: the admin's on someone else's agent). 404 when it is not an agent here, 403 for anybody else.
+func watched(c *api.Ctx, id any) (a *Agent, other bool) {
+	a = InWorkspace(c.WS.ID, id)
+	if a == nil {
+		util.Fail(404, "Agent not found")
+	}
+	if a.OwnerID == c.User.ID {
+		return a, false
+	}
+	if !c.User.IsAdmin {
+		util.Fail(403, "Only its owner manages this agent")
+	}
+	return a, true
+}
+
+// byAdmin tells the agent's owner (while a member) what an admin did to it; the access log has it with by_id.
+func byAdmin(c *api.Ctx, a *Agent, url string, title string, vars map[string]any) {
+	if !a.OwnerIn() {
+		return
+	}
+	vars["actor"], vars["agent"] = memberName(c.WS, c.User.ID), nameOf(a)
+	notify.Notify([]int64{a.OwnerID}, notify.Note{WS: c.WS.ID, Kind: "security", Actor: c.User.ID, URL: url, Title: notify.T(title, vars),
+		Body: notify.T("As an admin of {ws}.", map[string]any{"ws": accounts.WorkspaceByID(c.WS.ID).Str("name")})})
+}
+
+// who is the agent in the access log, with the admin when it was one (other).
+func who(c *api.Ctx, a *Agent, other bool) access.Who {
+	w := access.Who{UserID: a.ID, Username: a.Username}
+	if other {
+		w.By = c.User.ID
+	}
+	return w
+}
+
+// ownerOf is the agent's owner as All agents shows it: member false when they left the workspace (id null: the account
+// is gone).
+func ownerOf(wsID int64, a *Agent) map[string]any {
+	u := accounts.GetAccount(a.OwnerID)
+	if a.OwnerID == 0 || u == nil {
+		return map[string]any{"id": nil, "username": "", "name": "", "member": false}
+	}
+	return map[string]any{"id": a.OwnerID, "username": u.Str("username"), "name": u.Str("name"), "member": accounts.RoleIn(wsID, a.OwnerID) != ""}
 }
 
 func savePolicy(a *Agent) {
@@ -81,14 +125,18 @@ func AgentsFor(wsID int64, uid int64) []*db.Row {
 }
 
 func init() {
-	// The agents of the workspace: one's own with their tokens, the others brief.
+	// The agents of the workspace: one's own with their tokens, the others brief. An admin has every agent's tokens
+	// and owner (All agents); the others' stay brief (no policy).
 	api.Route("GET", "/api/agents", func(c *api.Ctx) any {
 		fromApp(c)
 		out := []*db.Row{}
 		for _, a := range OfWorkspace(c.WS.ID) {
 			v := a.View(a.OwnerID == c.User.ID)
-			if a.OwnerID == c.User.ID {
+			if a.OwnerID == c.User.ID || c.User.IsAdmin {
 				v.Set("tokens", accounts.APITokensOf(a.ID, c.WS.ID))
+			}
+			if c.User.IsAdmin {
+				v.Set("owner", ownerOf(c.WS.ID, a))
 			}
 			out = append(out, v)
 		}
@@ -139,11 +187,19 @@ func init() {
 		return map[string]any{"agent": a.View(true), "token": token.Get("token")}
 	})
 
-	// Its owner changes it: name, description, vendor, paused, policy (only the fields given; the policy's too).
+	// Its owner changes it: name, description, vendor, paused, policy (only the fields given; the policy's too). An
+	// admin only pauses or resumes someone else's.
 	api.Route("PATCH", "/api/agents/:id", func(c *api.Ctx) any {
 		fromApp(c)
-		a := ownAgent(c, c.Params["id"])
+		a, other := watched(c, c.Params["id"])
 		b := c.Body()
+		if other {
+			for k := range b {
+				if k != "paused" {
+					util.Fail(403, "Someone else's agent: an admin only pauses, resumes or deletes it")
+				}
+			}
+		}
 		if b.Has("name") {
 			name := b.Str("name", 60)
 			if name == "" {
@@ -158,23 +214,32 @@ func init() {
 		if b.Has("vendor") {
 			accounts.Acc.Exec("UPDATE users SET vendor = ? WHERE id = ?", checkVendor(b.Str("vendor", 40)), a.ID)
 		}
-		if b.Has("paused") {
-			accounts.Acc.Exec("UPDATE users SET paused = ? WHERE id = ?", util.Bool(b.Get("paused")), a.ID)
+		if p := util.Truthy(b.Get("paused")); b.Has("paused") && p != a.Paused {
+			accounts.Acc.Exec("UPDATE users SET paused = ? WHERE id = ?", util.Bool(p), a.ID)
+			event, title := "agent_resumed", "{actor} resumed your agent {agent}"
+			if p {
+				event, title = "agent_paused", "{actor} paused your agent {agent}"
+			}
+			access.Log(c.R, event, who(c, a, other))
+			if other {
+				byAdmin(c, a, "#/agenti/"+util.JSString(a.ID), title, map[string]any{})
+			}
 		}
 		if b.Has("policy") {
 			a.Policy = policyFrom(a.Policy, b.Get("policy"))
 			savePolicy(a)
 			SyncScope(c.WS, a)
 		}
-		return Load(a.ID).View(true)
+		return Load(a.ID).View(!other)
 	})
 
-	// Its owner removes it: its account, tokens, links and requests go; what it wrote stays (with its name), its
-	// tasks stay on the board, unassigned.
+	// Its owner (or an admin) removes it: its account, tokens, links and requests go; what it wrote stays (with its
+	// name), its tasks stay on the board, unassigned.
 	api.Route("DELETE", "/api/agents/:id", func(c *api.Ctx) any {
 		fromApp(c)
-		a := ownAgent(c, c.Params["id"])
+		a, other := watched(c, c.Params["id"])
 		ws := accounts.WorkspaceByID(c.WS.ID)
+		access.Log(c.R, "agent_deleted", who(c, a, other)) // while its account is there (the log's user_id)
 		c.WS.Tx(func() {
 			c.WS.Exec("DELETE FROM agent_links WHERE agent_id = ? OR (peer_kind = 'agent' AND peer_id = ?)", a.ID, a.ID)
 			c.WS.Exec("DELETE FROM agent_scope WHERE agent_id = ?", a.ID)
@@ -185,10 +250,13 @@ func init() {
 		accounts.Acc.Exec("DELETE FROM api_tokens WHERE user_id = ?", a.ID)
 		accounts.RemoveMember(ws, a.ID)
 		events.DropUser(a.ID, c.WS.ID)
+		if other {
+			byAdmin(c, a, "#/agenti", "{actor} deleted your agent {agent}", map[string]any{})
+		}
 		return nil
 	})
 
-	// A new token for the agent: the previous ones stop working (lost or leaked), all of them, the named ones too.
+	// A new token for the agent (its owner only, like every new token: whoever makes it can act as the agent): the previous ones stop working (lost or leaked), all of them, the named ones too.
 	// Shown only now.
 	api.Route("POST", "/api/agents/:id/token", func(c *api.Ctx) any {
 		fromApp(c)
@@ -203,10 +271,11 @@ func init() {
 
 	// The agent's tokens, by name: one per place it runs from, so that a new one does not stop the others (the
 	// desktop app's runner makes "Organizer app on <host>" next to the token of the owner's own Claude Code setup),
-	// and each is revoked by itself. Bound to the workspace like every agent's token; shown only when made.
+	// and each is revoked by itself. Bound to the workspace like every agent's token; shown only when made. An admin
+	// lists and revokes them, never makes one.
 	api.Route("GET", "/api/agents/:id/tokens", func(c *api.Ctx) any {
 		fromApp(c)
-		a := ownAgent(c, c.Params["id"])
+		a, _ := watched(c, c.Params["id"])
 		return accounts.APITokensOf(a.ID, c.WS.ID)
 	})
 
@@ -227,20 +296,28 @@ func init() {
 
 	api.Route("DELETE", "/api/agents/:id/tokens/:tid", func(c *api.Ctx) any {
 		fromApp(c)
-		a := ownAgent(c, c.Params["id"])
+		a, other := watched(c, c.Params["id"])
 		tid := util.Num(c.Params["tid"])
-		if tid != float64(int64(tid)) || accounts.RevokeAPITokens(a.ID, int64(tid)) == 0 {
+		if tid != float64(int64(tid)) {
 			util.Fail(404, "Token not found")
 		}
-		access.Log(c.R, "token_revoked", access.Who{UserID: a.ID, Username: a.Username})
+		name := accounts.Acc.Get("SELECT name FROM api_tokens WHERE id = ? AND user_id = ?", int64(tid), a.ID).Str("name")
+		if accounts.RevokeAPITokens(a.ID, int64(tid)) == 0 {
+			util.Fail(404, "Token not found")
+		}
+		access.Log(c.R, "token_revoked", who(c, a, other))
 		tokens.Revoked(a.ID, int64(tid)) // what was opened with it (its MCP sessions) ends now
+		if other {
+			byAdmin(c, a, "#/agenti/"+util.JSString(a.ID)+"?tab=connect", `{actor} revoked the token "{name}" of your agent {agent}`, map[string]any{"name": name})
+		}
 		return nil
 	})
 
-	// What the agent did (its log), newest first: ?limit= (default 100, at most 500), ?before= (an id).
+	// What the agent did (its log), newest first: ?limit= (default 100, at most 500), ?before= (an id). Its owner's
+	// and the admins'.
 	api.Route("GET", "/api/agents/:id/log", func(c *api.Ctx) any {
 		fromApp(c)
-		a := ownAgent(c, c.Params["id"])
+		a, _ := watched(c, c.Params["id"])
 		limit := int(util.Num(c.Query["limit"]))
 		if limit <= 0 || limit > 500 {
 			limit = 100

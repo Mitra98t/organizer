@@ -1496,6 +1496,7 @@ const ACCESS_LABEL = {
   register: () => tr('New account (invite)'), register_failed: () => tr('Invalid invite'), password_changed: () => tr('Password changed'),
   password_failed: () => tr('Wrong current password'), password_reset: () => tr('Password reset from the terminal'),
   token_created: () => tr('Token created'), token_revoked: () => tr('Token revoked'), token_refused: () => tr('Token refused'),
+  agent_paused: () => tr('Agent paused'), agent_resumed: () => tr('Agent resumed'), agent_deleted: () => tr('Agent deleted'),
 };
 
 function loadAccess() {
@@ -1638,12 +1639,14 @@ function accessPane() {
         h('button.btn.sm.ghost', { onclick: loadAccess }, icon('restore'), tr('Refresh'))),
       x.error && h('p.warn', x.error),
       !rows.length && !x.loading && !x.error && h('p.muted', tr('Nothing yet.')),
-      // Two lines each: when and what; then who, from which address (and country) and with what.
+      // Two lines each: when and what; then who (and the admin who did it, on an agent), from which address (and
+      // country) and with what.
       rows.length > 0 && h('div.acc-list', rows.map(e => h('div.acc-row', { class: failed.has(e.event) ? 'bad' : null },
         h('span.acc-t', fmtTime(e.at)),
         h('span.acc-e', (ACCESS_LABEL[e.event] || (() => e.event))(e)),
         h('span.acc-m',
           h('b', e.username ? (e.name && e.name !== e.username ? `${e.name} (@${e.username})` : `@${e.username}`) : '—'),
+          e.by_username && ` · ${tr('by the admin {name}', { name: e.by_name || e.by_username })}`,
           e.ip && [' · ', h('span.mono', e.ip), e.country && ` ${e.country}`],
           deviceOf(e.agent) && h('span', { title: e.agent || null }, ` · ${deviceOf(e.agent)}`))))),
       h('p.muted', tr('Kept for a year. From the terminal: '), kbd('make access'), tr(' (FAILED=1 only the failed ones).')),

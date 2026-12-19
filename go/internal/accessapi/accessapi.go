@@ -38,8 +38,9 @@ func init() {
 		if c.Query["failed"] == "1" {
 			where = "WHERE l.event IN (" + access.FailedIn + ")"
 		}
-		rows := accounts.Acc.All(`SELECT l.id, l.at, l.event, l.user_id, COALESCE(u.username, l.username) AS username, u.name, l.ip, l.country, l.agent
-    FROM access_log l LEFT JOIN users u ON u.id = l.user_id `+where+` ORDER BY l.id DESC LIMIT ?`, limit)
+		rows := accounts.Acc.All(`SELECT l.id, l.at, l.event, l.user_id, COALESCE(u.username, l.username) AS username, u.name, l.ip, l.country, l.agent,
+    l.by_id, b.username AS by_username, b.name AS by_name
+    FROM access_log l LEFT JOIN users u ON u.id = l.user_id LEFT JOIN users b ON b.id = l.by_id `+where+` ORDER BY l.id DESC LIMIT ?`, limit)
 		day := util.ISO(time.Now().Add(-24 * time.Hour))
 		return map[string]any{
 			"rows":      rows,

@@ -1,4 +1,4 @@
-user_version 20
+user_version 21
 index access_log_at on access_log: CREATE INDEX access_log_at ON access_log(at)
 index api_log_at on api_log: CREATE INDEX api_log_at ON api_log(at)
 index api_tokens_user on api_tokens: CREATE INDEX api_tokens_user ON api_tokens(user_id)
@@ -21,7 +21,7 @@ index sqlite_autoindex_workspaces_1 on workspaces:
 index usage_daily_day on usage_daily: CREATE INDEX usage_daily_day ON usage_daily(day)
 index users_agent_name on users: CREATE UNIQUE INDEX users_agent_name ON users(username COLLATE NOCASE,workspace_id)WHERE kind IN('bot','agent')
 index users_person_name on users: CREATE UNIQUE INDEX users_person_name ON users(username COLLATE NOCASE)WHERE kind NOT IN('bot','agent')
-table access_log on access_log: CREATE TABLE access_log(id INTEGER PRIMARY KEY,at TEXT NOT NULL,event TEXT NOT NULL,user_id INTEGER REFERENCES users ON DELETE SET NULL,username TEXT NOT NULL DEFAULT '',ip TEXT NOT NULL DEFAULT '',country TEXT NOT NULL DEFAULT '',agent TEXT NOT NULL DEFAULT '')
+table access_log on access_log: CREATE TABLE access_log(id INTEGER PRIMARY KEY,at TEXT NOT NULL,event TEXT NOT NULL,user_id INTEGER REFERENCES users ON DELETE SET NULL,username TEXT NOT NULL DEFAULT '',ip TEXT NOT NULL DEFAULT '',country TEXT NOT NULL DEFAULT '',agent TEXT NOT NULL DEFAULT '',by_id INTEGER REFERENCES users ON DELETE SET NULL)
 table api_log on api_log: CREATE TABLE api_log(id INTEGER PRIMARY KEY,at TEXT NOT NULL,user_id INTEGER REFERENCES users ON DELETE SET NULL,token_id INTEGER,token_name TEXT NOT NULL DEFAULT '',method TEXT NOT NULL,route TEXT NOT NULL,path TEXT NOT NULL,status INTEGER NOT NULL,ms INTEGER NOT NULL,ip TEXT NOT NULL DEFAULT '',agent TEXT NOT NULL DEFAULT '')
 table api_tokens on api_tokens: CREATE TABLE api_tokens(id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,name TEXT NOT NULL,token_hash TEXT NOT NULL UNIQUE,hint TEXT NOT NULL,created_at TEXT NOT NULL,last_used_at TEXT,workspace_id INTEGER REFERENCES workspaces ON DELETE CASCADE,last_agent TEXT NOT NULL DEFAULT '',device_id INTEGER REFERENCES devices ON DELETE CASCADE)
 table devices on devices: CREATE TABLE devices(id INTEGER PRIMARY KEY,secret_hash TEXT NOT NULL UNIQUE,user_id INTEGER REFERENCES users ON DELETE CASCADE,name TEXT NOT NULL DEFAULT '',platform TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN('pending','approved','revoked')),code_hash TEXT,code_nonce TEXT,code_expires TEXT,approved_by INTEGER REFERENCES users ON DELETE SET NULL,approved_at TEXT,created_at TEXT NOT NULL,last_seen TEXT,last_ip TEXT NOT NULL DEFAULT '',last_country TEXT NOT NULL DEFAULT '')

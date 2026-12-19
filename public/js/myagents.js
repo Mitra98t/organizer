@@ -2,8 +2,8 @@
 // agents and connects them from wherever they run (Claude Code, Codex, a script) with the agent's token; Organizer
 // does not run them, it is where they meet the work. This page, #/agenti:
 //   - on the left one's agents (connected, working, paused), the board with all of one's tasks, what waits for one's
-//     answer (approvals of one's agents, links other people ask one to accept) and, for the workspace's admins, the
-//     workspace rules (the ceiling every agent stays under);
+//     answer (approvals of one's agents, links other people ask one to accept) and, for the workspace's admins, every
+//     agent of the workspace (All agents) and the workspace rules (the ceiling every agent stays under);
 //   - on the right the chosen agent in tabs: its tasks (agenttasks.js), what it may do (its policy), whom it talks
 //     with (links), how to connect it (token and the config to paste), what it did (its log).
 import { h, icon, S, ui, api, act, render, fmtTime, userName, askConfirm, askFields, toast, copy, popSep } from './core.js';
@@ -128,21 +128,23 @@ export function viewMyAgents(id, query = {}) {
   const D = S.data;
   full(D);
   const mine = myAgents(D);
-  // #/agenti/task/ID (the notifications'): a task; #/agenti/board: all of my tasks; #/agenti/regole: the ceiling.
+  // #/agenti/task/ID (the notifications'): a task; #/agenti/board: all of my tasks; #/agenti/regole: the ceiling;
+  // #/agenti/tutti: every agent of the workspace (admins).
   const taskId = id === 'task' ? +location.hash.split('?')[0].split('/')[3] : null;
   const task = taskId ? (D.agentTasks || []).find(t => t.id === taskId) : null;
   const a = id && /^\d+$/.test(id) ? agentById(D, +id) : task ? agentById(D, task.agent_id) : null;
-  const what = taskId ? 'task' : id === 'board' ? 'board' : id === 'regole' ? 'rules' : a ? 'agent' : null;
+  const what = taskId ? 'task' : id === 'board' ? 'board' : id === 'regole' ? 'rules' : id === 'tutti' ? 'all' : a ? 'agent' : null;
   // On a computer with nothing chosen: the first agent (or the board when there is none).
   const shown = what || (matchMedia('(max-width: 899px)').matches ? null : mine.length ? 'first' : 'board');
   const cur = shown === 'first' ? mine[0] : a;
   const open = !!what;
   return h('div.view.agents-page',
     h('div.agents-grid', { class: open ? 'has-bot' : null },
-      leftColumn(D, mine, what === 'board' || shown === 'board' ? 'board' : what === 'rules' ? 'rules' : cur?.id),
+      leftColumn(D, mine, what === 'board' || shown === 'board' ? 'board' : what === 'rules' || what === 'all' ? what : cur?.id),
       shown === 'task' ? h('section.agent-detail', taskPage(D, taskId, cur))
         : shown === 'board' ? h('section.agent-detail', detailHead(D, null), tasksPane(D, null))
           : shown === 'rules' ? h('section.agent-detail', rulesPane(D))
+            : shown === 'all' ? h('section.agent-detail', allAgentsPane(D))
             : cur && cur.owner_id === D.me.id ? agentDetail(D, cur, query.tab || ui.agentTab2 || 'tasks')
               : cur ? h('section.agent-detail', othersAgent(D, cur))
                 : h('section.agent-detail.empty', h('p.muted', id ? tr('This agent is not there any more.') : tr('Choose an agent on the left.')))));
@@ -171,6 +173,9 @@ function leftColumn(D, mine, on) {
         h('p', tr('No agents yet.')),
         h('p.muted', tr('An agent is an account for an AI assistant or a script of yours (Claude Code, Codex, Gemini…): it works on your tasks with its own token and only with the permissions you give it. Organizer does not run it: you connect it from where it runs.'))),
       D.me.is_admin && [h('div.agent-group.below', tr('Workspace')),
+        h('a.agent-item', { href: '#/agenti/tutti', class: on === 'all' ? 'on' : null, 'aria-current': on === 'all' ? 'page' : null },
+          h('span.agent-av.ag-board', icon('users')),
+          h('span.agent-item-t', h('b', tr('All agents')), h('span.muted', trn(D.agents.length, '1 agent in the workspace', '{n} agents in the workspace')))),
         h('a.agent-item', { href: '#/agenti/regole', class: on === 'rules' ? 'on' : null, 'aria-current': on === 'rules' ? 'page' : null },
           h('span.agent-av.ag-board', icon('shield')),
           h('span.agent-item-t', h('b', tr('Workspace rules')), h('span.muted', rulesSummary(rules))))]),
@@ -485,6 +490,15 @@ function linksPane(D, a) {
 }
 
 // ---------- Connect: the token and the config to paste ----------
+// An agent's tokens: name, …hint, made, last used, from what (the last client); each with Revoke.
+const tokenRows = (tokens, revoke) => h('div.ag-tokens', tokens.map(t => h('div.invite',
+  icon('key'), h('b', t.name), h('code', `…${t.hint}`),
+  h('span.muted', tr('made {when}', { when: fmtTime(t.created_at) })),
+  h('span.muted', t.last_used_at ? tr('used {when}', { when: fmtTime(t.last_used_at) }) : tr('never used')),
+  t.last_agent && h('span.muted', t.last_agent),
+  h('span.grow'),
+  h('button.btn.sm.ghost.danger', { onclick: () => revoke(t) }, tr('Revoke')))));
+
 const CLIENTS = [['claude', 'Claude Code'], ['codex', 'Codex'], ['qwen', 'Qwen Code'], ['gemini', 'Gemini CLI'], ['other', 'Other']];
 const mcpUrl = () => new URL('mcp', location.href.split('#')[0].replace(/index\.html$/, '')).href;
 
@@ -556,14 +570,7 @@ function connectPane(D, a) {
         h('p', h('b', tr('The token of {name}, shown only now:', { name: agentName(a) }))),
         h('div.ag-fresh-t', h('code', fresh), h('button.btn.sm', { onclick: () => copy(fresh) }, icon('copy'), tr('Copy'))),
         h('p.muted', tr('It is already in the config below. Organizer keeps only its fingerprint: if you lose it, make a new one.'))),
-      tokens.length ? h('div.ag-tokens', tokens.map(t => h('div.invite',
-        icon('key'), h('b', t.name), h('code', `…${t.hint}`),
-        h('span.muted', tr('made {when}', { when: fmtTime(t.created_at) })),
-        h('span.muted', t.last_used_at ? tr('used {when}', { when: fmtTime(t.last_used_at) }) : tr('never used')),
-        t.last_agent && h('span.muted', t.last_agent),
-        h('span.grow'),
-        h('button.btn.sm.ghost.danger', { onclick: () => revoke(t) }, tr('Revoke')))))
-        : info && h('p.muted', tr('No token: it cannot connect.')),
+      tokens.length ? tokenRows(tokens, revoke) : info && h('p.muted', tr('No token: it cannot connect.')),
       h('div.toolbar', h('button.btn', { onclick: newToken }, icon('key'), tokens.length ? tr('New token') : tr('Make a token')),
         tokens.length > 0 && h('span.muted.ag-tok-n', tr('The others keep working.')))),
     h('section.ag-sec',
@@ -621,6 +628,78 @@ function logPane(D, a) {
             })),
       st?.more && st.rows?.length > 0 && h('button.btn.more', { onclick: () => loadLog(a, true), disabled: st.loading }, tr('Earlier'))),
   ];
+}
+
+// ---------- All agents (the workspace's admins) ----------
+// Every agent of the workspace by owner (whoever left it too), each opening on its tokens and what it did. An admin
+// pauses it, revokes a token, deletes it (its owner is told); never makes a token for it, changes what it may do or
+// sees its owner's board: the server says no.
+function allAgentsPane(D) {
+  const head = h('div.agent-d-head',
+    h('a.icon-btn.agent-back', { href: '#/agenti', 'aria-label': tr('Back to the agents') }, icon('back')),
+    h('span.agent-av.big.ag-board', icon('users')),
+    h('div.agent-d-t', h('h2', tr('All agents')), h('span.muted', tr('Every agent of "{ws}", by owner. You pause them, revoke their tokens, see what they did and delete them; what they may do and their tasks stay their owners\'.', { ws: D.workspace.name }))));
+  if (!D.me.is_admin) return [head, h('p.muted', tr('Only the workspace\'s admins see every agent.'))];
+  if (!ui.agentsFull) return [head, h('p.muted', tr('Loading…'))];
+  // The full list has the tokens and the owners; the data's agents are fresher (paused, deleted).
+  const list = [...ui.agentsFull.values()].filter(a => agentById(D, a.id)).map(a => ({ ...a, ...agentById(D, a.id) }));
+  const groups = new Map();
+  for (const a of list) {
+    const o = a.owner || { id: a.owner_id, name: userName(a.owner_id), member: true };
+    if (!groups.has(o.id ?? 0)) groups.set(o.id ?? 0, { owner: o, agents: [] });
+    groups.get(o.id ?? 0).agents.push(a);
+  }
+  const ownerName = o => (o.id ? o.name || o.username : tr('an account that is gone'));
+  const sorted = [...groups.values()].sort((x, y) => (y.owner.member - x.owner.member) || ownerName(x.owner).localeCompare(ownerName(y.owner)));
+  return [
+    head,
+    !list.length && h('p.muted', tr('No agents in this workspace.')),
+    sorted.map(g => h('section.ag-sec',
+      h('h3', ownerName(g.owner),
+        g.owner.username && h('span.muted', ` @${g.owner.username}`),
+        g.owner.id === D.me.id ? h('span.muted', ` · ${tr('you||object')}`)
+          : g.owner.id && !g.owner.member ? h('span.muted', ` · ${tr('no longer in the workspace')}`) : null),
+      h('div.ag-all', g.agents.map(a => allAgentRow(D, a, ownerName(g.owner), g.owner.id === D.me.id, !!g.owner.id && g.owner.member))))),
+  ];
+}
+
+// One agent of All agents: what it is and its state; open, its tokens and its log. told: its owner gets a notification.
+function allAgentRow(D, a, owner, mine, told) {
+  const open = (ui.allAgentsOpen ||= new Set()).has(a.id);
+  const st = agentState(D, a);
+  const name = agentName(a);
+  const toggle = () => { if (open) ui.allAgentsOpen.delete(a.id); else ui.allAgentsOpen.add(a.id); render(); };
+  const tell = told && !mine ? ` ${tr('{owner} is told.', { owner })}` : '';
+  const pause = () => act(async () => { await api('PATCH', `/agents/${a.id}`, { paused: !a.paused }); ui.agentsFullAt = 0; },
+    a.paused ? tr('{name} active', { name }) : tr('{name} paused', { name }));
+  const del = async () => {
+    const msg = mine ? tr('Delete {name}? Its tokens stop working and its links end. Its tasks stay on your board, unassigned; what it wrote stays.', { name })
+      : tr('Delete {agent}, the agent of {owner}? Its tokens stop working and its links end. Its tasks stay on {owner}\'s board, unassigned; what it wrote stays.', { agent: name, owner }) + tell;
+    if (!await askConfirm(msg, { title: tr('Delete the agent'), ok: tr('Delete'), danger: true })) return;
+    act(async () => { await api('DELETE', `/agents/${a.id}`); ui.agentsFullAt = 0; }, tr('{name} deleted', { name }));
+  };
+  const revoke = async t => {
+    const msg = mine ? tr('Revoke the token "{name}" of {agent}? Wherever it is configured, {agent} stops connecting from there at once.', { name: t.name, agent: name })
+      : tr('Revoke the token "{name}" of {agent}, the agent of {owner}? Wherever it is configured, {agent} stops connecting from there at once.', { name: t.name, agent: name, owner }) + tell;
+    if (!await askConfirm(msg, { title: tr('Revoke the token'), ok: tr('Revoke'), danger: true })) return;
+    act(async () => { await api('DELETE', `/agents/${a.id}/tokens/${t.id}`); ui.agentsFullAt = 0; }, tr('Token revoked'));
+  };
+  const state = a.paused ? tr('paused: it does nothing') : st.online ? tr('connected') : st.seen ? tr('last seen {when}', { when: fmtTime(st.seen) }) : tr('never connected');
+  return h('div.ag-all-a', { class: open ? 'open' : null },
+    h('div.ag-all-h',
+      h('button.ag-all-t', { type: 'button', 'aria-expanded': String(open), onclick: toggle },
+        h('span.ag-all-c', icon('back')),
+        h('span.agent-av', { class: st.cls }, initials(a)),
+        h('span.agent-item-t', h('b', name, h('span.muted', ` +${a.username}`)), h('span.muted', [VENDORS[a.vendor] || a.vendor, state].filter(Boolean).join(' · ')))),
+      h('div.ag-head-a',
+        h('button.chip', { class: a.paused ? null : 'on', 'aria-pressed': String(!a.paused), title: tell.trim() || null, onclick: pause },
+          icon(a.paused ? 'pause' : 'check'), a.paused ? tr('Paused') : tr('Active||agent')),
+        h('button.icon-btn', { title: tr('Delete the agent'), 'aria-label': tr('Delete'), onclick: del }, icon('trash')))),
+    open && h('div.ag-all-x',
+      h('section.ag-sec', h('h3', tr('Tokens')),
+        a.tokens?.length ? tokenRows(a.tokens, revoke) : h('p.muted', tr('No token: it cannot connect.')),
+        !mine && h('p.muted', tr('Only {owner} makes its tokens and changes what it may do.', { owner }))),
+      logPane(D, a)));
 }
 
 // ---------- the workspace rules (the ceiling) ----------
