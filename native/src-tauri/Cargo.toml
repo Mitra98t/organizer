@@ -1,6 +1,6 @@
 [package]
 name = "organizer-app"
-version = "0.36.0-rc.2" # VERSION at the root, copied here and in tauri.conf.json by go/cmd/release-tool set-version
+version = "0.36.0-rc.3" # VERSION at the root, copied here and in tauri.conf.json by go/cmd/release-tool set-version
 description = "Organizer: the native app, a thin shell around the UI of your own server"
 license = "AGPL-3.0-only"
 edition = "2021"

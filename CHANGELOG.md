@@ -3,11 +3,13 @@
 What's new in each version, most recent first. Versions are the git tags (`v0.7`, `v0.6.2`…); the number in the `VERSION` file is the same.
 Updating needs nothing by hand: the database migrates by itself at startup (the schema version is given when it changes).
 
+## 0.36.0-rc.3 — 2026-12-19
+- The settings of the 0.34 bots left the app; in Workspace and people each agent says whose it is.
+- **The app behaves as an app** (an audit inside the real app): on macOS the page keeps running with the window closed or covered (WebKit suspended it: no notifications until the window showed again), the *Downloaded* notification arrives, Android asks for the notifications permission (13 and newer drop them otherwise); Settings no longer shows the web app's install card, a stray "false" or "no device has notifications on" next to the app's own notifications.
+
 ## 0.36.0-rc.2 — 2026-12-19
 - **No more Node.js**: the repository has the Go server, the web app, the native apps and the Thunderbird add-on, nothing else. `make up` builds the Go image (`PREBUILT=1`: with the binary compiled on this computer); the maintenance commands (`make users`, `make seed`, `make feedback`…) no longer need `GO=1`. The version is the `VERSION` file.
 - **The CLI `org` and the bots' agent are gone** (`make cli`, `make agent`, `make agent-on`): agents connect through MCP (Agents → Connect), the desktop app shares a computer's folders and runs the agents' scheduled tasks, scripts use an API token. Settings → **Tokens and API** replaces CLI and tokens. A computer still running `org files run` hands its folders to the desktop app with Settings → App → **Move them to the app**.
-- The settings of the 0.34 bots left the app; in Workspace and people each agent says whose it is.
-- **The app behaves as an app** (an audit inside the real app): on macOS the page keeps running with the window closed or covered (WebKit suspended it: no notifications until the window showed again), the *Downloaded* notification arrives, Android asks for the notifications permission (13 and newer drop them otherwise); Settings no longer shows the web app's install card, a stray "false" or "no device has notifications on" next to the app's own notifications.
 
 ## 0.36.0-rc.1 — 2026-12-19
 - **A new server, in Go**: one program instead of Node, same data, same app, same API. The data folder migrates by itself at the first start (schema versions: accounts 11, workspaces 37); keep the backup made before, the Node server cannot go back to migrated data.
