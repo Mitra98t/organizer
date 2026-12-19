@@ -1509,6 +1509,26 @@ async fn kill(child: &mut tokio::process::Child, pid: Option<u32>) {
     let _ = child.kill().await;
 }
 
+/// Run folders left behind (the app killed in the middle of a run, the computer turned off): removed when the
+/// runner starts, once older than any run can be, so their token's file does not stay there.
+pub fn remove_stale_runs() {
+    let limit = Duration::from_secs(u64::from(TIMEOUT_MAX) * 60 * 2);
+    let Ok(list) = fs::read_dir(std::env::temp_dir()) else {
+        return;
+    };
+    for e in list.flatten() {
+        let old = e
+            .metadata()
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.elapsed().ok())
+            .is_some_and(|age| age > limit);
+        if old && e.file_name().to_string_lossy().starts_with("organizer-run-") {
+            let _ = fs::remove_dir_all(e.path());
+        }
+    }
+}
+
 /// The run's private folder (0700) in the system's temporary folder.
 fn run_dir(run_id: i64) -> std::io::Result<PathBuf> {
     let nanos = SystemTime::now()
@@ -1844,6 +1864,23 @@ mod tests {
         );
         assert_eq!(r.status(server).agents[0].conf.settings.folder, "/tmp");
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn removes_run_folders_left_behind() {
+        let old = run_dir(-7).unwrap();
+        write_private(&old.join("token"), "org_x").unwrap();
+        let young = run_dir(-8).unwrap();
+        let long_ago = SystemTime::now() - Duration::from_secs(3 * 3600);
+        fs::File::open(&old)
+            .unwrap()
+            .set_times(fs::FileTimes::new().set_modified(long_ago))
+            .unwrap();
+        remove_stale_runs();
+        assert!(!old.exists(), "an old one goes, its token with it");
+        assert!(young.exists(), "a run in progress stays");
+        fs::remove_dir_all(&young).unwrap();
     }
 
     #[test]

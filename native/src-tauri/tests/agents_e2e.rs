@@ -632,6 +632,14 @@ async fn real_claude() {
         v["runs"][0]["status"].is_string() && v["runs"][0]["status"] != "running"
     })
     .await;
+    // The agent may end the run itself before its CLI exits: the runner's own end (and the run folder's removal)
+    // comes after.
+    until("the runner done", 60, || {
+        let r = runner.clone();
+        let b = base.clone();
+        async move { r.status(&b).agents[0].running.is_none() }
+    })
+    .await;
     let v = page.task(task).await;
     eprintln!("run: {}", serde_json::to_string_pretty(&v["runs"][0]).unwrap());
     eprintln!("comments: {}", v["comments"]);

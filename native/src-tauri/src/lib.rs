@@ -907,6 +907,7 @@ fn start_runner(app: &tauri::App) -> tauri::Result<()> {
     );
     app.manage(r.clone());
     tauri::async_runtime::spawn_blocking(move || {
+        runner::remove_stale_runs();
         for server in r.enabled_servers() {
             r.resume(&server);
         }
