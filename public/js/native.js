@@ -319,7 +319,7 @@ export function nativeCard(card) {
     h('div.toolbar',
       h('button.btn', { onclick: () => invoke('change_server') }, icon('server'), tr('Change server'))),
     native.updates ? updEl : h('p.muted', tr('App version {v}, {platform}. The interface comes from the server: it updates with it.', { v: native.version, platform: native.platform })),
-  ]), native.shares && sharesCard(card)];
+  ]), native.shares && sharesCard(card), native.agents && agentsCard(card)];
 }
 
 // ---------- this computer's connected folders (desktop) ----------
@@ -445,6 +445,243 @@ function sharesCard(card) {
     else { clearInterval(polling); polling = null; }
   }, 3000);
   return sharesEl;
+}
+
+// ---------- the agents on this computer (desktop) ----------
+// "Agents on this computer": the app's runner (native/src-tauri/src/runner.rs) starts the person's agents here when
+// a run is due (a scheduled task, Run now, a task marked to start by itself), while the app runs; with the computer
+// off nothing starts, and a scheduled time missed is recorded as skipped by the server. Per agent: on or off here,
+// its CLI (claude, codex, qwen, gemini or a custom command), its folders (chosen in the system's dialog), model,
+// effort, the tools it may use besides Organizer's, its last runs. The app acts with tokens made here with the
+// session (the person's, to look for work; the agent's own named one, for its CLI) and kept in the system's keychain;
+// whatever changes what runs on the computer is confirmed in a dialog of the app itself.
+let runner = null; // the app's last answer (runner::Status)
+let agentsEl = null;
+let agentsPolling = null;
+const drafts = new Map(); // agent id → the fields being edited, not saved yet
+const openAgents = new Set();
+let importable = null; // the 0.34 settings of my agents (GET /agents/runner/import), once asked
+const RVENDORS = { claude: 'Claude Code', codex: 'Codex', qwen: 'Qwen Code', gemini: 'Gemini CLI', custom: tr('Custom command') };
+const EFFORTS = { claude: ['low', 'medium', 'high', 'xhigh', 'max'], codex: ['minimal', 'low', 'medium', 'high'] };
+const TOOLS_HELP = {
+  claude: () => tr('Claude Code rules, one per line: Read, Edit, Bash(git *), WebFetch… Without any, the agent has only the Organizer tools.'),
+  codex: () => tr('workspace-write or danger-full-access (the sandbox; read-only without them), network.'),
+  gemini: () => tr('Gemini CLI tools allowed without asking, one per line.'),
+  qwen: () => tr('Qwen Code tools allowed without asking, one per line.'),
+  custom: () => tr('Not used by a custom command.'),
+};
+// One agent per block, separated like the card's other lists.
+const ROW = 'border-top:1px solid var(--line);padding:8px 0';
+const myAgentsHere = () => (S.data?.agents || []).filter(a => a.owner_id === S.data.me.id);
+const conf = id => runner?.agents?.find(a => a.id === id) || null;
+const hostName = () => native.host || 'this computer';
+const home = p => (p ? p.replace(/^\/(Users|home)\/[^/]+/, '~') : tr('the home folder'));
+
+async function runnerOn() {
+  if (runner?.enabled) return;
+  const t = await api('POST', '/tokens', { name: `Organizer app on ${hostName()} (agents)`.slice(0, 60) });
+  try {
+    runner = await call('runner_on', { token: t.token, tokenId: t.id, user: S.me?.username || '' });
+  } catch (e) {
+    await api('DELETE', `/tokens/${t.id}`).catch(() => {});
+    throw e;
+  }
+}
+
+// On here: the runner on (the person's token), the agent's own named token, then the app asks the person to allow
+// the command in its dialog.
+async function agentOn(a) {
+  await runnerOn();
+  const c = conf(a.id);
+  const tok = c?.has_token ? null : await api('POST', `/agents/${a.id}/tokens`, { name: `Organizer app on ${hostName()}`.slice(0, 60) });
+  try {
+    const r = await call('runner_agent', {
+      change: {
+        id: a.id, workspace: S.data.workspace.id, username: a.username, name: a.name || '', enabled: true,
+        vendor: c ? undefined : (a.vendor in RVENDORS && a.vendor !== 'custom' ? a.vendor : 'claude'),
+        token: tok?.token, tokenId: tok?.id,
+      },
+    });
+    runner = r.status;
+  } catch (e) {
+    if (tok) await api('DELETE', `/agents/${a.id}/tokens/${tok.id}`).catch(() => {});
+    throw e;
+  }
+}
+
+async function agentOff(a) {
+  const r = await call('runner_agent', { change: { id: a.id, workspace: S.data.workspace.id, username: a.username, enabled: false } });
+  if (r.revoke) await api('DELETE', `/agents/${a.id}/tokens/${r.revoke}`).catch(() => {});
+  runner = r.status;
+}
+
+async function runnerOff() {
+  if (!(await askConfirm(tr('Stop running agents on {host}? Runs in progress are cancelled; the settings stay here for when you turn them on again.', { host: hostName() }), { ok: tr('Turn off') }))) return;
+  const ids = await call('runner_off');
+  if (ids.person) await api('DELETE', `/tokens/${ids.person}`).catch(() => {});
+  for (const x of ids.agents || []) await api('DELETE', `/agents/${x.agent}/tokens/${x.token}`).catch(() => {});
+  runner = await call('runner');
+}
+
+// The settings being edited (the draft over what the app has), and saving them: the app may ask in its dialog.
+const field = (c, k) => (drafts.get(c.id)?.[k] ?? c[k]);
+const setDraft = (id, k, v) => drafts.set(id, { ...drafts.get(id), [k]: v });
+async function saveAgent(a, c) {
+  const d = drafts.get(a.id) || {};
+  const change = { id: a.id, workspace: S.data.workspace.id, username: a.username, name: a.name || '' };
+  for (const k of ['vendor', 'command', 'model', 'effort', 'instructions']) if (k in d) change[k] = d[k];
+  if ('tools' in d) change.tools = d.tools.split('\n').map(s => s.trim()).filter(Boolean);
+  if ('timeout' in d) change.timeout = Math.max(1, Math.min(30, Number(d.timeout) || c.timeout));
+  const r = await call('runner_agent', { change });
+  drafts.delete(a.id);
+  runner = r.status;
+}
+
+async function runNow(a, taskId) {
+  await api('POST', `/agent-tasks/${taskId}/run`);
+  await call('runner_poke');
+  toast(tr('{name} starts on {host} in a moment', { name: a.name || a.username, host: hostName() }));
+}
+
+async function importOld() {
+  importable ??= (await api('GET', '/agents/runner/import')).agents || [];
+  if (!importable.length) return toast(tr('No settings of Organizer 0.34 for your agents of this workspace.'));
+  const ids = await call('runner_import', { agents: importable });
+  runner = await call('runner');
+  toast(trn(ids.length, 'Settings of 1 agent imported: turn it on to run it here.', 'Settings of {n} agents imported: turn them on to run them here.'));
+}
+
+const STATUS = { ok: () => tr('done'), error: () => tr('error'), running: () => tr('running'), skipped: () => tr('skipped') };
+const runLine = (r, a) => h('li',
+  h('span', `${fmtTime(new Date(r.started).toISOString())} · `),
+  h('a', { href: `#/agenti/task/${r.task_id}` }, r.title || `#${r.task_id}`),
+  h(r.status === 'error' ? 'b.err' : 'span', ` · ${STATUS[r.status]?.() ?? r.status}`),
+  r.summary && h('span.muted', ` · ${r.summary.split('\n')[0].slice(0, 200)}`),
+  r.steps?.length > 0 && h('details',
+    h('summary.muted', trn(r.steps.length, '1 step', '{n} steps')),
+    h('ul.muted', r.steps.slice(-20).map(s => h('li', `${s.kind === 'error' ? '⚠ ' : s.kind === 'run' ? '› ' : ''}${s.text}`)))),
+  a && r.status === 'running' && h('button.btn.sm', { onclick: () => act(() => call('runner_cancel', { id: a.id })) }, icon('x'), tr('Stop')));
+
+function agentRow(a) {
+  const c = conf(a.id);
+  const on = !!c?.enabled;
+  const vendor = c ? field(c, 'vendor') : null;
+  const name = a.name || a.username;
+  const state = !on ? tr('off on this computer')
+    : c.running ? tr('working on "{title}"', { title: c.running.title })
+      : c.problem ? c.problem
+        : !c.installed ? tr('{program} is not installed on this computer', { program: c.program || vendor })
+          : tr('on: it starts here when a task of its is due');
+  const head = h('div.invite',
+    icon('bot'),
+    h('b', name),
+    h('span.muted', `+${a.username}`),
+    c && h('span.chip', RVENDORS[c.vendor] || c.vendor),
+    h('span.muted', state),
+    h('span.grow'),
+    on
+      ? h('button.btn.ghost', { onclick: () => act(async () => { await agentOff(a); drawAgents(); }) }, tr('Turn off here'))
+      : h('button.btn.primary', { onclick: () => act(async () => { await agentOn(a); openAgents.add(a.id); drawAgents(); }) }, icon('play'), tr('Run on this computer')));
+  if (!c) return h('div.agent-here', { style: ROW }, head);
+  const tasks = (S.data.agentTasks || []).filter(t => t.agent_id === a.id && !['done', 'cancelled'].includes(t.status));
+  const input = (k, attrs = {}) => h('input', { value: field(c, k) ?? '', oninput: ev => setDraft(a.id, k, ev.target.value), ...attrs });
+  const efforts = EFFORTS[vendor];
+  const runs = (runner.runs || []).filter(r => r.agent === a.id).slice(0, 8);
+  const folders = [c.folder, ...c.extra_folders];
+  const body = h('div',
+    h('label.f', h('span', tr('Program')),
+      h('select', { value: vendor, onchange: ev => { setDraft(a.id, 'vendor', ev.target.value); drawAgents(true); } },
+        Object.entries(RVENDORS).map(([v, l]) => h('option', { value: v }, l)))),
+    vendor === 'custom' && h('label.f', h('span', tr('Command')),
+      input('command', { placeholder: 'my-agent --mcp-config {mcp_config} {prompt}', spellcheck: false }),
+      h('span.muted', tr('No shell: {prompt}, {mcp_config} (MCP configuration with the token), {token_file} (the token alone), {mcp_url}, {model}, {effort} and {folder} are replaced inside the arguments.'))),
+    c.vendor === vendor && h('p.muted', h('code', c.preview)),
+    c.vendor === vendor && (c.installed
+      ? h('p.muted', tr('Found: {path}', { path: home(c.installed) }))
+      : h('p.warn', tr('{program} is not in the PATH of this computer\'s terminal: install it, or write the full path in a custom command.', { program: c.program || vendor }))),
+    h('div.f', h('span', tr('Folders')),
+      h('ul', folders.map((f, i) => (i === 0 || f) && h('li',
+        i === 0 ? tr('Works in {folder}', { folder: home(f) }) : home(f),
+        (i > 0 || f) && h('button.icon-btn', { title: tr('Leave out'), onclick: () => act(async () => { runner = await call('runner_folder_remove', { id: a.id, index: i }); drawAgents(); }) }, icon('x'))))),
+      h('div.toolbar',
+        h('button.btn.sm', { onclick: () => act(async () => { runner = await call('runner_folder', { id: a.id, extra: false }); drawAgents(); }) }, icon('folder'), tr('Working folder…')),
+        h('button.btn.sm', { onclick: () => act(async () => { runner = await call('runner_folder', { id: a.id, extra: true }); drawAgents(); }) }, icon('plus'), tr('Another folder…')))),
+    vendor !== 'custom' && h('label.f', h('span', tr('Model')), input('model', { placeholder: tr('the CLI\'s default'), spellcheck: false })),
+    efforts && h('label.f', h('span', tr('Effort')),
+      h('select', { value: field(c, 'effort') || '', onchange: ev => setDraft(a.id, 'effort', ev.target.value) },
+        h('option', { value: '' }, tr('the CLI\'s default')), efforts.map(e => h('option', { value: e }, e)))),
+    vendor !== 'custom' && h('label.f', h('span', tr('More tools it may use')),
+      h('textarea', { rows: 3, spellcheck: false, value: drafts.get(a.id)?.tools ?? c.tools.join('\n'), oninput: ev => setDraft(a.id, 'tools', ev.target.value) }),
+      h('span.muted', TOOLS_HELP[vendor]?.() || '')),
+    h('label.f', h('span', tr('Instructions for every run')),
+      h('textarea', { rows: 3, value: field(c, 'instructions') || '', oninput: ev => setDraft(a.id, 'instructions', ev.target.value) })),
+    h('label.f', h('span', tr('Longest run (minutes)')), input('timeout', { type: 'number', min: 1, max: 30 })),
+    h('div.toolbar',
+      h('button.btn.primary', { onclick: () => act(async () => { await saveAgent(a, c); drawAgents(); }, tr('Saved')) }, icon('check'), tr('Save')),
+      drafts.has(a.id) && h('button.btn.ghost', { onclick: () => { drafts.delete(a.id); drawAgents(true); } }, tr('Cancel'))),
+    on && (tasks.length
+      ? h('div.toolbar',
+        h('select', { id: `run-now-${a.id}`, 'aria-label': tr('Task') }, tasks.map(t => h('option', { value: t.id }, t.title))),
+        h('button.btn', { disabled: !c.installed || !!c.running, onclick: () => act(() => runNow(a, document.getElementById(`run-now-${a.id}`).value)) }, icon('play'), tr('Run now')))
+      : h('p.muted', tr('No open task for {name}: give it one in Agents.', { name }), ' ', h('a', { href: '#/agenti' }, tr('Agents')))),
+    c.running && h('ul', runLine(c.running, a)),
+    runs.length > 0 && [h('p', h('b', tr('Last runs here'))), h('ul.muted', runs.map(r => runLine(r)))],
+  );
+  return h('div.agent-here', { style: ROW }, head, h('details', {
+    open: openAgents.has(a.id),
+    ontoggle: ev => { if (ev.target.open) openAgents.add(a.id); else openAgents.delete(a.id); },
+  }, h('summary.muted', tr('Settings and runs')), body));
+}
+
+// The card, made once and drawn again in place (asked every few seconds while it is on screen). force: drawn also
+// while the person is typing in it (a choice of theirs changed the form).
+const fillAgents = (...kids) => agentsEl?.replaceChildren(agentsEl.querySelector('h3'), ...kids.flat(Infinity).filter(k => k != null && typeof k !== 'boolean'));
+
+function drawAgents(force = false) {
+  if (!agentsEl) return;
+  const typing = agentsEl.contains(document.activeElement) && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+  if (typing && !force) return;
+  const s = runner;
+  if (!s) return fillAgents(h('p.muted', tr('Loading…')));
+  if (s.err) return fillAgents(h('p.err', s.err));
+  const mine = myAgentsHere();
+  const others = s.agents.filter(c => c.enabled && c.workspace !== S.data.workspace.id).length;
+  const err = s.error && (s.error.status === 401
+    ? tr('The app\'s token no longer works (revoked?): turn the agents off on this computer and on again.')
+    : s.error.status === 0 ? tr('The server cannot be reached now ({why}): trying again.', { why: s.error.message }) : s.error.message);
+  fillAgents(
+    h('p', tr('Your agents can start on {host} by themselves when a task of theirs is due: at its scheduled time, with Run now, or when it is marked to start by itself. Only while this app runs: with the computer off nothing starts, and a scheduled time that went by is recorded as skipped, not made up.', { host: hostName() })),
+    err && h('p.warn', err),
+    mine.length ? mine.map(agentRow) : h('p.muted', tr('You have no agents in this workspace.'), ' ', h('a', { href: '#/agenti' }, tr('Make one in Agents'))),
+    others > 0 && h('p.muted', trn(others, '1 agent of another workspace also runs here.', '{n} agents of other workspaces also run here.')),
+    s.enabled && s.looked && h('p.muted', tr('Last look for work: {when}.', { when: fmtTime(new Date(s.looked).toISOString()) })),
+    h('p.muted', mac()
+      ? tr('Each agent uses a token of its own made for this computer ("Organizer app on {host}"), kept in the system\'s keychain. The agents run while the app runs, also with its window closed (until you quit it with ⌘Q).', { host: hostName() })
+      : tr('Each agent uses a token of its own made for this computer ("Organizer app on {host}"), kept in the system\'s keychain. The agents run while the app is open.', { host: hostName() })),
+    s.log.length > 0 && h('details', h('summary.muted', tr('Activity')),
+      h('ul.muted', s.log.slice(-15).reverse().map(l => h('li', `${fmtTime(new Date(l.at).toISOString())} ${l.text}`)))),
+    h('div.toolbar',
+      mine.length > 0 && h('button.btn', { onclick: () => act(async () => { await importOld(); drawAgents(); }) }, icon('restore'), tr('Import the old settings')),
+      s.enabled && h('button.btn.ghost', { onclick: () => act(async () => { await runnerOff(); drawAgents(); }) }, tr('Turn off on this computer'))),
+  );
+}
+
+async function refreshAgents() {
+  const before = JSON.stringify(runner);
+  try { runner = await call('runner'); } catch (e) { runner = { err: e.message }; }
+  if (agentsEl?.isConnected && JSON.stringify(runner) !== before) drawAgents();
+}
+
+function agentsCard(card) {
+  if (!Array.isArray(S.data?.agents)) return null; // a server without agents (Node)
+  agentsEl ??= card('set-agents-here', tr('Agents on this computer'), []);
+  drawAgents();
+  refreshAgents();
+  agentsPolling ??= setInterval(() => {
+    if (agentsEl.isConnected) refreshAgents();
+    else { clearInterval(agentsPolling); agentsPolling = null; }
+  }, 3000);
+  return agentsEl;
 }
 
 // ---------- links ----------
