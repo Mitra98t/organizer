@@ -265,13 +265,24 @@ fn updates(app: &AppHandle) -> tauri::State<'_, Updates> {
     app.state::<Updates>()
 }
 
+/// Debug builds only: the manifests from another place (ORGANIZER_TEST_MANIFESTS=http://127.0.0.1:9000/, the
+/// channel's file name added), to try the dialog and the install against a local test release (native/AUDIT.md).
+/// Release builds always read GitHub's.
+fn test_manifest(channel: Channel) -> Option<Url> {
+    if !cfg!(debug_assertions) {
+        return None;
+    }
+    let base = Url::parse(&std::env::var("ORGANIZER_TEST_MANIFESTS").ok()?).ok()?;
+    base.join(channel.manifest().path_segments()?.next_back()?).ok()
+}
+
 /// The updater for the channel. On Android the manifest's entry is "android" (the release's universal APK): the
 /// plugin downloads and verifies it as on the desktop, the system installer installs it.
 fn updater(app: &AppHandle, channel: Channel) -> Result<tauri_plugin_updater::Updater, String> {
     use tauri_plugin_updater::UpdaterExt;
     let b = app
         .updater_builder()
-        .endpoints(vec![channel.manifest()])
+        .endpoints(vec![test_manifest(channel).unwrap_or_else(|| channel.manifest())])
         .map_err(|e| e.to_string())?
         .timeout(Duration::from_secs(60));
     #[cfg(target_os = "android")]
