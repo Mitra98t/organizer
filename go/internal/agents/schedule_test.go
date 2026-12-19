@@ -38,6 +38,9 @@ func TestDueReason(t *testing.T) {
 		{"every: not yet", task("schedule", every, "last_run_at", iso("2026-12-14 10:00")), "2026-12-14 10:20", ""},
 		{"every: due", task("schedule", every, "last_run_at", iso("2026-12-14 10:00")), "2026-12-14 10:30", "schedule"},
 		{"every: first, from its creation", task("schedule", every), "2026-12-01 08:31", "schedule"},
+		{"every: late, within half its period", task("schedule", every, "last_run_at", iso("2026-12-14 10:00")), "2026-12-14 10:44", "schedule"},
+		{"every: too late, not made up", task("schedule", every, "last_run_at", iso("2026-12-14 10:00")), "2026-12-14 10:50", ""},
+		{"every: hours off, its latest time just went by", task("schedule", every, "last_run_at", iso("2026-12-14 10:00")), "2026-12-14 15:02", "schedule"},
 		{"every: switched off", task("schedule", every, "active", int64(0)), "2026-12-14 10:30", ""},
 		{"daily: before the time", task("schedule", daily), "2026-12-14 09:00", ""},
 		{"daily: at the time", task("schedule", daily), "2026-12-14 09:31", "schedule"},
@@ -45,7 +48,7 @@ func TestDueReason(t *testing.T) {
 		{"daily: missed by more than an hour", task("schedule", daily), "2026-12-14 11:00", ""},
 		{"daily: not on Saturday", task("schedule", daily), "2026-12-19 09:31", ""},
 		{"running", task("run_now", iso("2026-12-14 10:05"), "last_run_at", iso("2026-12-14 10:00"), "last_status", "running"), "2026-12-14 10:10", ""},
-		{"running for too long: over", task("schedule", every, "last_run_at", iso("2026-12-14 10:00"), "last_status", "running"), "2026-12-14 10:45", "schedule"},
+		{"running for too long: over", task("schedule", every, "last_run_at", iso("2026-12-14 10:00"), "last_status", "running"), "2026-12-14 10:40", "schedule"},
 		{"run now", task("run_now", iso("2026-12-14 10:05"), "last_run_at", iso("2026-12-14 10:00")), "2026-12-14 10:06", "run_now"},
 		{"run now, already taken", task("run_now", iso("2026-12-14 09:00"), "last_run_at", iso("2026-12-14 10:00")), "2026-12-14 10:06", ""},
 		{"run now, switched off", task("schedule", every, "active", int64(0), "run_now", iso("2026-12-14 10:05")), "2026-12-14 10:06", "run_now"},
@@ -56,6 +59,37 @@ func TestDueReason(t *testing.T) {
 	} {
 		if got := DueReason(c.t, at(c.now)); got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+	// Missed: what went by without the owner's app, recorded as skipped and never made up.
+	for _, c := range []struct {
+		name  string
+		t     *db.Row
+		now   string
+		slot  string // "" = nothing missed
+		count int
+	}{
+		{"every: too late", task("schedule", every, "last_run_at", iso("2026-12-14 10:00")), "2026-12-14 10:50", "2026-12-14 10:30", 1},
+		{"every: off for hours", task("schedule", every, "last_run_at", iso("2026-12-14 10:00")), "2026-12-14 15:20", "2026-12-14 15:00", 10},
+		{"every: due now, not missed", task("schedule", every, "last_run_at", iso("2026-12-14 10:00")), "2026-12-14 10:31", "", 0},
+		{"every: not yet", task("schedule", every, "last_run_at", iso("2026-12-14 10:00")), "2026-12-14 10:20", "", 0},
+		{"daily: missed by more than an hour", task("schedule", daily, "created_at", iso("2026-12-14 08:00")), "2026-12-14 11:00", "2026-12-14 09:30", 1},
+		{"daily: made long ago, never run (a week counted at most)", task("schedule", daily), "2026-12-14 11:00", "2026-12-14 09:30", 6},
+		{"daily: off since Friday, Monday at noon", task("schedule", daily, "last_run_at", iso("2026-12-11 09:31")), "2026-12-14 12:00", "2026-12-14 09:30", 1},
+		{"daily: off for two working days", task("schedule", daily, "last_run_at", iso("2026-12-14 09:31")), "2026-12-16 12:00", "2026-12-16 09:30", 2},
+		{"daily: on time", task("schedule", daily), "2026-12-14 09:40", "", 0},
+		{"daily: already recorded", task("schedule", daily, "last_run_at", iso("2026-12-14 09:30"), "last_status", "skipped"), "2026-12-14 11:00", "", 0},
+		{"switched off", task("schedule", daily, "active", int64(0)), "2026-12-14 11:00", "", 0},
+		{"running", task("schedule", every, "last_run_at", iso("2026-12-14 10:00"), "last_status", "running"), "2026-12-14 10:20", "", 0},
+		{"Run now waiting: it runs anyway", task("schedule", daily, "run_now", iso("2026-12-14 10:50")), "2026-12-14 11:00", "", 0},
+		{"no schedule", task(), "2026-12-14 11:00", "", 0},
+	} {
+		slot, count, ok := Missed(c.t, at(c.now))
+		switch {
+		case c.slot == "" && ok:
+			t.Errorf("%s: missed %v ×%d, want nothing", c.name, slot, count)
+		case c.slot != "" && (!ok || !slot.Equal(at(c.slot)) || count != c.count):
+			t.Errorf("%s: %v ×%d (%v), want %s ×%d", c.name, slot, count, ok, c.slot, c.count)
 		}
 	}
 	// The next run, for showing it.

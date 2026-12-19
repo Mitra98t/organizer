@@ -40,6 +40,14 @@ var revoked []func(userID, tokenID int64)
 // with it and still runs (a stream) must end now, not when it next makes a request.
 func OnRevoke(fn func(userID, tokenID int64)) { revoked = append(revoked, fn) }
 
+// Revoked runs what ends with a token (OnRevoke) for one deleted elsewhere (an agent's token, revoked by its owner
+// in package agents).
+func Revoked(userID, tokenID int64) {
+	for _, fn := range revoked {
+		fn(userID, tokenID)
+	}
+}
+
 // Version is the app's version, from package.json (one source for the whole project, as in Node).
 func Version() string {
 	versionOnce.Do(func() {
@@ -145,9 +153,7 @@ func init() {
 			util.Fail(404, "Token not found")
 		}
 		access.Log(c.R, "token_revoked", access.Who{UserID: c.User.ID, Username: c.User.Username})
-		for _, fn := range revoked {
-			fn(c.User.ID, int64(id))
-		}
+		Revoked(c.User.ID, int64(id))
 		return nil
 	}, api.NoWS, api.Bound)
 }

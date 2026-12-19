@@ -12,6 +12,7 @@ import (
 	"organizer/internal/db"
 	"organizer/internal/events"
 	"organizer/internal/notify"
+	"organizer/internal/tokens"
 	"organizer/internal/util"
 )
 
@@ -41,6 +42,9 @@ func ownAgent(c *api.Ctx, id any) *Agent {
 func savePolicy(a *Agent) {
 	accounts.Acc.Exec("UPDATE users SET policy = ? WHERE id = ?", a.Policy.JSON(), a.ID)
 }
+
+// MAX_AGENT_TOKENS: an agent's tokens at most (one per place it runs from).
+const MAX_AGENT_TOKENS = 10
 
 func tokenName(ws *db.Row) string { return util.Slice16("agent · "+ws.Str("name"), 0, 60) }
 
@@ -184,7 +188,8 @@ func init() {
 		return nil
 	})
 
-	// A new token for the agent: the previous ones stop working (lost or leaked). Shown only now.
+	// A new token for the agent: the previous ones stop working (lost or leaked), all of them, the named ones too.
+	// Shown only now.
 	api.Route("POST", "/api/agents/:id/token", func(c *api.Ctx) any {
 		fromApp(c)
 		a := ownAgent(c, c.Params["id"])
@@ -194,6 +199,42 @@ func init() {
 		token := accounts.CreateAPIToken(a.ID, tokenName(ws), c.WS.ID)
 		access.Log(c.R, "token_created", access.Who{UserID: a.ID, Username: a.Username})
 		return map[string]any{"token": token.Get("token")}
+	})
+
+	// The agent's tokens, by name: one per place it runs from, so that a new one does not stop the others (the
+	// desktop app's runner makes "Organizer app on <host>" next to the token of the owner's own Claude Code setup),
+	// and each is revoked by itself. Bound to the workspace like every agent's token; shown only when made.
+	api.Route("GET", "/api/agents/:id/tokens", func(c *api.Ctx) any {
+		fromApp(c)
+		a := ownAgent(c, c.Params["id"])
+		return accounts.APITokensOf(a.ID, c.WS.ID)
+	})
+
+	api.Route("POST", "/api/agents/:id/tokens", func(c *api.Ctx) any {
+		fromApp(c)
+		a := ownAgent(c, c.Params["id"])
+		name := c.Body().Str("name", 60)
+		if name == "" {
+			util.Fail(400, `Give the token a name (e.g. "Organizer app on lab-pc")`)
+		}
+		if n := len(accounts.APITokensOf(a.ID, c.WS.ID)); n >= MAX_AGENT_TOKENS {
+			util.Fail(409, "This agent already has {n} tokens: revoke one first", map[string]any{"n": MAX_AGENT_TOKENS})
+		}
+		token := accounts.CreateAPIToken(a.ID, name, c.WS.ID)
+		access.Log(c.R, "token_created", access.Who{UserID: a.ID, Username: a.Username})
+		return map[string]any{"id": token.Get("id"), "name": name, "token": token.Get("token")}
+	})
+
+	api.Route("DELETE", "/api/agents/:id/tokens/:tid", func(c *api.Ctx) any {
+		fromApp(c)
+		a := ownAgent(c, c.Params["id"])
+		tid := util.Num(c.Params["tid"])
+		if tid != float64(int64(tid)) || accounts.RevokeAPITokens(a.ID, int64(tid)) == 0 {
+			util.Fail(404, "Token not found")
+		}
+		access.Log(c.R, "token_revoked", access.Who{UserID: a.ID, Username: a.Username})
+		tokens.Revoked(a.ID, int64(tid)) // what was opened with it (its MCP sessions) ends now
+		return nil
 	})
 
 	// What the agent did (its log), newest first: ?limit= (default 100, at most 500), ?before= (an id).

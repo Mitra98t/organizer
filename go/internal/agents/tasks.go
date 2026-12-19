@@ -1,6 +1,7 @@
 package agents
 
 import (
+	"fmt"
 	"math"
 	"strings"
 	"time"
@@ -475,6 +476,39 @@ func RunNow(w *db.WS, u *api.User, id any) {
 		util.Fail(403, "Only its board's owner and their agents run this task")
 	}
 	w.Exec("UPDATE agent_tasks SET run_now = ? WHERE id = ?", util.Now(), t.Get("id"))
+}
+
+// SkipMissed records, for the owner's scheduled tasks whose time went by while no runner of theirs was running
+// (Missed), one run "skipped" each: started at the missed time, with how many were missed. The task then waits for
+// its next time (last_run_at is the missed time). Only for their agents not paused, as DueWork. Called when a runner
+// looks for work: that it looks is what says the owner's app runs again. Returns how many it recorded.
+func SkipMissed(w *db.WS, ownerID int64, now time.Time, runner string) int {
+	agents := map[int64]bool{}
+	for _, a := range OfOwner(w.ID, ownerID) {
+		if !a.Paused {
+			agents[a.ID] = true
+		}
+	}
+	recorded := 0
+	for _, t := range w.All("SELECT "+taskCols+" FROM agent_tasks t WHERE t.owner_id = ? AND t.agent_id IS NOT NULL AND t.schedule IS NOT NULL AND t.status NOT IN ('done', 'cancelled') ORDER BY t.id", ownerID) {
+		if !agents[t.Int("agent_id")] {
+			continue
+		}
+		slot, count, ok := Missed(t, now)
+		if !ok {
+			continue
+		}
+		summary := "Not run: the owner's app was not running at " + slot.Format("2006-01-02 15:04")
+		if count > 1 {
+			summary += fmt.Sprintf(" (%d times missed since the last run, in the last week)", count)
+		}
+		at := util.ISO(slot)
+		w.Exec("INSERT INTO agent_task_runs (task_id, agent_id, status, reason, runner, started_at, ended_at, summary, started_by) VALUES (?, ?, 'skipped', 'schedule', ?, ?, ?, ?, ?)",
+			t.Get("id"), t.Get("agent_id"), util.Slice16(runner, 0, 80), at, util.Now(), summary, ownerID)
+		w.Exec("UPDATE agent_tasks SET last_run_at = ?, last_status = 'skipped' WHERE id = ?", at, t.Get("id"))
+		recorded++
+	}
+	return recorded
 }
 
 // DueWork are the runs due on the owner's board for their agents not paused (the runner's work): scheduled, asked

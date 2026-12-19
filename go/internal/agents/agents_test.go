@@ -2,8 +2,11 @@ package agents_test
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"organizer/internal/accounts"
 	"organizer/internal/agents"
@@ -549,8 +552,8 @@ func TestRunner(t *testing.T) {
 	if l := work.([]any); len(l) != 1 || l[0].(map[string]any)["task_id"] != once["id"] || l[0].(map[string]any)["reason"] != "auto" {
 		t.Errorf("work: %v", work)
 	}
-	// Made 15 minutes ago: due.
-	ws(t).Exec("UPDATE agent_tasks SET created_at = ? WHERE id = ?", "2020-01-01T00:00:00.000Z", task)
+	// Made 10 and a half minutes ago: due (its time went by 30 s ago).
+	ws(t).Exec("UPDATE agent_tasks SET created_at = ? WHERE id = ?", util.ISO(time.Now().Add(-10*time.Minute-30*time.Second)), task)
 	_, work = w.fede.JSON("GET", "/api/agents/runner/work", nil)
 	if len(work.([]any)) != 2 {
 		t.Errorf("work with the scheduled task due: %v", work)
@@ -591,6 +594,137 @@ func TestRunner(t *testing.T) {
 	_, work = w.fede.JSON("GET", "/api/agents/runner/work", nil)
 	if len(work.([]any)) != 0 {
 		t.Errorf("work of a paused agent: %v", work)
+	}
+}
+
+// A scheduled time that went by while the owner's app was not running is recorded as skipped when their runner looks
+// again, once, and not made up: the task waits for its next time.
+func TestRunnerSkipsMissedTimes(t *testing.T) {
+	w := newWorld(t)
+	fbID, _ := w.agent(t, w.fede, "fedebot", nil)
+	_, v := w.fede.Obj("POST", "/api/agent-tasks", map[string]any{"title": "count the stock", "agent_id": fbID,
+		"schedule": map[string]any{"kind": "every", "every": 10}})
+	task := v["id"]
+	// Made 18 minutes ago: its time was 8 minutes ago, more than half its period.
+	ws(t).Exec("UPDATE agent_tasks SET created_at = ? WHERE id = ?", util.ISO(time.Now().Add(-18*time.Minute)), task)
+	for i := 0; i < 2; i++ {
+		_, work := w.fede.JSON("GET", "/api/agents/runner/work?runner=lab-pc", nil)
+		if len(work.([]any)) != 0 {
+			t.Errorf("look %d: a missed time is not made up: %v", i, work)
+		}
+	}
+	_, view := w.fede.Obj("GET", fmt.Sprintf("/api/agent-tasks/%v", task), nil)
+	runs := view["runs"].([]any)
+	if len(runs) != 1 || view["last_status"] != "skipped" {
+		t.Fatalf("one skipped run: %v / %v", runs, view["last_status"])
+	}
+	r := runs[0].(map[string]any)
+	if r["status"] != "skipped" || r["runner"] != "lab-pc" || r["ended_at"] == nil || !strings.Contains(r["summary"].(string), "not running") {
+		t.Errorf("the skipped run: %v", r)
+	}
+	// Its next time comes as usual: 10 minutes after the missed one.
+	ws(t).Exec("UPDATE agent_tasks SET last_run_at = ? WHERE id = ?", util.ISO(time.Now().Add(-10*time.Minute-20*time.Second)), task)
+	_, work := w.fede.JSON("GET", "/api/agents/runner/work", nil)
+	if l := work.([]any); len(l) != 1 || l[0].(map[string]any)["reason"] != "schedule" {
+		t.Errorf("the next time: %v", work)
+	}
+	// A paused agent's missed times are not recorded while it is paused.
+	ws(t).Exec("UPDATE agent_tasks SET last_run_at = ? WHERE id = ?", util.ISO(time.Now().Add(-18*time.Minute)), task)
+	w.fede.JSON("PATCH", fmt.Sprintf("/api/agents/%d", fbID), map[string]any{"paused": true})
+	w.fede.JSON("GET", "/api/agents/runner/work", nil)
+	_, view = w.fede.Obj("GET", fmt.Sprintf("/api/agent-tasks/%v", task), nil)
+	if n := len(view["runs"].([]any)); n != 1 {
+		t.Errorf("paused: %d runs", n)
+	}
+}
+
+// The runner works in the app's Rust side with a token of the owner's: the runner's routes take it, an agent's
+// token gets 403.
+func TestRunnerWithAPersonToken(t *testing.T) {
+	w := newWorld(t)
+	fbID, bot := w.agent(t, w.fede, "fedebot", nil)
+	_, v := w.fede.Obj("POST", "/api/agent-tasks", map[string]any{"title": "say hello", "agent_id": fbID, "auto": true})
+	_, tk := w.fede.Obj("POST", "/api/tokens", map[string]any{"name": "Organizer app on lab-pc"})
+	app := w.s.WithToken(tk["token"].(string))
+	_, work := app.JSON("GET", "/api/agents/runner/work?tz=Europe/Rome&runner=lab-pc", nil, map[string]string{"X-Workspace": "1"})
+	if l, _ := work.([]any); len(l) != 1 {
+		t.Fatalf("work with the token: %v", work)
+	}
+	st, run := app.Obj("POST", "/api/agents/runner/claim", map[string]any{"task_id": v["id"], "runner": "lab-pc"})
+	if st != 200 || run["reason"] != "auto" {
+		t.Fatalf("claim with the token: %d %v", st, run)
+	}
+	expect(t, "step with the token", status(t, app, "POST", "/api/agents/runner/steps", map[string]any{"run_id": run["run_id"], "kind": "say", "text": "hello"}), 204)
+	expect(t, "end with the token", status(t, app, "POST", "/api/agents/runner/end", map[string]any{"run_id": run["run_id"], "status": "ok"}), 204)
+	expect(t, "an agent looks for work", status(t, bot, "GET", "/api/agents/runner/work", nil), 403)
+	expect(t, "an agent claims", status(t, bot, "POST", "/api/agents/runner/claim", map[string]any{"task_id": v["id"]}), 403)
+	// Its agents' tokens are still made from the app only.
+	expect(t, "a named token with a token", status(t, app, "POST", fmt.Sprintf("/api/agents/%d/tokens", fbID), map[string]any{"name": "x"}), 403)
+}
+
+// An agent's named tokens: one per place it runs from, made without stopping the others, revoked one by one. The old
+// "new token" still replaces them all.
+func TestAgentNamedTokens(t *testing.T) {
+	w := newWorld(t)
+	fbID, first := w.agent(t, w.fede, "fedebot", nil)
+	path := fmt.Sprintf("/api/agents/%d/tokens", fbID)
+	expect(t, "no name", status(t, w.fede, "POST", path, map[string]any{}), 400)
+	expect(t, "someone else's agent", status(t, w.marco, "POST", path, map[string]any{"name": "x"}), 403)
+	st, named := w.fede.Obj("POST", path, map[string]any{"name": "Organizer app on lab-pc"})
+	if st != 200 || named["name"] != "Organizer app on lab-pc" || !strings.HasPrefix(named["token"].(string), "org_") {
+		t.Fatalf("named token: %d %v", st, named)
+	}
+	runner := w.s.WithToken(named["token"].(string))
+	expect(t, "the first token still works", status(t, first, "GET", "/api/me", nil), 200)
+	expect(t, "the named one works", status(t, runner, "GET", "/api/me", nil), 200)
+	_, list := w.fede.JSON("GET", path, nil)
+	if l := list.([]any); len(l) != 2 {
+		t.Errorf("two tokens: %v", list)
+	}
+	expect(t, "marco lists", status(t, w.marco, "GET", path, nil), 403)
+	expect(t, "revoke an unknown one", status(t, w.fede, "DELETE", path+"/99999", nil), 404)
+	expect(t, "revoke the named one", status(t, w.fede, "DELETE", fmt.Sprintf("%s/%v", path, named["id"]), nil), 204)
+	expect(t, "the named one is revoked", status(t, runner, "GET", "/api/me", nil), 401)
+	expect(t, "the first one still works", status(t, first, "GET", "/api/me", nil), 200)
+	// At most MAX_AGENT_TOKENS.
+	for i := 1; i < agents.MAX_AGENT_TOKENS; i++ {
+		expect(t, "another", status(t, w.fede, "POST", path, map[string]any{"name": fmt.Sprintf("computer %d", i)}), 200)
+	}
+	expect(t, "one too many", status(t, w.fede, "POST", path, map[string]any{"name": "one too many"}), 409)
+	// "New token" (lost or leaked): every previous one stops.
+	_, renewed := w.fede.Obj("POST", fmt.Sprintf("/api/agents/%d/token", fbID), nil)
+	expect(t, "the first after a new token", status(t, first, "GET", "/api/me", nil), 401)
+	expect(t, "the new one", status(t, w.s.WithToken(renewed["token"].(string)), "GET", "/api/me", nil), 200)
+	_, list = w.fede.JSON("GET", path, nil)
+	if l := list.([]any); len(l) != 1 {
+		t.Errorf("one token after a new one: %v", list)
+	}
+}
+
+// What the migration of 0.34 left for the desktop app's runner: each owner gets their own agents of the workspace.
+func TestRunnerImport(t *testing.T) {
+	w := newWorld(t)
+	_, empty := w.fede.Obj("GET", "/api/agents/runner/import", nil)
+	if l := empty["agents"].([]any); len(l) != 0 {
+		t.Errorf("no file: %v", empty)
+	}
+	fbID, _ := w.agent(t, w.fede, "fedebot", nil)
+	mbID, _ := w.agent(t, w.marco, "marcobot", nil)
+	file := fmt.Sprintf(`{"version": 1, "agents": [
+  {"id": %d, "workspace_id": 1, "username": "fedebot", "owner_id": %d, "vendor": "claude", "dirs": ["/Users/someone/projects/boards"], "programs": ["kicad-cli"], "model": "opus"},
+  {"id": %d, "workspace_id": 1, "username": "marcobot", "owner_id": %d, "vendor": "codex", "dirs": []},
+  {"id": 99999, "workspace_id": 1, "username": "gone", "owner_id": %d, "vendor": "claude"}]}`, fbID, w.fedeID, mbID, w.marcoID, w.fedeID)
+	if err := os.WriteFile(filepath.Join(w.s.Dir, accounts.RunnerImport), []byte(file), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, mine := w.fede.Obj("GET", "/api/agents/runner/import", nil)
+	l := mine["agents"].([]any)
+	if len(l) != 1 || l[0].(map[string]any)["username"] != "fedebot" || l[0].(map[string]any)["model"] != "opus" {
+		t.Errorf("fede's: %v", mine)
+	}
+	_, his := w.marco.Obj("GET", "/api/agents/runner/import", nil)
+	if l := his["agents"].([]any); len(l) != 1 || l[0].(map[string]any)["username"] != "marcobot" {
+		t.Errorf("marco's: %v", his)
 	}
 }
 
