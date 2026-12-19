@@ -282,15 +282,12 @@ enum Conn {
 }
 
 /// Keeps a stream of events open until stop: on_event(type, data) for each one, false ends it. path() is asked at
-/// each connection (the folders may have changed); None ends it. optional: a server without that stream (404, an
-/// older one) is left alone.
-#[allow(clippy::too_many_arguments)]
+/// each connection (the folders may have changed); None ends it.
 async fn listen(
     api: &Api,
     path: impl Fn() -> Option<String>,
     ws: Option<i64>,
     stop: &CancellationToken,
-    optional: bool,
     mut on_state: impl FnMut(Conn),
     mut on_event: impl FnMut(&str, Value) -> bool,
 ) {
@@ -316,9 +313,6 @@ async fn listen(
             }
             Ok(Ok(r)) => {
                 let e = error_of(r).await;
-                if optional && e.status == 404 {
-                    return;
-                }
                 on_state(Conn::Refused(e.status, e.message));
                 wait = REFUSED_WAIT; // refused: not in a hurry to ask again
             }
@@ -708,7 +702,7 @@ impl Sharing {
                 _ => true,
             }
         };
-        listen(&api, path, Some(ws), &stop, false, on_state, on_event).await;
+        listen(&api, path, Some(ws), &stop, on_state, on_event).await;
         let mut inner = self.inner.lock().unwrap();
         if let Some(live) = inner.live.get_mut(&server) {
             if live.streams.get(&ws).is_some_and(|s| s.generation == generation) {
@@ -840,7 +834,7 @@ impl Sharing {
             }
             true
         };
-        listen(&api, || Some(path.clone()), None, &stop, true, on_state, on_event).await;
+        listen(&api, || Some(path.clone()), None, &stop, on_state, on_event).await;
     }
 
     /// One window at a time: a new request while it is open replaces the one it was opened for (the system's dialog

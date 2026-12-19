@@ -48,7 +48,7 @@ pub struct Settings {
     /// The working folder (the home folder when empty) and the others it may use.
     pub folder: String,
     pub extra_folders: Vec<String>,
-    /// Instructions added to every run's prompt (the 0.34 bot's own, when imported).
+    /// Instructions added to every run's prompt.
     pub instructions: String,
 }
 

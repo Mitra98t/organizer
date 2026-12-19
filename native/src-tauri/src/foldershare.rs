@@ -1,6 +1,5 @@
 // The files of a connected folder, as this computer gives them to Organizer: the answers to the server's requests
-// (go/internal/folders/PROTOCOL.md). A port of the CLI of 0.35 (its foldershare.js), with the same rules, so a folder
-// served by the app or by that CLI shows and accepts the same things. computer.rs carries the requests and the answers.
+// (go/internal/folders/PROTOCOL.md). computer.rs carries the requests and the answers.
 //
 // What leaves this computer is decided here, whatever the server asks: only what is really inside the folder (links
 // followed and checked), no hidden nor system files, and no request can overwrite, rename or delete anything. A new
@@ -73,7 +72,7 @@ impl From<io::Error> for Problem {
     }
 }
 
-/// The CLI's CODES: ENOENT, EACCES/EPERM, ENOTDIR, EISDIR, EROFS, ENOSPC/EDQUOT; anything else is "failed".
+/// The protocol's codes for ENOENT, EACCES/EPERM, ENOTDIR, EISDIR, EROFS, ENOSPC/EDQUOT; anything else is "failed".
 pub fn code_of(e: &io::Error) -> &'static str {
     use io::ErrorKind::*;
     match e.kind() {
@@ -222,7 +221,7 @@ fn par_map<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> 
         .collect()
 }
 
-/// The order of the names as the CLI gives it (localeCompare with numeric: true), near enough: case and accents
+/// The order of the names (localeCompare with numeric: true, near enough): case and accents
 /// matter only to break ties, digits compare as numbers ("v2" before "v10"), punctuation before digits before
 /// letters.
 pub fn natural(a: &str, b: &str) -> Ordering {
@@ -399,7 +398,7 @@ pub fn bad_name(n: &str) -> bool {
     n.is_empty() || n.contains(['\\', '/', '\0']) || (cfg!(windows) && n.contains(':')) || hidden(n)
 }
 
-/// Node's path.extname for a name that does not start with a dot: from the last dot ("a.tar.gz" → ".gz").
+/// The extension of a name that does not start with a dot: from the last dot ("a.tar.gz" → ".gz").
 pub fn extname(name: &str) -> &str {
     match name.rfind('.') {
         Some(i) if i > 0 => &name[i..],

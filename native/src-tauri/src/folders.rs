@@ -137,7 +137,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn hides_like_the_cli() {
+    fn hides_hidden_and_system_files() {
         for n in [
             ".DS_Store",
             ".git",

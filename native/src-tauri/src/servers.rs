@@ -122,7 +122,7 @@ struct InfoJson {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Info {
     pub version: String,
-    /// The oldest app it works with (the Go server; None from the others): an older app asks to be updated.
+    /// The oldest app it works with: an older app asks to be updated.
     pub min_app: Option<String>,
 }
 

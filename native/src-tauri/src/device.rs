@@ -29,8 +29,6 @@ pub enum Status {
     Known(String),
     /// none (unknown to the server) or revoked: of no use any more.
     Gone,
-    /// The server has no approved devices (404: an older server, or the Node one): nothing to do.
-    NoDevices,
 }
 
 /// The secret's store of this computer or phone (the keychain), by the server's origin.
@@ -54,8 +52,8 @@ pub trait Jar {
 /// The server's two pairing requests.
 pub trait Pairing {
     fn state(&self, secret: &str) -> Result<Status, String>;
-    /// A new device: its secret (None: the server has no approved devices).
-    fn hello(&self) -> Result<Option<String>, String>;
+    /// A new device: its secret.
+    fn hello(&self) -> Result<String, String>;
 }
 
 /// What ensure() did, for the log and the tests.
@@ -67,7 +65,7 @@ pub enum Outcome {
     Restored,
     /// A new device: hello gave its secret.
     New,
-    /// Nothing to do: the server has no approved devices, or there is no secret and the server cannot be asked.
+    /// Nothing to do: there is no secret and the server cannot be asked.
     Nothing,
 }
 
@@ -87,7 +85,7 @@ pub fn ensure(
     if let Some(w) = &web {
         let usable = match pairing.map(|p| p.state(w)) {
             Some(Ok(Status::Gone)) => false,
-            // Known, a server without devices, a server that does not answer now, or not asked (offline).
+            // Known, a server that does not answer now, or not asked (offline).
             _ => true,
         };
         if usable {
@@ -117,9 +115,7 @@ pub fn ensure(
         secrets.delete(&origin)?;
     }
     // None left: a new device.
-    let Some(secret) = pairing.hello()? else {
-        return Ok(Outcome::Nothing);
-    };
+    let secret = pairing.hello()?;
     jar.set(base, &secret)?;
     secrets.set(&origin, &secret)?;
     Ok(Outcome::New)
@@ -180,10 +176,8 @@ impl Pairing for Remote {
             .header("Cookie", format!("{COOKIE}={secret}"))
             .call()
             .map_err(|e| e.to_string())?;
-        match res.status().as_u16() {
-            200 => {}
-            404 => return Ok(Status::NoDevices),
-            s => return Err(format!("HTTP {s} on api/devices/state")),
+        if res.status() != 200 {
+            return Err(format!("HTTP {} on api/devices/state", res.status().as_u16()));
         }
         let st: State = res.body_mut().read_json().map_err(|e| e.to_string())?;
         Ok(match st.status.as_str() {
@@ -192,17 +186,15 @@ impl Pairing for Remote {
         })
     }
 
-    fn hello(&self) -> Result<Option<String>, String> {
+    fn hello(&self) -> Result<String, String> {
         let res = agent()
             .post(self.url("api/devices/hello")?.as_str())
             .header("X-Requested-With", "organizer")
             .header(APP_HEADER, crate::VERSION)
             .send_json(serde_json::json!({ "name": self.name, "platform": self.platform }))
             .map_err(|e| e.to_string())?;
-        match res.status().as_u16() {
-            200 => {}
-            404 => return Ok(None),
-            s => return Err(format!("HTTP {s} on api/devices/hello")),
+        if res.status() != 200 {
+            return Err(format!("HTTP {} on api/devices/hello", res.status().as_u16()));
         }
         let secret = res
             .headers()
@@ -210,9 +202,7 @@ impl Pairing for Remote {
             .iter()
             .filter_map(|v| v.to_str().ok())
             .find_map(cookie_value);
-        secret
-            .map(Some)
-            .ok_or_else(|| "hello gave no device cookie".to_string())
+        secret.ok_or_else(|| "hello gave no device cookie".to_string())
     }
 }
 
@@ -399,9 +389,9 @@ mod tests {
             }
             Ok(self.known.get(s).cloned().unwrap_or(Status::Gone))
         }
-        fn hello(&self) -> Result<Option<String>, String> {
+        fn hello(&self) -> Result<String, String> {
             *self.hellos.borrow_mut() += 1;
-            Ok(Some(format!("new-{}", self.hellos.borrow())))
+            Ok(format!("new-{}", self.hellos.borrow()))
         }
     }
 
@@ -474,14 +464,13 @@ mod tests {
     }
 
     #[test]
-    fn a_server_down_or_without_devices_changes_nothing() {
+    fn a_server_down_changes_nothing() {
         let (k, j) = (FakeSecrets::default(), FakeJar::default());
         k.set(ORIGIN, "abc").unwrap();
         let mut s = FakeServer::new(&[]);
         s.down = true;
         assert_eq!(ensure(&base(), &k, &j, Some(&s)).unwrap(), Outcome::Restored);
         assert_eq!(k.get(ORIGIN).unwrap().as_deref(), Some("abc")); // not deleted for a failed request
-        let s = FakeServer::new(&[("abc", Status::NoDevices)]);
         assert_eq!(ensure(&base(), &k, &j, Some(&s)).unwrap(), Outcome::Kept);
         assert_eq!(*s.hellos.borrow(), 0);
     }
