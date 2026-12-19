@@ -1,0 +1,422 @@
+{
+ "input": {
+  "bytes": [
+   [
+    "Y2Fm6A==",
+    "text/html; charset=iso-8859-1"
+   ],
+   [
+    "PG1ldGEgY2hhcnNldD0id2luZG93cy0xMjUxIj7P8Og=",
+    ""
+   ],
+   [
+    "77u/b2sg4oJhIP8g8J+Y",
+    "text/html"
+   ],
+   [
+    "eA==",
+    "text/html; charset=bogus-1"
+   ],
+   [
+    "PG1ldGEgY2hhcnNldD1zaGlmdF9qaXM+k/qWew==",
+    ""
+   ],
+   [
+    "//5oAGkA",
+    "text/html; charset=utf-16le"
+   ]
+  ],
+  "css": [
+   "a{min-height:calc(100vh - 2.5svh);width:10vmin}.b{position :fixed}.c{position:-webkit-sticky}",
+   "@import \"x.css\"; a{background:url('../i.png')} b{background:url(data:image/png;base64,AA)}",
+   ".x{height:33.335vh;top:-.5dvh;left:1.005vmax;w:0.001vh} .y{background:url( \"img/a b.png\" ) , url(#m)}",
+   "@import 'theme.css' screen; .z{width:expression(alert(1));height:100VH;position: STICKY}",
+   ".q{background:url( 'unterminated )}"
+  ],
+  "pages": [
+   [
+    "\u003c!doctype html\u003e\u003chtml\u003e\u003chead\u003e\u003ctitle\u003eBoard X\u003c/title\u003e\n\u003clink rel=\"stylesheet\" href=\"/s.css\"\u003e\u003cscript\u003ealert(1)\u003c/script\u003e\u003cscript src=\"/app.js\"\u003e\u003c/script\u003e\n\u003cmeta http-equiv=\"refresh\" content=\"0;url=/elsewhere\"\u003e\u003cbase href=\"https://evil.example/\"\u003e\u003c/head\u003e\n\u003cbody onload=\"steal()\"\u003e\u003ch1 style=\"height:50vh\"\u003eBoard X\u003c/h1\u003e\u003ca href=\"javascript:alert(1)\"\u003ebad\u003c/a\u003e \u003ca href=\"/next\"\u003enext\u003c/a\u003e\n\u003cimg data-src=\"/i.png\" src=\"data:image/gif;base64,R0lGOD\" loading=\"lazy\"\u003e\u003ciframe src=\"/x\"\u003e\u003c/iframe\u003e\u003cobject data=\"/y\"\u003e\u003c/object\u003e\n\u003cp\u003ev1\u003c/p\u003e\u003c/body\u003e\u003c/html\u003e",
+    "https://shop.example/board",
+    {
+     "https://shop.example/s.css": ".a{height:100vh;background:url(bg.png)}\u003c/style\u003e\u003cscript\u003ex\u003c/script\u003e"
+    },
+    ""
+   ],
+   [
+    "\u003chtml\u003e\u003chead\u003e\u003ctitle\u003eRotary encoder EC11 - Shop\u003c/title\u003e\n    \u003cmeta property=\"og:title\" content=\"Rotary encoder EC11, 20 detents\"\u003e\n    \u003cmeta property=\"og:image\" content=\"//img.shop.example/ec11.jpg\"\u003e\n    \u003cmeta property=\"og:site_name\" content=\"Shop\"\u003e\n    \u003cscript type=\"application/ld+json\"\u003e{\"@context\":\"https://schema.org\",\"@type\":\"Product\",\"name\":\"Encoder EC11 \u003c20 detents\u003e\",\n      \"image\":[\"https://img.shop.example/ec11-side.jpg\"],\"offers\":{\"@type\":\"Offer\",\"price\":\"1.20\",\"priceCurrency\":\"EUR\"}}\u003c/script\u003e\n    \u003cscript\u003ewindow.app = 1\u003c/script\u003e\u003c/head\u003e\n    \u003cbody\u003e\u003cnoscript\u003eYour browser does not support JavaScript!\u003c/noscript\u003e\u003cdiv id=\"root\"\u003e\u003c/div\u003e\n    \u003cfooter\u003eHelp · Returns · Privacy\u003c/footer\u003e\u003c/body\u003e\u003c/html\u003e",
+    "https://www.shop.example/item/42.html",
+    {},
+    "2026-11-19T12:05:00.000Z"
+   ],
+   [
+    "\u003chtml\u003e\u003cbody\u003e\u003cnoscript\u003eEnable JavaScript for comments\u003c/noscript\u003e\u003ch1\u003eDatasheet notes\u003c/h1\u003e\n    \u003cp\u003eThe EC11 has 20 detents and a push switch. The EC11 has 20 detents and a push switch. The EC11 has 20 detents and a push switch. The EC11 has 20 detents and a push switch. The EC11 has 20 detents and a push switch. The EC11 has 20 detents and a push switch. The EC11 has 20 detents and a push switch. The EC11 has 20 detents and a push switch. The EC11 has 20 detents and a push switch. The EC11 has 20 detents and a push switch. The EC11 has 20 detents and a push switch. The EC11 has 20 detents and a push switch. The EC11 has 20 detents and a push switch. The EC11 has 20 detents and a push switch. The EC11 has 20 detents and a push switch. The EC11 has 20 detents and a push switch. The EC11 has 20 detents and a push switch. The EC11 has 20 detents and a push switch. The EC11 has 20 detents and a push switch. The EC11 has 20 detents and a push switch. \u003c/p\u003e\u003cimg src=\"a.png\"\u003e\u003cimg src=\"b.png\"\u003e\u003cimg src=\"c.png\"\u003e\u003c/body\u003e\u003c/html\u003e",
+    "https://blog.example/ec11",
+    {},
+    ""
+   ],
+   [
+    "\u003cHTML\u003e\u003cHEAD\u003e\u003cMETA CHARSET=\"iso-8859-1\"\u003e\u003cmeta name=\"Referrer\" content=\"unsafe-url\"\u003e\u003cLINK REL=\"icon\" HREF=\"/f.ico\"\u003e\n\u003clink rel=\"alternate stylesheet\" href=\"/alt.css\"\u003e\u003clink rel=\"stylesheet\" media=\"print\" href=\"p.css?a=1\u0026amp;b=2\"\u003e\u003c/HEAD\u003e\n\u003cBODY ONCLICK='x()'\u003e\u003cIFRAME src=x\u003ea\u003ciframe\u003eb\u003c/IFRAME\u003ec\u003c/iframe\u003e\u003cFrameset\u003e\u003cframe src=a\u003e\u003c/FRAMESET\u003e\n\u003cimg src=\"spacer.gif\" data-lazy-src=\"/big.jpg\" data-srcset=\"/big.jpg 1x, /big2.jpg 2x\" loading=lazy\u003e\n\u003cform action=\"javascript:void(0)\" formaction='  javascript:x'\u003e\u003csvg\u003e\u003ca xlink:href=\"javascript:y\"\u003ez\u003c/a\u003e\u003c/svg\u003e\n\u003cdiv style=\"top:10vh;position:fixed\"\u003e$\u0026amp;\u003c/div\u003e\u003cimg data-src=\"/x-$\u0026-$1.png\" src=\"\"\u003e\u003c!-- comment \u003cscript\u003e --\u003e\n\u003cstyle\u003e.a{height:20vh}\u003c/style\u003e\u003cstyle data-x\u003e.b{position:sticky}\u003c/style\u003e\u003cembed src=x\u003e\u003cnoembed\u003en\u003c/noembed\u003e\u003cportal src=p\u003e\u003c/portal\u003e\n\u003c/BODY\u003e\u003c/HTML\u003e",
+    "https://legacy.example/dir/page.php?id=3",
+    {},
+    ""
+   ],
+   [
+    "plain text without tags",
+    "about:blank",
+    {},
+    ""
+   ],
+   [
+    "\u003cp\u003eshort\u003c/p\u003e\u003cnoscript\u003eplease enable JS\u003c/noscript\u003e",
+    "https://ex.example",
+    {},
+    ""
+   ],
+   [
+    "\u003chtml\u003e\u003chead\u003e\u003cmeta property=\"og:description\" content=\"A \u0026amp; B \u0026lt;ok\u0026gt;\"\u003e\u003cmeta name=\"description\" content=\"second\"\u003e\n\u003cscript type='application/ld+json'\u003e[{\"@graph\":[{\"name\":\"Kit\",\"image\":{\"url\":\"/k.png\"},\"offers\":[{\"lowPrice\":3,\"highPrice\":5,\"priceCurrency\":\"USD\"}]}]}]\u003c/script\u003e\n\u003cmeta property=\"product:price:currency\" content=\"EUR\"\u003e\u003c/head\u003e\u003cbody\u003e\u003c/body\u003e\u003c/html\u003e",
+    "https://www.kits.example/k",
+    {},
+    ""
+   ],
+   [
+    "\u003cbody\u003e\u003ctemplate data-ld\u003e{\"@type\":[\"Thing\",\"Product\"],\"name\":{\"x\":1},\"offers\":\"cheap\"}\u003c/template\u003e\u003c/body\u003e",
+    "http://[::1]:8080/p",
+    {},
+    ""
+   ]
+  ],
+  "urls": [
+   [
+    "http://a/^|{}`\"\u003c\u003e!$()*[]@x y",
+    null
+   ],
+   [
+    "HTTP://ExAmple.COM:80",
+    null
+   ],
+   [
+    "http://0x7f.1/",
+    null
+   ],
+   [
+    "http://2130706433",
+    null
+   ],
+   [
+    "http://[::ffff:1.2.3.4]/",
+    null
+   ],
+   [
+    "data:text/x,a b?c d#e f",
+    null
+   ],
+   [
+    "/s.css",
+    "about:blank"
+   ],
+   [
+    "#x",
+    "about:blank"
+   ],
+   [
+    "mailto:A B",
+    null
+   ],
+   [
+    "http://a/b/../c/./d/..",
+    null
+   ],
+   [
+    "http://user:p@ss@h/",
+    null
+   ],
+   [
+    "//cdn.example/x.css",
+    "https://site.example/a/b"
+   ],
+   [
+    "http://münchen.de/",
+    null
+   ],
+   [
+    "http://a/?q=a b'c\"",
+    null
+   ],
+   [
+    "javascript:alert(1)",
+    null
+   ],
+   [
+    "  http://a/\tb\n",
+    null
+   ],
+   [
+    "http://a/%2e%2E/x",
+    null
+   ],
+   [
+    "http://a:65536/",
+    null
+   ],
+   [
+    "http://a b/",
+    null
+   ],
+   [
+    "http://a%41/",
+    null
+   ],
+   [
+    "foo://Host/x",
+    null
+   ],
+   [
+    "http://[::1]:8080/",
+    null
+   ],
+   [
+    "http://1.2.3/",
+    null
+   ],
+   [
+    "http://999999999999/",
+    null
+   ],
+   [
+    "http://a.b.0x1g/",
+    null
+   ],
+   [
+    "img/bg.png",
+    "https://shop.example/css/s.css"
+   ],
+   [
+    "../i.png",
+    "https://s.example/css/m.css"
+   ],
+   [
+    "?page=2",
+    "https://s.example/list?page=1#top"
+   ],
+   [
+    "#frag",
+    "https://s.example/a?b"
+   ],
+   [
+    "",
+    "https://s.example/a?b#c"
+   ],
+   [
+    "https:other.example/x",
+    "https://s.example/"
+   ],
+   [
+    "http:/x",
+    "https://s.example/a/b"
+   ],
+   [
+    "\\\\cdn.example\\x",
+    "https://s.example/"
+   ],
+   [
+    "file:///etc/passwd",
+    null
+   ],
+   [
+    "https://s.example:443/x",
+    null
+   ],
+   [
+    "https://s.example:0443/x",
+    null
+   ],
+   [
+    "ws://s.example:80/",
+    null
+   ],
+   [
+    "https://[2001:DB8:0:0:1:0:0:1]/",
+    null
+   ],
+   [
+    "https://[1:0:0:2:0:0:0:3]/",
+    null
+   ],
+   [
+    "https://xn--mnchen-3ya.de/",
+    null
+   ],
+   [
+    "https://EXAMPLE.com./a",
+    null
+   ],
+   [
+    "https://s.example/%7euser/ä",
+    null
+   ],
+   [
+    "https://s.example/a#b c\"",
+    null
+   ],
+   [
+    "//",
+    "https://s.example/"
+   ],
+   [
+    "///x",
+    "https://s.example/"
+   ],
+   [
+    "x:",
+    null
+   ],
+   [
+    "https://",
+    null
+   ],
+   [
+    "https://0/",
+    null
+   ],
+   [
+    "https://0x/",
+    null
+   ],
+   [
+    "https://08/",
+    null
+   ],
+   [
+    "https://1.2.3.4.5/",
+    null
+   ],
+   [
+    "https://256.1/",
+    null
+   ],
+   [
+    "blob:https://s.example/uuid",
+    null
+   ],
+   [
+    "https://a.example/b/c/../../../d",
+    null
+   ],
+   [
+    "https://s.example/a/./b/.",
+    null
+   ]
+  ]
+ },
+ "out": {
+  "urls": [
+   "http://a/^|%7B%7D%60%22%3C%3E!$()*[]@x%20y",
+   "http://example.com/",
+   "http://127.0.0.1/",
+   "http://127.0.0.1/",
+   "http://[::ffff:102:304]/",
+   "data:text/x,a b?c%20d#e%20f",
+   null,
+   "about:blank#x",
+   "mailto:A B",
+   "http://a/c/",
+   "http://user:p%40ss@h/",
+   "https://cdn.example/x.css",
+   "http://xn--mnchen-3ya.de/",
+   "http://a/?q=a%20b%27c%22",
+   "javascript:alert(1)",
+   "http://a/b",
+   "http://a/x",
+   null,
+   null,
+   "http://aa/",
+   "foo://Host/x",
+   "http://[::1]:8080/",
+   "http://1.2.0.3/",
+   null,
+   "http://a.b.0x1g/",
+   "https://shop.example/css/img/bg.png",
+   "https://s.example/i.png",
+   "https://s.example/list?page=2",
+   "https://s.example/a?b#frag",
+   "https://s.example/a?b",
+   "https://s.example/other.example/x",
+   "http://x/",
+   "https://cdn.example/x",
+   "file:///etc/passwd",
+   "https://s.example/x",
+   "https://s.example/x",
+   "ws://s.example/",
+   "https://[2001:db8::1:0:0:1]/",
+   "https://[1:0:0:2::3]/",
+   "https://xn--mnchen-3ya.de/",
+   "https://example.com./a",
+   "https://s.example/%7euser/%C3%A4",
+   "https://s.example/a#b%20c%22",
+   null,
+   "https://x/",
+   "x:",
+   null,
+   "https://0.0.0.0/",
+   "https://0.0.0.0/",
+   null,
+   null,
+   null,
+   "blob:https://s.example/uuid",
+   "https://a.example/d",
+   "https://s.example/a/b/"
+  ],
+  "clean": [
+   "<!doctype html><html><head><meta charset=\"utf-8\"><base href=\"https://shop.example/board\"><meta name=\"referrer\" content=\"no-referrer\"><meta name=\"organizer-page\" content=\"https://shop.example/board\"><title>Board X</title>\n<style data-href=\"https://shop.example/s.css\">.a{height:900px;background:url(\"https://shop.example/bg.png\")}<\\/style><script>x</script></style>\n</head>\n<body><h1 style=\"height:450px\">Board X</h1><a href=\"#\">bad</a> <a href=\"/next\">next</a>\n<img data-src=\"/i.png\" src=\"/i.png\">\n<p>v1</p></body></html>",
+   "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><base href=\"https://www.shop.example/item/42.html\"><meta name=\"referrer\" content=\"no-referrer\"><meta name=\"organizer-page\" content=\"https://www.shop.example/item/42.html\" data-saved=\"2026-11-19T12:05:00.000Z\"><title>Rotary encoder EC11 - Shop</title>\n    <meta property=\"og:title\" content=\"Rotary encoder EC11, 20 detents\">\n    <meta property=\"og:image\" content=\"//img.shop.example/ec11.jpg\">\n    <meta property=\"og:site_name\" content=\"Shop\">\n    <template data-ld>{\"@context\":\"https://schema.org\",\"@type\":\"Product\",\"name\":\"Encoder EC11 \\u003c20 detents>\",\n      \"image\":[\"https://img.shop.example/ec11-side.jpg\"],\"offers\":{\"@type\":\"Offer\",\"price\":\"1.20\",\"priceCurrency\":\"EUR\"}}</template>\n    </head>\n    <body><noscript>Your browser does not support JavaScript!</noscript><div id=\"root\"></div>\n    <footer>Help · Returns · Privacy</footer></body></html>",
+   "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><base href=\"https://blog.example/ec11\"><meta name=\"referrer\" content=\"no-referrer\"><meta name=\"organizer-page\" content=\"https://blog.example/ec11\"></head><body><noscript>Enable JavaScript for comments</noscript><h1>Datasheet notes</h1>\n    <p>The EC11 has 20 detents and a push switch. The EC11 has 20 detents and a push switch. The EC11 has 20 detents and a push switch. The EC11 has 20 detents and a push switch. The EC11 has 20 detents and a push switch. The EC11 has 20 detents and a push switch. The EC11 has 20 detents and a push switch. The EC11 has 20 detents and a push switch. The EC11 has 20 detents and a push switch. The EC11 has 20 detents and a push switch. The EC11 has 20 detents and a push switch. The EC11 has 20 detents and a push switch. The EC11 has 20 detents and a push switch. The EC11 has 20 detents and a push switch. The EC11 has 20 detents and a push switch. The EC11 has 20 detents and a push switch. The EC11 has 20 detents and a push switch. The EC11 has 20 detents and a push switch. The EC11 has 20 detents and a push switch. The EC11 has 20 detents and a push switch. </p><img src=\"a.png\"><img src=\"b.png\"><img src=\"c.png\"></body></html>",
+   "<!DOCTYPE html><HTML><HEAD><meta charset=\"utf-8\"><base href=\"https://legacy.example/dir/page.php?id=3\"><meta name=\"referrer\" content=\"no-referrer\"><meta name=\"organizer-page\" content=\"https://legacy.example/dir/page.php?id=3\"><LINK REL=\"icon\" HREF=\"/f.ico\">\n<link rel=\"stylesheet\" media=\"print\" href=\"https://legacy.example/dir/p.css?a=1&amp;b=2\"></HEAD>\n<BODY>c\n<img src=\"/big.jpg\" data-lazy-src=\"/big.jpg\" data-srcset=\"/big.jpg 1x, /big2.jpg 2x\" srcset=\"/big.jpg 1x, /big2.jpg 2x\">\n<form action=\"#\" formaction=\"#\"><svg><a xlink:href=\"#\">z</a></svg>\n<div style=\"top:90px;position:absolute\">$&amp;</div><img data-src=\"/x-$&-$1.png\" src=\"/x- src=\"\"amp;-\"\".png\">\n<style>.a{height:180px}</style><style data-x>.b{position:relative}</style>\n</BODY></HTML>",
+   "<!DOCTYPE html><head><meta charset=\"utf-8\"><base href=\"about:blank\"><meta name=\"referrer\" content=\"no-referrer\"><meta name=\"organizer-page\" content=\"about:blank\"></head>plain text without tags",
+   "<!DOCTYPE html><head><meta charset=\"utf-8\"><base href=\"https://ex.example\"><meta name=\"referrer\" content=\"no-referrer\"><meta name=\"organizer-page\" content=\"https://ex.example\"></head><p>short</p><noscript>please enable JS</noscript>",
+   "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><base href=\"https://www.kits.example/k\"><meta name=\"referrer\" content=\"no-referrer\"><meta name=\"organizer-page\" content=\"https://www.kits.example/k\"><meta property=\"og:description\" content=\"A &amp; B &lt;ok&gt;\"><meta name=\"description\" content=\"second\">\n<template data-ld>[{\"@graph\":[{\"name\":\"Kit\",\"image\":{\"url\":\"/k.png\"},\"offers\":[{\"lowPrice\":3,\"highPrice\":5,\"priceCurrency\":\"USD\"}]}]}]</template>\n<meta property=\"product:price:currency\" content=\"EUR\"></head><body></body></html>",
+   "<!DOCTYPE html><head><meta charset=\"utf-8\"><base href=\"http://[::1]:8080/p\"><meta name=\"referrer\" content=\"no-referrer\"><meta name=\"organizer-page\" content=\"http://[::1]:8080/p\"></head><body><template data-ld>{\"@type\":[\"Thing\",\"Product\"],\"name\":{\"x\":1},\"offers\":\"cheap\"}</template></body>"
+  ],
+  "fixCss": [
+   "a{min-height:calc(900px - 22.5px);width:90px}.b{position:absolute}.c{position:relative}",
+   "@import \"x.css\"; a{background:url('../i.png')} b{background:url(data:image/png;base64,AA)}",
+   ".x{height:300.01px;top:-4.5px;left:12.86px;w:0.01px} .y{background:url( \"img/a b.png\" ) , url(#m)}",
+   "@import 'theme.css' screen; .z{width:x(alert(1));height:900px;position:relative}",
+   ".q{background:url( 'unterminated )}"
+  ],
+  "absCss": [
+   "a{min-height:calc(100vh - 2.5svh);width:10vmin}.b{position :fixed}.c{position:-webkit-sticky}",
+   "@import \"https://s.example/css/x.css\"; a{background:url(\"https://s.example/i.png\")} b{background:url(data:image/png;base64,AA)}",
+   ".x{height:33.335vh;top:-.5dvh;left:1.005vmax;w:0.001vh} .y{background:url(\"https://s.example/css/img/a%20b.png\") , url(#m)}",
+   "@import \"https://s.example/css/theme.css\" screen; .z{width:expression(alert(1));height:100VH;position: STICKY}",
+   ".q{background:url( 'unterminated )}"
+  ],
+  "needs": [
+   false,
+   true,
+   false,
+   false,
+   true,
+   true,
+   true,
+   true
+  ],
+  "preview": [
+   "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><base href=\"https://shop.example/board\"><meta name=\"referrer\" content=\"no-referrer\"><meta name=\"organizer-page\" content=\"https://shop.example/board\"><title>Board X</title><style>\nbody{margin:0;background:#fff;color:#1d1d1f;font:16px/1.5 -apple-system,BlinkMacSystemFont,\"Segoe UI\",Roboto,sans-serif}\nmain{max-width:980px;margin:0 auto;padding:40px 48px 56px}\n.site{margin:0 0 6px;color:#6e6e73;font-size:14px}\nh1{margin:0 0 12px;font-size:28px;line-height:1.25;font-weight:600}\n.price{margin:0 0 20px;font-size:24px;font-weight:600}\n.imgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;margin:0 0 20px}\n.imgs img{width:100%;aspect-ratio:1;object-fit:contain;background:#f5f5f7;border-radius:10px}\n.imgs img:only-child{grid-column:1/-1;max-height:640px;aspect-ratio:auto}\n.desc{margin:0 0 24px;white-space:pre-wrap}\n.note{margin:24px 0 0;padding-top:16px;border-top:1px solid #e5e5ea;color:#6e6e73;font-size:13px}\n</style></head><body><main>\n<p class=\"site\">shop.example</p>\n<h1>Board X</h1>\n\n\n\n<p class=\"note\">This site draws its page with scripts, which Organizer does not run: here is what the page says about itself. To see it whole, open the original page.</p>\n</main></body></html>",
+   "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><base href=\"https://www.shop.example/item/42.html\"><meta name=\"referrer\" content=\"no-referrer\"><meta name=\"organizer-page\" content=\"https://www.shop.example/item/42.html\"><title>Encoder EC11 &lt;20 detents&gt;</title><style>\nbody{margin:0;background:#fff;color:#1d1d1f;font:16px/1.5 -apple-system,BlinkMacSystemFont,\"Segoe UI\",Roboto,sans-serif}\nmain{max-width:980px;margin:0 auto;padding:40px 48px 56px}\n.site{margin:0 0 6px;color:#6e6e73;font-size:14px}\nh1{margin:0 0 12px;font-size:28px;line-height:1.25;font-weight:600}\n.price{margin:0 0 20px;font-size:24px;font-weight:600}\n.imgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;margin:0 0 20px}\n.imgs img{width:100%;aspect-ratio:1;object-fit:contain;background:#f5f5f7;border-radius:10px}\n.imgs img:only-child{grid-column:1/-1;max-height:640px;aspect-ratio:auto}\n.desc{margin:0 0 24px;white-space:pre-wrap}\n.note{margin:24px 0 0;padding-top:16px;border-top:1px solid #e5e5ea;color:#6e6e73;font-size:13px}\n</style></head><body><main>\n<p class=\"site\">shop.example</p>\n<h1>Encoder EC11 &lt;20 detents&gt;</h1>\n<p class=\"price\">1.20 EUR</p>\n<div class=\"imgs\"><img src=\"https://img.shop.example/ec11-side.jpg\" alt=\"\"><img src=\"https://img.shop.example/ec11.jpg\" alt=\"\"></div>\n\n<p class=\"note\">This site draws its page with scripts, which Organizer does not run: here is what the page says about itself. To see it whole, open the original page.</p>\n</main></body></html>",
+   "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><base href=\"https://blog.example/ec11\"><meta name=\"referrer\" content=\"no-referrer\"><meta name=\"organizer-page\" content=\"https://blog.example/ec11\"><title></title><style>\nbody{margin:0;background:#fff;color:#1d1d1f;font:16px/1.5 -apple-system,BlinkMacSystemFont,\"Segoe UI\",Roboto,sans-serif}\nmain{max-width:980px;margin:0 auto;padding:40px 48px 56px}\n.site{margin:0 0 6px;color:#6e6e73;font-size:14px}\nh1{margin:0 0 12px;font-size:28px;line-height:1.25;font-weight:600}\n.price{margin:0 0 20px;font-size:24px;font-weight:600}\n.imgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;margin:0 0 20px}\n.imgs img{width:100%;aspect-ratio:1;object-fit:contain;background:#f5f5f7;border-radius:10px}\n.imgs img:only-child{grid-column:1/-1;max-height:640px;aspect-ratio:auto}\n.desc{margin:0 0 24px;white-space:pre-wrap}\n.note{margin:24px 0 0;padding-top:16px;border-top:1px solid #e5e5ea;color:#6e6e73;font-size:13px}\n</style></head><body><main>\n<p class=\"site\">blog.example</p>\n<h1>blog.example</h1>\n\n\n\n<p class=\"note\">This site draws its page with scripts, which Organizer does not run: here is what the page says about itself. To see it whole, open the original page.</p>\n</main></body></html>",
+   "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><base href=\"https://legacy.example/dir/page.php?id=3\"><meta name=\"referrer\" content=\"no-referrer\"><meta name=\"organizer-page\" content=\"https://legacy.example/dir/page.php?id=3\"><title></title><style>\nbody{margin:0;background:#fff;color:#1d1d1f;font:16px/1.5 -apple-system,BlinkMacSystemFont,\"Segoe UI\",Roboto,sans-serif}\nmain{max-width:980px;margin:0 auto;padding:40px 48px 56px}\n.site{margin:0 0 6px;color:#6e6e73;font-size:14px}\nh1{margin:0 0 12px;font-size:28px;line-height:1.25;font-weight:600}\n.price{margin:0 0 20px;font-size:24px;font-weight:600}\n.imgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;margin:0 0 20px}\n.imgs img{width:100%;aspect-ratio:1;object-fit:contain;background:#f5f5f7;border-radius:10px}\n.imgs img:only-child{grid-column:1/-1;max-height:640px;aspect-ratio:auto}\n.desc{margin:0 0 24px;white-space:pre-wrap}\n.note{margin:24px 0 0;padding-top:16px;border-top:1px solid #e5e5ea;color:#6e6e73;font-size:13px}\n</style></head><body><main>\n<p class=\"site\">legacy.example</p>\n<h1>legacy.example</h1>\n\n\n\n<p class=\"note\">This site draws its page with scripts, which Organizer does not run: here is what the page says about itself. To see it whole, open the original page.</p>\n</main></body></html>",
+   "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><base href=\"about:blank\"><meta name=\"referrer\" content=\"no-referrer\"><meta name=\"organizer-page\" content=\"about:blank\"><title></title><style>\nbody{margin:0;background:#fff;color:#1d1d1f;font:16px/1.5 -apple-system,BlinkMacSystemFont,\"Segoe UI\",Roboto,sans-serif}\nmain{max-width:980px;margin:0 auto;padding:40px 48px 56px}\n.site{margin:0 0 6px;color:#6e6e73;font-size:14px}\nh1{margin:0 0 12px;font-size:28px;line-height:1.25;font-weight:600}\n.price{margin:0 0 20px;font-size:24px;font-weight:600}\n.imgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;margin:0 0 20px}\n.imgs img{width:100%;aspect-ratio:1;object-fit:contain;background:#f5f5f7;border-radius:10px}\n.imgs img:only-child{grid-column:1/-1;max-height:640px;aspect-ratio:auto}\n.desc{margin:0 0 24px;white-space:pre-wrap}\n.note{margin:24px 0 0;padding-top:16px;border-top:1px solid #e5e5ea;color:#6e6e73;font-size:13px}\n</style></head><body><main>\n<p class=\"site\"></p>\n<h1>about:blank</h1>\n\n\n\n<p class=\"note\">This site draws its page with scripts, which Organizer does not run: here is what the page says about itself. To see it whole, open the original page.</p>\n</main></body></html>",
+   "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><base href=\"https://ex.example\"><meta name=\"referrer\" content=\"no-referrer\"><meta name=\"organizer-page\" content=\"https://ex.example\"><title></title><style>\nbody{margin:0;background:#fff;color:#1d1d1f;font:16px/1.5 -apple-system,BlinkMacSystemFont,\"Segoe UI\",Roboto,sans-serif}\nmain{max-width:980px;margin:0 auto;padding:40px 48px 56px}\n.site{margin:0 0 6px;color:#6e6e73;font-size:14px}\nh1{margin:0 0 12px;font-size:28px;line-height:1.25;font-weight:600}\n.price{margin:0 0 20px;font-size:24px;font-weight:600}\n.imgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;margin:0 0 20px}\n.imgs img{width:100%;aspect-ratio:1;object-fit:contain;background:#f5f5f7;border-radius:10px}\n.imgs img:only-child{grid-column:1/-1;max-height:640px;aspect-ratio:auto}\n.desc{margin:0 0 24px;white-space:pre-wrap}\n.note{margin:24px 0 0;padding-top:16px;border-top:1px solid #e5e5ea;color:#6e6e73;font-size:13px}\n</style></head><body><main>\n<p class=\"site\">ex.example</p>\n<h1>ex.example</h1>\n\n\n\n<p class=\"note\">This site draws its page with scripts, which Organizer does not run: here is what the page says about itself. To see it whole, open the original page.</p>\n</main></body></html>",
+   "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><base href=\"https://www.kits.example/k\"><meta name=\"referrer\" content=\"no-referrer\"><meta name=\"organizer-page\" content=\"https://www.kits.example/k\"><title>Kit</title><style>\nbody{margin:0;background:#fff;color:#1d1d1f;font:16px/1.5 -apple-system,BlinkMacSystemFont,\"Segoe UI\",Roboto,sans-serif}\nmain{max-width:980px;margin:0 auto;padding:40px 48px 56px}\n.site{margin:0 0 6px;color:#6e6e73;font-size:14px}\nh1{margin:0 0 12px;font-size:28px;line-height:1.25;font-weight:600}\n.price{margin:0 0 20px;font-size:24px;font-weight:600}\n.imgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;margin:0 0 20px}\n.imgs img{width:100%;aspect-ratio:1;object-fit:contain;background:#f5f5f7;border-radius:10px}\n.imgs img:only-child{grid-column:1/-1;max-height:640px;aspect-ratio:auto}\n.desc{margin:0 0 24px;white-space:pre-wrap}\n.note{margin:24px 0 0;padding-top:16px;border-top:1px solid #e5e5ea;color:#6e6e73;font-size:13px}\n</style></head><body><main>\n<p class=\"site\">kits.example</p>\n<h1>Kit</h1>\n<p class=\"price\">3 – 5 USD</p>\n<div class=\"imgs\"><img src=\"https://www.kits.example/k.png\" alt=\"\"></div>\n<p class=\"desc\">A &amp; B &lt;ok&gt;</p>\n<p class=\"note\">This site draws its page with scripts, which Organizer does not run: here is what the page says about itself. To see it whole, open the original page.</p>\n</main></body></html>",
+   "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><base href=\"http://[::1]:8080/p\"><meta name=\"referrer\" content=\"no-referrer\"><meta name=\"organizer-page\" content=\"http://[::1]:8080/p\"><title>[object Object]</title><style>\nbody{margin:0;background:#fff;color:#1d1d1f;font:16px/1.5 -apple-system,BlinkMacSystemFont,\"Segoe UI\",Roboto,sans-serif}\nmain{max-width:980px;margin:0 auto;padding:40px 48px 56px}\n.site{margin:0 0 6px;color:#6e6e73;font-size:14px}\nh1{margin:0 0 12px;font-size:28px;line-height:1.25;font-weight:600}\n.price{margin:0 0 20px;font-size:24px;font-weight:600}\n.imgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;margin:0 0 20px}\n.imgs img{width:100%;aspect-ratio:1;object-fit:contain;background:#f5f5f7;border-radius:10px}\n.imgs img:only-child{grid-column:1/-1;max-height:640px;aspect-ratio:auto}\n.desc{margin:0 0 24px;white-space:pre-wrap}\n.note{margin:24px 0 0;padding-top:16px;border-top:1px solid #e5e5ea;color:#6e6e73;font-size:13px}\n</style></head><body><main>\n<p class=\"site\">[::1]</p>\n<h1>[object Object]</h1>\n\n\n\n<p class=\"note\">This site draws its page with scripts, which Organizer does not run: here is what the page says about itself. To see it whole, open the original page.</p>\n</main></body></html>"
+  ],
+  "decode": [
+   "cafè",
+   "<meta charset=\"windows-1251\">При",
+   "ok �a � �",
+   "x",
+   "<meta charset=shift_jis>日本",
+   "hi"
+  ]
+ }
+}

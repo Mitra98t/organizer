@@ -1,7 +1,7 @@
 // The text functions of server/maildata.js and server/mail.js that are not exported (bare, shortCode, matcher,
 // safeNames) and cleanSubject, taken from the Node source as it is and run on the inputs below: the answers are
-// what the Go port must give (text_test.go). `node vectors.mjs > vectors.json` writes them again;
-// TestVectorsAreNodes checks that the file is still what Node gives.
+// what the Go port must give (text_test.go). `NODE_GOLDEN=1 go test ./internal/mail` writes vectors.json again
+// (`git diff` shows what changed). This file goes away with Node; vectors.json stays.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

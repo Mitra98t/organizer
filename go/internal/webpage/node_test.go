@@ -1,7 +1,8 @@
 package webpage
 
 // The cleaning and the addresses against Node's own functions (server/webpage.js, the URL class): the same inputs
-// must give the same text. Needs node (skipped without it).
+// must give the same text. Node's answers are in testdata/node.json with the inputs they were given, recorded with
+// NODE_GOLDEN=1 (see internal/golden): when the cases below change, record again while Node is there.
 
 import (
 	"bytes"
@@ -10,10 +11,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
 	"organizer/internal/config"
+	"organizer/internal/golden"
 )
 
 const nodeScript = `
@@ -114,31 +117,46 @@ var byteCases = [][2]string{
 	{base64.StdEncoding.EncodeToString([]byte{0xff, 0xfe, 'h', 0, 'i', 0}), "text/html; charset=utf-16le"},
 }
 
+// recorded is testdata/node.json: the inputs and Node's answers to them.
+type recorded struct {
+	Input json.RawMessage `json:"input"`
+	Out   nodeOut         `json:"out"`
+}
+
 func TestSameAsNode(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
-		t.Skip("node not found")
-	}
 	var urls [][2]any
 	urls = append(urls, urlCases...)
 	var pages [][4]any
 	pages = append(pages, pageCases...)
 	in, _ := json.Marshal(map[string]any{"urls": urls, "pages": pages, "css": cssCases, "bytes": byteCases})
-	cmd := exec.Command(node, "--disable-warning=ExperimentalWarning", "-e", nodeScript)
-	cmd.Dir = config.AppRoot
-	cmd.Env = append(os.Environ(), "DATA_DIR="+filepath.Join(t.TempDir(), "data"),
-		"WEBPAGE_JS="+filepath.Join(config.AppRoot, "server", "webpage.js"))
-	cmd.Stdin = bytes.NewReader(in)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	raw, err := cmd.Output()
-	if err != nil {
-		t.Fatalf("node: %v\n%s", err, stderr.String())
+	file := filepath.Join("testdata", "node.json")
+	if golden.Update() {
+		cmd := exec.Command(golden.Node(t), "--disable-warning=ExperimentalWarning", "-e", nodeScript)
+		cmd.Dir = config.AppRoot
+		cmd.Env = append(os.Environ(), "DATA_DIR="+filepath.Join(t.TempDir(), "data"),
+			"WEBPAGE_JS="+filepath.Join(config.AppRoot, "server", "webpage.js"))
+		cmd.Stdin = bytes.NewReader(in)
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+		raw, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("node: %v\n%s", err, stderr.String())
+		}
+		var out nodeOut
+		if err := json.Unmarshal(raw, &out); err != nil {
+			t.Fatal(err)
+		}
+		golden.WriteJSON(t, file, recorded{Input: in, Out: out})
 	}
-	var want nodeOut
-	if err := json.Unmarshal(raw, &want); err != nil {
-		t.Fatal(err)
+	var rec recorded
+	golden.ReadJSON(t, file, &rec)
+	var a, b any
+	json.Unmarshal(in, &a)
+	json.Unmarshal(rec.Input, &b)
+	if !reflect.DeepEqual(a, b) {
+		t.Fatal("the cases changed since Node's answers were recorded: NODE_GOLDEN=1 go test ./internal/webpage (needs node)")
 	}
+	want := rec.Out
 	for i, c := range urlCases {
 		var got *string
 		var base *URL
