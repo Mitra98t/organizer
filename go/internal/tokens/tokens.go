@@ -22,10 +22,23 @@ import (
 // API_VERSION is the version of the public API: it changes only if an existing client would stop working.
 const API_VERSION = 1
 
+// MIN_APP is the oldest version of the native app (native/) this server works with: /api/info gives it as minApp,
+// and an older app asks to be updated instead of opening (docs/design/UPDATES.md). Raised only when a server change
+// needs something new from the app's native part, never just because the app has a new release.
+const MIN_APP = "0.35.0-rc.5"
+
 var (
 	versionOnce sync.Once
 	version     string
 )
+
+// revoked: what ends with a token, besides the token itself (package folders: the connections a computer opened with
+// it). Registered from init functions only, so read without a lock.
+var revoked []func(userID, tokenID int64)
+
+// OnRevoke registers fn, called after one of a person's tokens is revoked (DELETE /api/tokens/:id): what was opened
+// with it and still runs (a stream) must end now, not when it next makes a request.
+func OnRevoke(fn func(userID, tokenID int64)) { revoked = append(revoked, fn) }
 
 // Version is the app's version, from package.json (one source for the whole project, as in Node).
 func Version() string {
@@ -45,7 +58,7 @@ func Version() string {
 
 func init() {
 	api.Route("GET", "/api/info", func(c *api.Ctx) any {
-		return map[string]any{"app": "organizer", "version": Version(), "api": API_VERSION}
+		return map[string]any{"app": "organizer", "version": Version(), "api": API_VERSION, "minApp": MIN_APP}
 	}, api.AuthNone)
 
 	// What's new in every version (the app's What's new page): the project's CHANGELOG.md, as it is.
@@ -132,6 +145,9 @@ func init() {
 			util.Fail(404, "Token not found")
 		}
 		access.Log(c.R, "token_revoked", access.Who{UserID: c.User.ID, Username: c.User.Username})
+		for _, fn := range revoked {
+			fn(c.User.ID, int64(id))
+		}
 		return nil
 	}, api.NoWS, api.Bound)
 }

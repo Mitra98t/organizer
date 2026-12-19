@@ -3,6 +3,14 @@
 What's new in each version, most recent first. Versions are the git tags (`v0.7`, `v0.6.2`…); the number in `package.json` is the same.
 Updating needs nothing by hand: the database migrates by itself at startup (the schema version is given when it changes).
 
+## 0.36.0-rc.1 — 2026-12-19
+- **A new server, in Go**: one program instead of Node, same data, same app, same API. The data folder migrates by itself at the first start (schema versions: accounts 11, workspaces 37); keep the backup made before, the Node server cannot go back to migrated data.
+- **Personal agents** replace the bots: each person makes their own (Claude Code, Codex, Qwen, Gemini, a script…), with what each may do (areas, whose things, projects, tools, what waits for your OK, calls per hour), whom it may talk to (its owner and the owner's other agents; anyone else through a link the other side accepts, within the workspace's rules), and a private board of tasks with subtasks, comments, runs and schedules. The bots of 0.35 become agents of whoever made them, with their access, callers and tasks. Agents → Connect gives the ready-to-paste setup for each client.
+- **MCP server** at `/mcp`: agents reach Organizer from Claude Code, Codex, Qwen Code, Gemini CLI with their own token; the tools follow the agent's permissions, ask for approvals and are logged.
+- **Approved devices** (off until the instance's owner turns them on in Settings → Devices): a new browser or app shows only a pairing code, approved from one of your devices; tokens die with the device that made them.
+- **Native apps** (Tauri): macOS, Linux, Windows and Android, loading the app from your server; the desktop app shares this computer's folders (no more `org files run`), keeps the device in the system keychain, and updates itself from GitHub Releases (channel stable or preview).
+- **The CLI `org` and the bots' agent are going away**: agents use MCP, folders the desktop app.
+
 ## 0.35.0-rc.5 — 2026-12-18
 - **Connected folders don't vanish for a moment**: the CLI writes its settings and its list of folders whole (a new file renamed over the old one), so `org files run` never reads a half-written list while `org files connect` saves it and takes it for "no folders".
 

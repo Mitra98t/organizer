@@ -1,6 +1,6 @@
 [package]
 name = "organizer-app"
-version = "0.35.0"
+version = "0.35.0-rc.5" # the crate's; the app's version is package.json's (build.rs, tauri.conf.json)
 description = "Organizer: the native app, a thin shell around the UI of your own server"
 license = "AGPL-3.0-only"
 edition = "2021"
@@ -13,6 +13,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
+serde_json = "1" # build.rs reads the app's version in package.json
 
 [dependencies]
 tauri = { version = "2", features = [] }
@@ -26,6 +27,14 @@ ureq = { version = "3", features = ["json"] }
 regex = "1"
 sys-locale = "0.3"
 base64 = "0.22"
+# Versions of the app, of the releases and the server's minApp, compared as semver (0.35.0-rc.2 < 0.35.0).
+semver = "1"
+# App updates (update.rs): the manifest of the channel, download, signature check (minisign, the key in
+# tauri.conf.json, bound to the version), install and restart on the desktop; on Android the same check and the
+# verified APK, handed to the system installer.
+tauri-plugin-updater = "2"
+# Tauri's async runtime; here for its timers (the update check every 6 hours).
+tokio = { version = "1", features = ["time"] }
 
 # Desktop only: no folder dialog, window state nor single instance on Android and iOS.
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
@@ -43,6 +52,10 @@ tokio-util = "0.7"
 keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
 unicode-normalization = "0.1"
 gethostname = "1"
+# The device cookie put back into the webview (device.rs): the same cookie crate Tauri uses; sha2 for the note of
+# what the keychain holds, so it is not read at every start.
+cookie = "0.18"
+sha2 = "0.10"
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

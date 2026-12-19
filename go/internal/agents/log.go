@@ -16,6 +16,34 @@ import (
 
 const LOG_DAYS = 30
 
+// FREE are the requests that do not count against an agent's requests per hour, though they are in its log: keeping
+// in touch (the data, the event stream, who it is, the MCP inbox waiting for something new) is not work, and an agent
+// that listens all day must not run out of requests for what it is there to do. "inbox (wait)" is how the MCP server
+// logs the inbox's long-polls (an inbox asked without waiting counts).
+var FREE = []string{"GET /api/sync", "GET /api/events", "GET /api/me", "inbox (wait)"}
+
+// Free: the request (a route as the guard logs it, or an MCP tool) does not count against maxPerHour.
+func Free(tool string) bool {
+	for _, f := range FREE {
+		if f == tool {
+			return true
+		}
+	}
+	return false
+}
+
+// freeSQL is FREE as a SQL list, for Spend.
+var freeSQL = func() string {
+	out := ""
+	for i, f := range FREE {
+		if i > 0 {
+			out += ", "
+		}
+		out += "'" + f + "'"
+	}
+	return out
+}()
+
 // Digest is a short fingerprint of a request's arguments.
 func Digest(s string) string {
 	if s == "" {
@@ -35,10 +63,11 @@ func Log(w *db.WS, agentID int64, tool, args string, status int, ms int64) {
 }
 
 // Spend: whether the agent may make one more request now. 0 = yes; otherwise how many seconds until it may (the
-// oldest request of the last hour leaves the window). Refused requests (429) do not count.
+// oldest request of the last hour leaves the window). Refused requests (429) and the FREE ones do not count.
 func Spend(w *db.WS, a *Agent) int {
 	since := time.Now().Add(-time.Hour)
-	r := w.Get("SELECT COUNT(*) AS n, MIN(at) AS first FROM agent_log WHERE agent_id = ? AND at > ? AND status != 429", a.ID, util.ISO(since))
+	r := w.Get("SELECT COUNT(*) AS n, MIN(at) AS first FROM agent_log WHERE agent_id = ? AND at > ? AND status != 429 AND tool NOT IN ("+freeSQL+")",
+		a.ID, util.ISO(since))
 	if r.Int("n") < int64(a.Policy.MaxPerHour) {
 		return 0
 	}

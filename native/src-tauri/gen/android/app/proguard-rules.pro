@@ -19,3 +19,9 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# The app's own plugin (OrganizerPlugin.kt): created and called by name from Rust (src/mobile.rs), through JNI.
+-keep class io.github.mitra98t.organizer.OrganizerPlugin { *; }
+-keep class io.github.mitra98t.organizer.CookieArgs { *; }
+-keep class io.github.mitra98t.organizer.SecretArgs { *; }
+-keep class io.github.mitra98t.organizer.ApkArgs { *; }

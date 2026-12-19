@@ -168,7 +168,7 @@ test('connected folders, the server\'s side: registered by the computer, renamed
   assert.deepEqual(list.map(f => [f.id, f.name, f.host, f.can_write, f.online, f.created_by]), [[id, 'archive', 'lab-pc', 0, false, srv.user.id]]);
   for (const f of list) hasKeys(f, ['can_write', 'created_at', 'created_by', 'host', 'id', 'name', 'online', 'shared_all'], 'folders[]');
   // Not connected now: 409 with the reason.
-  isError(await srv.json('GET', `/folders/${id}/ls?path=`), 409, 'The folder is not connected now: lab-pc must be on, with org running');
+  isError(await srv.json('GET', `/folders/${id}/ls?path=`), 409, serverBin ? 'The folder is not connected now: lab-pc must be on, with the Organizer desktop app or org running' : 'The folder is not connected now: lab-pc must be on, with org running');
 
   assert.equal((await srv.json('PATCH', `/folders/${id}`, { name: 'Lab archive' })).status, 204);
   assert.equal((await srv.json('GET', '/folders')).body[0].name, 'Lab archive');

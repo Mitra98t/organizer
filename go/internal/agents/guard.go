@@ -1,6 +1,7 @@
 package agents
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 	"strings"
@@ -25,6 +26,8 @@ func init() {
 	api.Before(before)
 	// Private chats follow the links (chat.go asks here who may open one with whom).
 	chat.MayDirect = func(w *db.WS, me, other int64) bool { return Talk(w, me, other) }
+	// And whom a message reaches: an agent mentioned without a link is not told (checkChat let the person write).
+	chat.Reaches = Reaches
 }
 
 // forbidden: what an agent never does, whatever its policy: tokens, accounts and admin pages, agents, links, tasks'
@@ -49,6 +52,9 @@ func isForbidden(method string, route *api.RouteDef) bool {
 	return method != "GET" && strings.HasPrefix(route.Pattern, "/api/workspaces")
 }
 
+// MCP_PATH is the MCP server's endpoint (package mcp), which the guard leaves to it.
+const MCP_PATH = api.MCP_PATH
+
 // guard: a request with an agent's token. Its permissions become what its policy, its owner and the ceiling allow
 // (the routes' area checks and the visibility then work as for anybody), what agents never do is refused, a paused
 // agent or one over its requests per hour waits; every request goes to the agent's log.
@@ -56,6 +62,10 @@ func guard(rw http.ResponseWriter, r *http.Request, route *api.RouteDef, u *api.
 	if !u.Agent {
 		return nil
 	}
+	// The MCP server (package mcp) is one route for every tool: it applies the policy, the rate limit, the approvals
+	// and the log per tool call, not per request. Here only what concerns the agent as a whole: its workspace, its
+	// owner, its permissions (paused, it still answers: its tools say so).
+	mcp := route.Pattern == MCP_PATH
 	started := time.Now()
 	var w *db.WS
 	tool := r.Method + " " + route.Pattern
@@ -89,10 +99,13 @@ func guard(rw http.ResponseWriter, r *http.Request, route *api.RouteDef, u *api.
 	if isForbidden(r.Method, route) {
 		util.Fail(403, "An agent cannot do this: it is for people, from the app")
 	}
+	if mcp {
+		return nil
+	}
 	if a.Paused && !(r.Method == "GET" && route.Pattern == "/api/me") {
 		util.Fail(403, "This agent is paused by its owner")
 	}
-	if w != nil && route.Pattern != "/api/events" {
+	if w != nil && !Free(tool) {
 		if wait := Spend(w, a); wait > 0 {
 			rw.Header().Set("Retry-After", strconv.Itoa(wait))
 			util.Fail(429, "Too many requests for this agent: try again in {minutes} minutes", map[string]any{"minutes": (wait + 59) / 60})
@@ -105,7 +118,8 @@ func guard(rw http.ResponseWriter, r *http.Request, route *api.RouteDef, u *api.
 // links (for anybody: a person writing to someone else's agent needs a link too); an agent's changes wait for its
 // owner's approval when its policy says so.
 func before(c *api.Ctx) bool {
-	if c.R.Method == "GET" || c.User == nil || c.WS == nil {
+	// The MCP endpoint: its tools ask per call, and the routes they run come through here.
+	if c.R.Method == "GET" || c.User == nil || c.WS == nil || c.Route.Pattern == MCP_PATH {
 		return false
 	}
 	sharing := false // the request shares or assigns something to someone (+name, ++name, assignee, shares)
@@ -138,10 +152,19 @@ func before(c *api.Ctx) bool {
 		checkTargets(c, ids)
 		sharing = len(ids) > 0
 	}
-	if c.User.Agent {
+	if c.User.Agent && c.R.Context().Value(preApproved{}) == nil {
 		return approve(c, sharing)
 	}
 	return false
+}
+
+type preApproved struct{}
+
+// PreApproved marks a request whose approval was already asked for as a whole (the MCP server asks for the tool
+// call, then runs the routes it needs): the routes do not ask again with a request the owner never saw. The links
+// still apply.
+func PreApproved(r *http.Request) *http.Request {
+	return r.WithContext(context.WithValue(r.Context(), preApproved{}, true))
 }
 
 // channelRef is the channel a message goes to, as chat.go's channelFor finds it (0 = none found: the handler
@@ -175,7 +198,9 @@ func memberName(w *db.WS, id int64) string {
 }
 
 // checkChat: an agent writes only where it talks (a private chat with someone it talks to, a channel it is linked
-// with); whoever writes mentions (+name) an agent only if they talk to it, or the agent takes part in that channel.
+// with) and mentions (+name) only whom it talks to, or the people of a channel it is linked with. A person may name
+// anybody: a message in a channel is for everyone there, so naming someone else's agent without a link does not stop
+// it; the agent is simply not told (chat.Reaches) and the answer lists it in unreached.
 func checkChat(c *api.Ctx, channelID int64, text string) {
 	if channelID == 0 {
 		return
@@ -190,6 +215,9 @@ func checkChat(c *api.Ctx, channelID int64, text string) {
 		ch := w.Get("SELECT name FROM chat_channels WHERE id = ?", channelID)
 		util.Fail(403, "This agent has no link with #{name}: its owner can ask for one", map[string]any{"name": ch.Get("name")})
 	}
+	if !u.Agent {
+		return
+	}
 	var members []*db.Row
 	for _, r := range chat.ChannelReaders(w, channelID) {
 		if m := w.Get("SELECT id, username, name FROM users WHERE id = ?", r.ID); m != nil {
@@ -203,7 +231,7 @@ func checkChat(c *api.Ctx, channelID int64, text string) {
 		if p := principalOf(w, id); p != nil && p.Agent && HearsIn(w, id, channelID) {
 			continue
 		}
-		if u.Agent && HearsIn(w, u.ID, channelID) {
+		if other == 0 && TalkChannel(w, u.ID, channelID) {
 			// Linked with the channel: the people there consented through its managers.
 			if p := principalOf(w, id); p != nil && !p.Agent {
 				continue

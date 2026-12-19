@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Organizer",
-  "version": "0.35.0",
+  "version": "../../package.json",
   "identifier": "io.github.mitra98t.organizer",
   "build": {
     "frontendDist": "../ui"
@@ -41,6 +41,13 @@
     }
   },
   "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDAwQTU1Q0Q4Qjc4RTJFQjIKUldTeUxvNjMyRnlsQUNlZEc3T0NjMmFrME5Rem4rcCtNblZ3czE0QVFDa3lDVjdrRG1xdGtTY1EK",
+      "requireSignedVersion": true,
+      "windows": {
+        "installMode": "passive"
+      }
+    },
     "deep-link": {
       "desktop": {
         "schemes": ["organizer"]

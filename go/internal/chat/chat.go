@@ -76,8 +76,10 @@ func chatURL(id int64) string { return "#/chat?c=" + util.JSString(id) }
 var refRe = regexp.MustCompile(`\[\[(\w+):t?\d+\]\]`)
 
 // notifyMessage: whoever is mentioned (+person) always; the others in the channel unless they muted it.
-// Notifications of the same channel replace each other on the device (tag), not to fill the screen.
-func notifyMessage(c *api.Ctx, ch *db.Row, text string) {
+// Notifications of the same channel replace each other on the device (tag), not to fill the screen. Whoever the
+// message does not reach (Reaches: someone else's agent without a link) is left out; it returns the ids of those
+// mentioned among them.
+func notifyMessage(c *api.Ctx, ch *db.Row, text string) (unreached []int64) {
 	ws := c.WS.ID
 	user := c.User
 	var readers []Reader
@@ -97,9 +99,24 @@ func notifyMessage(c *api.Ctx, ch *db.Row, text string) {
 		}
 	}
 	cited := map[int64]bool{}
-	citedList := notify.MentionedIn(text, members)
-	for _, id := range citedList {
+	var citedList []int64
+	for _, id := range notify.MentionedIn(text, members) {
+		if Reaches != nil && !Reaches(c.WS, user.ID, id, ch.Int("id"), true) {
+			unreached = append(unreached, id)
+			continue
+		}
 		cited[id] = true
+		citedList = append(citedList, id)
+	}
+	// The rest of the channel: whoever the message does not reach is not told either.
+	if Reaches != nil {
+		var kept []Reader
+		for _, r := range readers {
+			if cited[r.ID] || Reaches(c.WS, user.ID, r.ID, ch.Int("id"), ch.Truthy("direct")) {
+				kept = append(kept, r)
+			}
+		}
+		readers = kept
 	}
 	plain := refRe.ReplaceAllString(text, "…")
 	who := user.Name
@@ -122,12 +139,13 @@ func notifyMessage(c *api.Ctx, ch *db.Row, text string) {
 	// A private chat: the other one is told like a mention (a message there is always for them).
 	if ch.Truthy("direct") {
 		notify.Notify(pick(func(r Reader) bool { return !r.Muted || cited[r.ID] }), note("mention", notify.T("{who} wrote to you", map[string]any{"who": who})))
-		return
+		return unreached
 	}
 	if len(citedList) > 0 {
 		notify.Notify(citedList, note("mention", notify.T("{who} mentioned you in #{channel}", map[string]any{"who": who, "channel": ch.Get("name")})))
 	}
 	notify.Notify(pick(func(r Reader) bool { return !r.Muted && !cited[r.ID] }), note("chat", notify.Plain("#"+ch.Str("name")+" · "+who)))
+	return unreached
 }
 
 // limit is Math.min(Math.max(+v || def, 1), max).
@@ -231,8 +249,17 @@ func init() {
 		}
 		id := c.WS.Exec("INSERT INTO chat_messages (channel_id, user_id, text, created_at) VALUES (?, ?, ?, ?)", ch.Get("id"), c.User.ID, text, util.Now()).LastInsertID
 		markRead(c.WS, ch.Int("id"), c.User.ID, id) // whoever writes has read everything up to their own message
-		notifyMessage(c, ch, text)
-		return db.NewRow("id", id, "channel_id", ch.Get("id"))
+		out := db.NewRow("id", id, "channel_id", ch.Get("id"))
+		// Mentioned but not reached (someone else's agent without a link): the message is there for the others, the
+		// writer is told who did not get it.
+		if un := notifyMessage(c, ch, text); len(un) > 0 {
+			names := []string{}
+			for _, uid := range un {
+				names = append(names, c.WS.Get("SELECT username FROM users WHERE id = ?", uid).Str("username"))
+			}
+			out.Set("unreached", names)
+		}
+		return out
 	}, api.Area("chat"))
 
 	api.Route("PATCH", "/api/chat/:id", func(c *api.Ctx) any {

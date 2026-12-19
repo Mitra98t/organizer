@@ -168,6 +168,9 @@ async fn start(dir: &Path) -> Option<Server> {
         .env("PORT", port.to_string())
         .env("HOST", "127.0.0.1")
         .env("FOLDER_WAIT_MS", "5000")
+        // Approved devices are on for a new instance: the page's session here has no device cookie. They have their
+        // own test (devices_e2e.rs); this one is about the folders.
+        .env("DEVICES", "off")
         .stdout(Stdio::null())
         .stderr(log)
         .spawn()
@@ -561,12 +564,15 @@ async fn serves_folders_through_the_server() {
     })
     .await;
 
-    // The token revoked in Settings → CLI and tokens: its stream stays open, but no answer gets through; the card
-    // says why.
+    // The token revoked in Settings → CLI and tokens: no answer gets through, and the server ends the stream (Go
+    // server, 1cdf22a); the app's next connection is refused and the card says why.
     page.ok(Method::DELETE, &format!("/tokens/{}", t["id"]), None).await;
     let (s, _) = page.call(Method::GET, &format!("/folders/{nas_id}/ls"), None).await;
     assert_eq!(s, StatusCode::CONFLICT, "no answer (FOLDER_WAIT_MS)");
-    assert_eq!(sharing.status(&base).error.map(|e| e.status), Some(401));
+    until("the card says the token is refused", || async {
+        sharing.status(&base).error.map(|e| e.status) == Some(401)
+    })
+    .await;
     sharing.stop_all();
     drop(srv);
 }

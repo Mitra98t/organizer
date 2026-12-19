@@ -351,7 +351,7 @@ func TestScopeAndProjects(t *testing.T) {
 func TestLinksForMessages(t *testing.T) {
 	w := newWorld(t)
 	botID, bot := w.agent(t, w.fede, "fedebot", nil)
-	sibID, sib := w.agent(t, w.fede, "fedehelper", nil)
+	sibID, _ := w.agent(t, w.fede, "fedehelper", nil)
 	_, general := w.fede.Obj("GET", "/api/sync", nil)
 	generalID := apitest.Path(general, "chatChannels", 0, "id")
 
@@ -360,7 +360,6 @@ func TestLinksForMessages(t *testing.T) {
 	expect(t, "agent ↔ owner", st, 200)
 	expect(t, "agent writes to its owner", status(t, bot, "POST", "/api/chat", map[string]any{"channel": dm["id"], "text": "done"}), 200)
 	expect(t, "agent ↔ sibling", status(t, bot, "POST", "/api/chat/direct", map[string]any{"user_id": sibID}), 200)
-	_ = sib
 
 	// A channel without a link: it reads, it does not write.
 	expect(t, "agent writes in #general", status(t, bot, "POST", "/api/chat", map[string]any{"channel": generalID, "text": "hello"}), 403)
@@ -375,7 +374,19 @@ func TestLinksForMessages(t *testing.T) {
 	// marco and fede's agent: nothing without a link.
 	expect(t, "marco opens a chat with fede's agent", status(t, w.marco, "POST", "/api/chat/direct", map[string]any{"user_id": botID}), 403)
 	expect(t, "fede's agent opens a chat with marco", status(t, bot, "POST", "/api/chat/direct", map[string]any{"user_id": w.marcoID}), 403)
-	expect(t, "marco mentions fede's helper", status(t, w.marco, "POST", "/api/chat", map[string]any{"channel": generalID, "text": "+fedehelper can you check?"}), 403)
+	// A person naming someone else's agent without a link: the message goes, the agent is not told (below).
+	st, sent := w.marco.Obj("POST", "/api/chat", map[string]any{"channel": generalID, "text": "+fedehelper can you check?"})
+	if st != 200 || fmt.Sprint(sent["unreached"]) != "[fedehelper]" {
+		t.Errorf("marco mentions fede's helper: %d %v", st, sent)
+	}
+	if n := accounts.Acc.Get("SELECT COUNT(*) AS n FROM notifications WHERE user_id = ?", sibID).Int("n"); n != 0 {
+		t.Errorf("fede's helper was told %d times", n)
+	}
+	expect(t, "fede's agent mentions marco in #general (no link with marco, a link with the channel)",
+		status(t, bot, "POST", "/api/chat", map[string]any{"channel": generalID, "text": "+marco the drawings"}), 200)
+	w.agent(t, w.marco, "marcobot", nil)
+	expect(t, "fede's agent mentions marco's agent in #general: an agent still needs a link",
+		status(t, bot, "POST", "/api/chat", map[string]any{"channel": generalID, "text": "+marcobot the drawings"}), 403)
 	expect(t, "marco mentions fede's agent, linked with #general", status(t, w.marco, "POST", "/api/chat", map[string]any{"channel": generalID, "text": "+fedebot thanks"}), 200)
 	expect(t, "marco mentions fede", status(t, w.marco, "POST", "/api/chat", map[string]any{"channel": generalID, "text": "+fede ok"}), 200)
 	expect(t, "marco assigns to fede's helper", status(t, w.marco, "POST", "/api/entries", map[string]any{"text": "check the PSU ++fedehelper"}), 403)
@@ -654,17 +665,34 @@ func TestRateLimitAndLog(t *testing.T) {
 	w := newWorld(t)
 	botID, bot := w.agent(t, w.fede, "fedebot", map[string]any{"maxPerHour": 3})
 	for i := 0; i < 3; i++ {
-		expect(t, "within the limit", status(t, bot, "GET", "/api/sync", nil), 200)
+		expect(t, "within the limit", status(t, bot, "GET", "/api/archive", nil), 200)
 	}
-	res := bot.Do("GET", "/api/sync", nil)
+	res := bot.Do("GET", "/api/archive", nil)
 	res.Body.Close()
 	if res.StatusCode != 429 || res.Header.Get("Retry-After") == "" {
 		t.Errorf("over the limit: %d %q", res.StatusCode, res.Header.Get("Retry-After"))
 	}
 	_, log := w.fede.JSON("GET", fmt.Sprintf("/api/agents/%d/log", botID), nil)
 	l := log.([]any)
-	if len(l) != 4 || l[0].(map[string]any)["status"] != 429.0 || l[1].(map[string]any)["tool"] != "GET /api/sync" {
+	if len(l) != 4 || l[0].(map[string]any)["status"] != 429.0 || l[1].(map[string]any)["tool"] != "GET /api/archive" {
 		t.Errorf("the log: %v", l)
+	}
+}
+
+// Keeping in touch is not work: the sync, the event stream and /api/me are logged but not counted.
+func TestRateLimitCountsWork(t *testing.T) {
+	w := newWorld(t)
+	_, bot := w.agent(t, w.fede, "fedebot", map[string]any{"maxPerHour": 2})
+	for i := 0; i < 5; i++ {
+		expect(t, "sync", status(t, bot, "GET", "/api/sync", nil), 200)
+		expect(t, "me", status(t, bot, "GET", "/api/me", nil), 200)
+	}
+	expect(t, "work 1", status(t, bot, "GET", "/api/archive", nil), 200)
+	expect(t, "work 2", status(t, bot, "GET", "/api/archive", nil), 200)
+	expect(t, "work 3", status(t, bot, "GET", "/api/archive", nil), 429)
+	expect(t, "still in touch", status(t, bot, "GET", "/api/sync", nil), 200)
+	if agents.Free("GET /api/archive") || !agents.Free("inbox (wait)") {
+		t.Error("Free")
 	}
 }
 

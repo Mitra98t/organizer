@@ -19,9 +19,23 @@ const COMMANDS: &[&str] = &[
     "shares_disconnect",
     "shares_take_cli",
     "shares_reveal",
+    // app updates: the dialog and the card in Settings → App
+    "update_status",
+    "update_check",
+    "update_install",
+    "update_later",
+    "update_channel",
 ];
 
 fn main() {
+    // The app's version is the project's (package.json, the git tag's): tauri.conf.json points there for the bundles
+    // (Android's versionName and versionCode too), and the Rust side gets the same as ORGANIZER_VERSION.
+    let pkg = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../package.json");
+    println!("cargo:rerun-if-changed={}", pkg.display());
+    let text = std::fs::read_to_string(&pkg).expect("package.json");
+    let json: serde_json::Value = serde_json::from_str(&text).expect("package.json is JSON");
+    let version = json["version"].as_str().expect("package.json has a version");
+    println!("cargo:rustc-env=ORGANIZER_VERSION={version}");
     tauri_build::try_build(
         tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(COMMANDS)),
     )

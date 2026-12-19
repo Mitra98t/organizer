@@ -24,8 +24,9 @@ up: check-data ## Builds and starts the app (http://localhost:8080)
 	@$(MAKE) --no-print-directory wait
 	@echo "Organizer ready at http://localhost:$(APP_PORT)"
 
-up-go: check-data ## Builds and starts the Go server instead of the Node one (same data, port and settings; make up goes back)
-	$(COMPOSE) -f docker-compose.yml -f docker-compose.go.yml up -d --build app
+up-go: check-data ## Builds and starts the Go server instead of the Node one (same data, port and settings; make up goes back) [PREBUILT=1: the binary of make go-build]
+	$(if $(PREBUILT),@$(MAKE) --no-print-directory go-build >/dev/null)
+	$(if $(PREBUILT),GO_BIN_FROM=prebuilt) $(COMPOSE) -f docker-compose.yml -f docker-compose.go.yml up -d --build app
 	@$(MAKE) --no-print-directory wait
 	@echo "Organizer (Go server) ready at http://localhost:$(APP_PORT)"
 

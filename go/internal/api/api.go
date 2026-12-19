@@ -101,6 +101,13 @@ func Routes() []*RouteDef {
 	return append([]*RouteDef(nil), routes...)
 }
 
+// MCP_PATH is the MCP server's endpoint (package mcp). MCP clients expect it outside /api/, but it is an API route
+// like the others: the same authentication, guards and workspace.
+const MCP_PATH = "/mcp"
+
+// IsAPI: the path goes to the API router (authentication, routes, JSON errors) rather than to the app's files.
+func IsAPI(path string) bool { return strings.HasPrefix(path, "/api/") || path == MCP_PATH }
+
 // Find is the first route of method whose pattern matches path (the path as the client sent it, percent-encoded):
 // the route and the values of its keys (still encoded).
 func Find(method, path string) (*RouteDef, []string) {

@@ -71,6 +71,7 @@ type job struct {
 	folder int64
 	host   string
 	userID int64
+	via    *link // the connection it was sent on
 	source *source
 	timer  *time.Timer
 	ch     chan outcome // buffered: whoever answers never waits for a reader that may have left
@@ -109,7 +110,7 @@ func hostOr(h string) string {
 }
 
 func notConnected(host string) *util.HttpError {
-	return &util.HttpError{Status: 409, Message: "The folder is not connected now: {host} must be on, with org running", Vars: map[string]any{"host": hostOr(host)}}
+	return &util.HttpError{Status: 409, Message: "The folder is not connected now: {host} must be on, with the Organizer desktop app or org running", Vars: map[string]any{"host": hostOr(host)}}
 }
 
 func randomID() string {
@@ -122,8 +123,8 @@ func randomID() string {
 // once when the computer is not connected or has too many requests waiting; the answer comes with job.result().
 func ask(ws int64, f *db.Row, op string, args *db.Row, wait time.Duration, src *source) *job {
 	mu.Lock()
-	l := links[linkKey(ws, f.Int("id"))]
-	if l == nil || l.s.ended() {
+	l := liveLink(linkKey(ws, f.Int("id")))
+	if l == nil {
 		mu.Unlock()
 		panic(notConnected(f.Str("host")))
 	}
@@ -137,7 +138,7 @@ func ask(ws int64, f *db.Row, op string, args *db.Row, wait time.Duration, src *
 		mu.Unlock()
 		util.Fail(429, "Too many requests to the folder: try again shortly")
 	}
-	j := &job{id: randomID(), ws: ws, folder: f.Int("id"), host: f.Str("host"), userID: l.userID, source: src, ch: make(chan outcome, 1)}
+	j := &job{id: randomID(), ws: ws, folder: f.Int("id"), host: f.Str("host"), userID: l.userID, via: l, source: src, ch: make(chan outcome, 1)}
 	j.timer = time.AfterFunc(wait, func() {
 		finish(j, outcome{err: &util.HttpError{Status: 409, Message: "{host} does not answer: the file server may be slow or not reachable",
 			Vars: map[string]any{"host": hostOr(j.host)}}})

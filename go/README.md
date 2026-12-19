@@ -58,6 +58,7 @@ internal/tour              tour.js: the Organizer tour's workspace
 internal/demo              demo.js: the demo data (`organizer demo`)
 internal/agents            personal agents (docs/design/AGENTS.md), in place of bots.js and botstate.js
 internal/agents/policy     an agent's policy and a workspace's ceiling, as data (also used by the accounts migration)
+internal/mcp               Go only: the MCP server (/mcp, docs/API.md "MCP") for agents and people's assistants
 ```
 
 ### Packages for the rest
@@ -72,7 +73,7 @@ the same time can call each other by a name known in advance.
 | api.js (documents, uploads, doc notes, doc kinds) | `documents` | done; `SaveUpload`, `SendStored`, `DownloadName` used by mail/history; `SendLinked` hook |
 | contacts.js | `contacts` | done |
 | history.js | `history` | done; itemstate.js is `db.ItemSnapshot` / `db.StateKey`; `FlushHistory` is an `api.AfterWrite` (it also empties item_dirty) |
-| folders.js, folderstate.js | `folders` | done; sets `documents.SendLinked`; `FoldersSync(w, ws, uid)`, `Online(ws, id)`, `MimeOfName`. The computer's side (org files run) is described in `internal/folders/PROTOCOL.md` |
+| folders.js, folderstate.js | `folders` | done; sets `documents.SendLinked`; `FoldersSync(w, ws, uid)`, `Online(ws, id)`, `MimeOfName`. The computer's side (org files run) is described in `internal/folders/PROTOCOL.md`. Go only: a stack of live connections per folder and per computer (the newest is asked, the previous one takes over), and a revoked token ends the streams opened with it |
 | transfer.js | `transfer` | done |
 | webpage.js, remote.js | `webpage` | done. `FetchPublic` (fetchPublic) pins the checked IPs for the connection; `ParseURL`/`Abs` are JavaScript's URL class (WHATWG); `TestSameAsNode` compares the cleaning with Node's (recorded: `testdata/node.json`) |
 | mail.js, maildata.js | `mail` | done; sets the entries hooks (below); `MailParts`, `OwnerSends`, `SendFile`, `NewThread`, `TouchThread`, `HandOverThread`, `FindThread`, `AutoLink`, `RelinkThread`, `ThreadsSync`…; the text functions are checked against Node's own answers (`testdata/vectors.json`, recorded by `testdata/vectors.mjs`) |
@@ -282,6 +283,10 @@ its empty values when the area cannot be read, as api.js did.
 - `api.Startup(name, func())`: once before listening, in name order; start a goroutine for what repeats.
 - `api.Static(func(w, r, u) bool)`: answers a GET outside `/api/` before the files of `public/` (app icons).
 - `notify.SendPush = func(sub, data *db.Row) (status int, err error)`: the push package's sender.
+- `chat.Reaches = func(w, from, to, channel, mentioned) bool`: whom a chat message reaches (agents: the links).
+- `tokens.OnRevoke(func(userID, tokenID))`: what ends with a revoked token (folders: the computers' streams; mcp: its
+  sessions).
+- `events.Listen(wsID) (ch, stop)`: a signal at each change of a workspace, for code that waits (the MCP inbox).
 - `events.Bump(by, wsID)` (0 = everyone; `events.Omit` = no `by`), `events.DropUser(id, wsID)`,
   `events.OpenStream`, `events.OpenMailExtStream`, `events.NotifyMailExt`, `events.MailExtOn`.
 
@@ -305,6 +310,20 @@ For the MCP server (and any module acting for an agent), with `w` the workspace 
   `DeleteTask`, `CommentTask`, `RunNow`, `StartRun(w, u, task, runner, reason)`, `RunStep`, `EndRun`, `RunsOf`,
   `DueWork(w, owner, now)`, `DueReason(t, now)`, `NextRun` (cli/lib/schedule.js).
 - `SyncScope(w, a)` after a change of policy or owner.
+- `Reaches(w, from, to, channel, mentioned)` (whom a chat message reaches: `chat.Reaches`), `Free(tool)` (not counted by
+  `Spend`), `PreApproved(r)` (a request whose approval was asked as a whole).
+
+### The MCP server
+
+`internal/mcp`: `/mcp` (`api.MCP_PATH`) is a route of the API router (`api.IsAPI`), so authentication, the agents'
+guard (which leaves the per-call checks to the MCP server), the workspace and the history hook are the router's.
+`mcp.go` is the transport (both protocol eras, sessions, SSE answers), `tools.go` the registry and the call path
+(policy, `Spend`, `Approve`, `Log`), `inner.go` runs an API route inside a tool call (`x.route("PATCH", "/api/items/3",
+body)`: the route's area, the Before hooks, the handler; its refusal stops the tool like `util.Fail`), the
+`tools_*.go` files the tools, `connect.go` `GET /api/agents/:id/connect`. A new tool: a `Tool` with `Name`, a
+`Description` written for a model (what, when, an example), `Area`, `Action`, `Props` (JSON schema), `Run`, registered
+from an `init`; reading with `vis`, changing through `x.route` (or a function of the module that takes the user, inside
+`x.W.Tx` and with `x.wrote = true`). `go test ./internal/mcp` has a small MCP client of both eras.
 
 ## JavaScript semantics
 

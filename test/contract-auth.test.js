@@ -4,7 +4,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { startServer, cookieOf, hasKeys, isError, isIso, root, PASSWORD } from './helpers/server.js';
+import { startServer, cookieOf, hasKeys, isError, isIso, root, PASSWORD, serverBin } from './helpers/server.js';
 
 let srv;
 let anna;
@@ -99,7 +99,11 @@ test('errors: the JSON shape, the CSRF header, unknown endpoints, invalid JSON, 
 
 test('info and changelog: without a session, and the What\'s new page', async () => {
   const { version } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-  assert.deepEqual((await srv.json('GET', '/info', undefined, { cookie: null })).body, { app: 'organizer', version, api: 1 });
+  const info = (await srv.json('GET', '/info', undefined, { cookie: null })).body;
+  // The Go server also says minApp: the oldest native app it works with (semver; the app asks to be updated below it).
+  if (serverBin) assert.match(info.minApp, /^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$/);
+  delete info.minApp;
+  assert.deepEqual(info, { app: 'organizer', version, api: 1 });
   const r = await srv.call('GET', '/changelog');
   assert.equal(r.status, 200);
   assert.match(r.headers.get('content-type'), /^text\/markdown/);

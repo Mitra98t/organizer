@@ -75,3 +75,28 @@ The disk of the computer that hosts the app is the only copy of the data: run `m
 2. On the Raspberry Pi: Docker, the disk mounted at boot (e.g. `/mnt/organizer`) with the app's data on it, the project from GitHub.
 3. The move: `make backup` on the old host → copy the archive to the Raspberry Pi → `make restore FILE=…` there → try it locally.
 4. The same `.env` with the same `TUNNEL_TOKEN` on the Raspberry Pi, `make tunnel` there and `make tunnel-off` on the old host: the domain moves to the Raspberry Pi without touching Cloudflare.
+
+## Releases of the app
+
+The native app (`native/`) is built and published by GitHub Actions (`.github/workflows/release.yml`) when a tag `vX.Y.Z` or `vX.Y.Z-rc.N` is pushed: macOS (universal dmg), Linux (AppImage, deb, rpm), Windows (NSIS installer) and Android (APK), on the repository's Releases page. The installed apps find the new version by themselves (stable channel: only tags without `-rc`; preview channel: all of them) and offer to update. The design: [design/UPDATES.md](design/UPDATES.md).
+
+**Once: the secrets.** GitHub → the repository → Settings → Secrets and variables → Actions → New repository secret:
+
+| secret | value |
+|---|---|
+| `TAURI_SIGNING_PRIVATE_KEY` | the content of `~/.organizer-keys/updater.key` (the updater's private key; its public key is in `native/src-tauri/tauri.conf.json`) |
+| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | the content of `~/.organizer-keys/updater.password` |
+| `ANDROID_KEYSTORE_BASE64` | the Android keystore in base64. For now the debug key of the Mac that built the APKs installed on the phones: `base64 -i ~/.android/debug.keystore \| pbcopy` |
+| `ANDROID_KEYSTORE_PASSWORD` | `android` (the debug keystore's) |
+| `ANDROID_KEY_ALIAS` | `androiddebugkey` |
+| `ANDROID_KEY_PASSWORD` | `android` (optional: the keystore's password when missing) |
+
+Keep a copy of `~/.organizer-keys/` somewhere safe (a password manager, an encrypted disk): **without the updater key no installed app accepts an update any more** (a new key means installing the apps again by hand). The Android keystore must stay the same for the same reason; moving to a real release key later means one uninstall on every phone (`native/README.md`, *The signing key*). Without these secrets the workflow stops with a message instead of publishing apps that cannot update.
+
+**Every release.**
+
+1. The version in `package.json` and its section `## X.Y.Z — date` in CHANGELOG.md (the release's notes and the "what's new" of the app's update dialog), committed.
+2. `git tag vX.Y.Z && git push origin vX.Y.Z` (or `vX.Y.Z-rc.N`).
+3. Actions → *Release*: it checks the tag against package.json, builds the four platforms, publishes the release (a prerelease for `-rc`) and replaces the manifests in the release **updater** (`latest-preview.json` at every tag, `latest.json` only for stable ones). That release is a prerelease that only holds the manifests: don't delete it.
+
+The server says which apps it still works with: `MIN_APP` in `go/internal/tokens/tokens.go` (`minApp` of `/api/info`). Raise it only when the server needs something new from the app's native part: older apps then say *update required*. Every push also runs `.github/workflows/ci.yml` (go vet and go test, the JS contract against Node and against the Go binary, clippy and the app's unit tests).

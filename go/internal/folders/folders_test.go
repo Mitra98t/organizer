@@ -110,10 +110,17 @@ func (pc *fakePC) reply(job map[string]any) {
 		return
 	}
 	id := job["id"].(string)
+	// The server may close an answer it no longer waits for (a piece read ahead and not needed, a request that timed
+	// out) without reading it: the real computer shrugs, and so does this one.
+	var res *http.Response
+	var err error
 	if b, ok := out.([]byte); ok {
-		pc.c.Do("POST", "/api/folders/jobs/"+id, b, map[string]string{"Content-Type": "application/octet-stream"}).Body.Close()
+		res, err = pc.c.Try("POST", "/api/folders/jobs/"+id, b, map[string]string{"Content-Type": "application/octet-stream"})
 	} else {
-		pc.c.Do("POST", "/api/folders/jobs/"+id, out).Body.Close()
+		res, err = pc.c.Try("POST", "/api/folders/jobs/"+id, out)
+	}
+	if err == nil {
+		res.Body.Close()
 	}
 }
 
@@ -156,7 +163,7 @@ func TestFilesThroughTheComputer(t *testing.T) {
 	if _, f := fede.Obj("POST", "/api/folders", map[string]any{"name": "Archive", "host": "lab-pc", "write": true}); f["id"] != 1.0 {
 		t.Fatalf("folder: %v", f)
 	}
-	if st, v := fede.JSON("GET", "/api/folders/1/ls", nil); st != 409 || errorOf(v) != "The folder is not connected now: lab-pc must be on, with org running" {
+	if st, v := fede.JSON("GET", "/api/folders/1/ls", nil); st != 409 || errorOf(v) != "The folder is not connected now: lab-pc must be on, with the Organizer desktop app or org running" {
 		t.Fatalf("offline: %d %v", st, v)
 	}
 	big := make([]byte, 2*CHUNK+123)
@@ -276,7 +283,7 @@ func TestTimeouts(t *testing.T) {
 		silent.close()
 	}()
 	start = time.Now()
-	if st, v := fede.JSON("GET", "/api/folders/1/ls", nil); st != 409 || errorOf(v) != "The folder is not connected now: lab-pc must be on, with org running" {
+	if st, v := fede.JSON("GET", "/api/folders/1/ls", nil); st != 409 || errorOf(v) != "The folder is not connected now: lab-pc must be on, with the Organizer desktop app or org running" {
 		t.Errorf("connection lost: %d %v", st, v)
 	}
 	if d := time.Since(start); d > 10*time.Second {

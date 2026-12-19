@@ -9,16 +9,28 @@
 //   - notifications: the system ones for what notifiche.js shows as a toast, while the window is not in view
 //   - links to other sites open in the system browser
 //   - this computer's connected folders (desktop): the app serves them as `org files run` does (Settings → App)
-import { h, icon, api, render, toast, sendAll, S, act, askConfirm, fmtTime } from './core.js';
+//   - app updates: a dialog when a release is out or this server needs a newer app; channel and Check now in
+//     Settings → App (the app checks GitHub Releases, native/src-tauri/src/update.rs)
+import { h, icon, api, render, toast, sendAll, S, act, askConfirm, fmtTime, fmtSize } from './core.js';
 import { tr, trn } from './i18n.js';
 
 const T = window.__TAURI_INTERNALS__;
 const invoke = (cmd, args) => T.invoke(cmd, args);
 
-// { version, platform, folders } once the app has answered; null in a browser.
+// The app looks for this mark a few seconds after the page loaded (native/src-tauri/src/notice.js): a server whose
+// UI has no native.js (an older one) gets the app's own notice that its native features do not work there yet.
+window.__organizerNative = true;
+
+// { version, platform, folders, shares, updates, host } once the app has answered; null in a browser. The page's own
+// requests cannot carry the app's version (X-Organizer-App, sent by the app's requests): it is here, native.version.
 export let native = null;
 export const nativeReady = T?.invoke && /^https?:$/.test(location.protocol)
-  ? invoke('info').then(i => { native = i; try { render(); } catch { /* before the app has drawn */ } return i; }, () => null)
+  ? invoke('info').then(i => {
+    native = i;
+    try { render(); } catch { /* before the app has drawn */ }
+    if (i.updates) startUpdates();
+    return i;
+  }, () => null)
   : Promise.resolve(null);
 
 // Hidden and system files and folders: the rule of cli/lib/foldershare.js, so an uploaded folder has what the same
@@ -179,15 +191,134 @@ export function notifyNative(fresh) {
   for (const n of list) invoke('notify', { title: n.title, body: n.body || null, id: n.id ?? null }).catch(() => {});
 }
 
+// ---------- app updates ----------
+// The app reads the manifest of its channel (stable / preview) at the start and every 6 hours; when the dialog is
+// due it calls window.__organizerUpdate, and the page asks for the status. The dialog: version, what's new (the
+// release's section of CHANGELOG.md), Update / Later (asked again at the next start, or in 24 hours). Update: the
+// desktop app downloads, checks the signature, installs and restarts; on Android the system installer opens. When
+// this server needs a newer app (minApp of /api/info) the dialog says *update required* and has no Later.
+let upd = null; // the app's last status (update.rs Status)
+let updDialog = null;
+const ucall = (cmd, args) => call(cmd, args).then(s => { upd = s; drawUpdates(); return s; });
+
+function startUpdates() {
+  window.__organizerUpdate = () => ucall('update_status').then(s => { if (s.prompt) showUpdate(); }, () => {});
+  window.__organizerUpdate();
+}
+
+// The release notes are CHANGELOG.md's bullets: shown as a list, without the Markdown marks.
+const notesOf = text => {
+  const plain = s => s.replace(/\*\*(.+?)\*\*/g, '$1').replace(/`([^`]+)`/g, '$1');
+  const items = text.split('\n').filter(l => /^\s*[-*] /.test(l)).map(l => h('li', plain(l.replace(/^\s*[-*] /, ''))));
+  return items.length ? h('ul', items) : text.trim() && h('p', plain(text.trim()));
+};
+
+const progressText = p => (p?.total ? `${fmtSize(p.done)} / ${fmtSize(p.total)}` : fmtSize(p?.done || 0));
+
+function showUpdate() {
+  if (updDialog?.isConnected || !upd) return;
+  const s = upd;
+  const a = s.available;
+  const bar = h('progress', { max: 1, value: 0, style: 'width:100%' });
+  const line = h('p.muted');
+  const err = h('p.err', { hidden: true });
+  const working = h('div', { hidden: true }, bar, line);
+  const close = () => { updDialog?.close(); updDialog?.remove(); updDialog = null; };
+  const buttons = [];
+  const update = async () => {
+    for (const b of buttons) b.disabled = true;
+    err.hidden = true;
+    working.hidden = false;
+    line.textContent = tr('Downloading…');
+    // The progress comes from the app while the download runs; on the desktop the app restarts at the end.
+    const poll = setInterval(async () => {
+      const st = await call('update_status').catch(() => null);
+      if (!st) return;
+      if (st.progress?.total) { bar.max = st.progress.total; bar.value = st.progress.done; }
+      line.textContent = st.phase === 'install' ? tr('Installing…') : `${tr('Downloading…')} ${progressText(st.progress)}`;
+    }, 300);
+    try {
+      const st = await ucall('update_install');
+      if (st.phase === 'installer') line.textContent = tr('Confirm in the system installer: the app opens again updated.');
+      else if (st.phase === 'permission') line.textContent = tr('Allow Organizer to install apps (the system settings have just opened), then press Update again.');
+      else line.textContent = tr('Restarting…');
+    } catch (e) {
+      working.hidden = true;
+      err.hidden = false;
+      err.textContent = e.message;
+    } finally {
+      clearInterval(poll);
+      for (const b of buttons) b.disabled = false;
+    }
+  };
+  if (!s.required) buttons.push(h('button.btn.ghost', { type: 'button', onclick: () => { call('update_later').catch(() => {}); close(); } }, tr('Later')));
+  if (s.required && !a) {
+    buttons.push(h('button.btn.ghost', { type: 'button', onclick: () => invoke('change_server') }, tr('Change server')));
+    buttons.push(h('button.btn', { type: 'button', onclick: () => act(async () => { close(); const st = await ucall('update_check'); if (st.prompt) showUpdate(); }) }, tr('Check again')));
+  }
+  if (a && s.canInstall) buttons.push(h('button.btn.primary', { type: 'button', onclick: update }, icon('download'), tr('Update')));
+  const title = s.required ? tr('Update required') : tr('Organizer app {v} is available', { v: a.version });
+  updDialog = h('dialog.mdl', { 'aria-label': title },
+    h('div.mdl-f',
+      h('h3.mdl-t', title),
+      h('p.mdl-m', s.required
+        ? tr('This server needs the Organizer app {min} or newer; this is {v}. Until then it works in the browser.', { min: s.minApp, v: s.version })
+        : tr('You have version {v}. The interface comes from the server and is already up to date: this updates the app itself.', { v: s.version })),
+      a && h('p', h('b', tr('What\'s new in {v}', { v: a.version }))),
+      a && h('div', { style: 'max-height:40vh;overflow:auto' }, notesOf(a.notes) || h('p.muted', tr('No notes.'))),
+      s.required && !a && h('p.muted', s.error
+        ? tr('No newer version found ({why}).', { why: s.error })
+        : tr('No newer version on the {channel} channel yet: try the other channel in Settings → App, or see {url}.', { channel: s.channel, url: s.releases })),
+      working, err,
+      h('div.mdl-b', buttons)));
+  // Esc is Later; with an update required the dialog stays.
+  updDialog.addEventListener('cancel', ev => { ev.preventDefault(); if (!s.required) { call('update_later').catch(() => {}); close(); } });
+  updDialog.addEventListener('keydown', ev => ev.stopPropagation());
+  document.body.append(updDialog);
+  updDialog.showModal();
+}
+
+// The part of the app's card about updates: version, channel, Check now, and an update to install.
+let updEl = null;
+function drawUpdates() {
+  if (!updEl) return;
+  const s = upd;
+  if (!s) return updEl.replaceChildren(h('p.muted', tr('Loading…')));
+  const checked = s.checkedAt ? tr('checked {when}', { when: fmtTime(new Date(s.checkedAt).toISOString()) }) : '';
+  const state = s.checking ? tr('Checking…')
+    : s.available ? tr('Version {v} is available.', { v: s.available.version })
+      : s.error ? tr('Could not check ({why}).', { why: s.error })
+        : s.checkedAt ? tr('Up to date.') : '';
+  const channel = h('select', {
+    value: s.channel,
+    'aria-label': tr('Channel'),
+    onchange: ev => act(() => ucall('update_channel', { channel: ev.target.value })),
+  }, h('option', { value: 'stable' }, tr('stable')), h('option', { value: 'preview' }, tr('preview (release candidates)')));
+  updEl.replaceChildren(
+    h('p', tr('App version {v}, {platform}. The interface comes from the server: it updates with it.', { v: s.version, platform: native.platform })),
+    s.required && h('p.warn', tr('This server needs the Organizer app {min} or newer.', { min: s.minApp })),
+    h('div.toolbar',
+      h('label', tr('Updates'), ' ', channel),
+      h('button.btn', { disabled: s.checking, onclick: () => act(async () => { const st = await ucall('update_check'); if (st.available || st.required) showUpdate(); }) }, icon('restore'), tr('Check now')),
+      s.available && s.canInstall && h('button.btn.primary', { onclick: showUpdate }, icon('download'), tr('Update'))),
+    h('p.muted', [state, checked].filter(Boolean).join(' · ')),
+  );
+}
+
 // ---------- the settings cards ----------
-// Settings → App: which server the app opens, and changing it (on a phone the only way: there is no menu).
+// Settings → App: which server the app opens, and changing it (on a phone the only way: there is no menu); the
+// app's version and its updates.
 export function nativeCard(card) {
   if (!native) return null;
+  if (native.updates) {
+    updEl ??= h('div');
+    drawUpdates();
+  }
   return [card('set-native', tr('Organizer app'), [
     h('p', tr('This app opens {url}.', { url: location.origin + location.pathname.replace(/index\.html$/, '') })),
     h('div.toolbar',
       h('button.btn', { onclick: () => invoke('change_server') }, icon('server'), tr('Change server'))),
-    h('p.muted', tr('App version {v}, {platform}. The interface comes from the server: it updates with it.', { v: native.version, platform: native.platform })),
+    native.updates ? updEl : h('p.muted', tr('App version {v}, {platform}. The interface comes from the server: it updates with it.', { v: native.version, platform: native.platform })),
   ]), native.shares && sharesCard(card)];
 }
 
