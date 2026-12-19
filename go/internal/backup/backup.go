@@ -25,11 +25,10 @@ import (
 // keepSafetyCopies: how many pre-restore copies of a workspace stay in DATA_DIR.
 const keepSafetyCopies = 3
 
-// skip: accounts, sessions and invites are no longer in the workspace's data (see accounts.js): they are not
-// restored.
+// skip: sessions and invites are in accounts.db, not in the workspace's data: they are not restored.
 var skip = map[string]bool{"sessions": true, "mail_tokens": true, "invites": true}
 
-// saveUpload writes the request's body in UPLOAD_DIR under a random name (api.js saveUpload, the part restore uses).
+// saveUpload writes the request's body in UPLOAD_DIR under a random name.
 // TODO(documents): use documents.SaveUpload once that package is merged.
 func saveUpload(c *api.Ctx) string {
 	max := int64(config.MaxUploadMB * 1048576)
@@ -216,7 +215,7 @@ func init() {
 	}, api.AuthAdmin)
 }
 
-// Snapshot is snapshot.js: a consistent copy of the data while the app keeps running (scripts/backup.sh, the
+// Snapshot is a consistent copy of the data while the app keeps running (scripts/backup.sh, the
 // automatic backups): each SQLite database is copied with VACUUM INTO into out, the other files (uploads, keys,
 // feedback) are linked there; then `tar -h` archives the folder with the same layout as `make backup`, so `make
 // restore` takes it as it is.

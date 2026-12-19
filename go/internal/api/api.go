@@ -1,4 +1,4 @@
-// Package api: the registry of the HTTP API (what api.js route() and the routes array were) and the request context
+// Package api: the registry of the HTTP API and the request context
 // the handlers receive. Each module package registers its routes from an init function:
 //
 //	func init() {
@@ -23,8 +23,7 @@ import (
 	"organizer/internal/util"
 )
 
-// Handler handles a request. What it returns is sent as JSON with status 200; nil answers 204 without a body (Node's
-// undefined). A handler that writes the response itself (files, streams, 304) returns nil after writing. Errors
+// Handler handles a request. What it returns is sent as JSON with status 200; nil answers 204 without a body. A handler that writes the response itself (files, streams, 304) returns nil after writing. Errors
 // are util.Fail (an HttpError) or any panic (500).
 type Handler func(c *Ctx) any
 
@@ -73,9 +72,8 @@ var (
 	keyRe  = regexp.MustCompile(`:(\w+)`)
 )
 
-// Route registers a route. The pattern is Node's: ":name" matches one path segment (in params, URI-decoded), the
-// rest is a regular expression anchored at both ends, as api.js built it (a "." in a pattern matches any
-// character, as it did there).
+// Route registers a route. In the pattern ":name" matches one path segment (in params, URI-decoded), the rest is a
+// regular expression anchored at both ends (a "." in a pattern matches any character).
 func Route(method, pattern string, h Handler, opts ...Option) {
 	r := &RouteDef{Method: method, Pattern: pattern, Handler: h, Auth: "user"}
 	for _, o := range opts {
@@ -143,8 +141,8 @@ type User struct {
 	Lang        string
 }
 
-// Ctx is a request: what Node's handlers got as { req, res, url, user, token, query, params, body }, plus the
-// workspace the request runs in (Node's `db`, see db.WS) and its language.
+// Ctx is a request: the request and the response, the URL, the user, the token, query and params, plus the
+// workspace the request runs in (see db.WS) and its language.
 type Ctx struct {
 	R      *http.Request
 	W      http.ResponseWriter
@@ -155,7 +153,7 @@ type Ctx struct {
 	Params map[string]string
 	Lang   string
 	Route  *RouteDef
-	// WS is the active workspace's database (nil when the request has none: using it then fails as in Node).
+	// WS is the active workspace's database (nil when the request has none: using it then fails).
 	WS *db.WS
 
 	bodyRead bool
@@ -163,7 +161,7 @@ type Ctx struct {
 	bodyErr  any
 }
 
-// MaxJSON is the largest JSON body accepted (util.js readBody: 1 MB).
+// MaxJSON is the largest JSON body accepted (1 MB).
 const MaxJSON = 1 << 20
 
 // ReadBody reads the request body up to limit bytes (413 "Request too large" beyond).
@@ -202,7 +200,7 @@ func (c *Ctx) BodyValue() any {
 	return c.body
 }
 
-// Body is the request's JSON body as an object (Node's `await body()`): a body that is not an object reads as an
+// Body is the request's JSON body as an object: a body that is not an object reads as an
 // empty one (its fields are undefined), as in JavaScript.
 func (c *Ctx) Body() util.Obj {
 	if m, ok := c.BodyValue().(map[string]any); ok {
@@ -211,7 +209,7 @@ func (c *Ctx) Body() util.Obj {
 	return util.Obj{}
 }
 
-// Tr translates a text into the request's language (Node's tr()).
+// Tr translates a text into the request's language.
 func (c *Ctx) Tr(s string, vars ...map[string]any) string {
 	var v map[string]any
 	if len(vars) > 0 {

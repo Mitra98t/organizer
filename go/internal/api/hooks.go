@@ -17,27 +17,27 @@ import (
 // its own) and lists are joined (shares: each area lists the shares of what it sends); anything else given twice is
 // a bug and fails the request.
 
-// SyncReq is what the contributions share, computed once per request as api.js did at the top of the route.
+// SyncReq is what the contributions share, computed once per request.
 type SyncReq struct {
 	C   *Ctx
 	UID int64
 	// Cutoff: entries done before it (30 days ago) are archived, not sent.
 	Cutoff string
-	// P binds $uid and $cutoff (Node's `p`).
+	// P binds $uid and $cutoff.
 	P db.P
 	// Kinds is the SQL list of the entry kinds the user can read ('todo', 'note', 'mail'), or '' when none.
 	Kinds string
 	// Where selects the entries sent (alias e): visible, of a readable kind, open or done after Cutoff, or mails
 	// awaiting a reply.
 	Where string
-	// OwnBots are the ids of the bots the user owns.
+	// OwnBots are the ids of the agents the user owns.
 	OwnBots []int64
 }
 
 // Can: the user can read the area.
 func (s *SyncReq) Can(area string) bool { return perms.Allows(s.C.Perms(), area) }
 
-// All is api.js all(): the rows when the area can be read, otherwise an empty list.
+// All: the rows when the area can be read, otherwise an empty list.
 func (s *SyncReq) All(area, query string, args ...any) []*db.Row {
 	if !s.Can(area) {
 		return []*db.Row{}
@@ -115,8 +115,7 @@ var (
 )
 
 // AfterWrite runs fn at the end of every request that is not a GET and has a workspace, whether it went well or
-// not, still in the request's workspace (index.js: the inventory history is written there, history.js
-// flushHistory). A panic in fn is logged, not sent to the client.
+// not, still in the request's workspace (the inventory history is written there). A panic in fn is logged, not sent to the client.
 func AfterWrite(fn func(c *Ctx)) {
 	mu.Lock()
 	defer mu.Unlock()
@@ -130,7 +129,7 @@ func AfterWriteHooks() []func(c *Ctx) {
 	return append([]func(c *Ctx){}, afterWrite...)
 }
 
-// StaticFunc may answer a GET outside /api/ before the files of public/ (appicons.js: the app icons drawn on the
+// StaticFunc may answer a GET outside /api/ before the files of public/ (the app icons drawn on the
 // fly): true when it answered.
 type StaticFunc func(w http.ResponseWriter, r *http.Request, u *url.URL) bool
 
@@ -153,8 +152,8 @@ type startTask struct {
 	fn   func()
 }
 
-// Startup runs fn once when the server starts, after the databases are open and before it listens (index.js:
-// emptying the trash, links computed for old data…). Tasks run in the order of their names; a task that must
+// Startup runs fn once when the server starts, after the databases are open and before it listens (emptying
+// the trash, links computed for old data…). Tasks run in the order of their names; a task that must
 // repeat or wait starts its own goroutine. A panic is logged and the server starts anyway.
 func Startup(name string, fn func()) {
 	mu.Lock()

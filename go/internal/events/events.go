@@ -1,6 +1,6 @@
-// Package events: real-time notifications via Server-Sent Events (port of server/events.js). At every change the
+// Package events: real-time notifications via Server-Sent Events. At every change the
 // clients read /api/sync again. Each connection belongs to a workspace and only gets that workspace's changes.
-// Also the connections of the Thunderbird extension (one or more per user), which events.js kept too.
+// Also the connections of the Thunderbird extension (one or more per user).
 package events
 
 import (
@@ -47,7 +47,7 @@ func (c *Client) send(msg string) {
 
 func (c *Client) close() { c.once.Do(func() { close(c.done) }) }
 
-// Omit is the `by` of a change without an author (Node's undefined: the key is left out).
+// Omit is the `by` of a change without an author (the key is left out).
 var Omit = &struct{}{}
 
 // Bump tells the clients that something changed. by: who changed it (nil = null, Omit = no key); wsID 0 = a change

@@ -263,7 +263,7 @@ func TestApprovalNeedsARecentLogin(t *testing.T) {
 		t.Errorf("with the password: %d %v", st, v)
 	}
 	// An API token cannot approve devices.
-	_, tok := fede.Obj("POST", "/api/tokens", map[string]any{"name": "cli"})
+	_, tok := fede.Obj("POST", "/api/tokens", map[string]any{"name": "script"})
 	_, state = s.NewDevice("tablet")
 	if st, _ := s.WithToken(tok["token"].(string)).Obj("POST", "/api/devices/approve", map[string]any{"code": state["code"], "password": pw}); st != 403 {
 		t.Errorf("approve with a token: %d", st)
@@ -427,15 +427,15 @@ func TestRevokingEndsSessionsAndTokens(t *testing.T) {
 func TestTokensComeFromAnApprovedDevice(t *testing.T) {
 	s := apitest.StartDevices(t)
 	fede := s.Setup("fede", pw)
-	// The CLI with the password: only as a device (hello, paired from the app).
-	cli, state := s.NewDevice("cli")
+	// A program with the password: only as a device (hello, paired from the app).
+	script, state := s.NewDevice("script")
 	fede.Obj("POST", "/api/devices/approve", map[string]any{"code": state["code"]})
-	st, tok := cli.Obj("POST", "/api/auth/token", map[string]any{"username": "fede", "password": pw, "name": "cli"})
+	st, tok := script.Obj("POST", "/api/auth/token", map[string]any{"username": "fede", "password": pw, "name": "script"})
 	if st != 200 || tok["token"] == nil {
-		t.Fatalf("token from the paired CLI: %d %v", st, tok)
+		t.Fatalf("token from the paired program: %d %v", st, tok)
 	}
-	if d := accounts.Acc.Get("SELECT device_id FROM api_tokens WHERE name = 'cli'").Int("device_id"); d == 0 {
-		t.Error("the CLI's token has no device")
+	if d := accounts.Acc.Get("SELECT device_id FROM api_tokens WHERE name = 'script'").Int("device_id"); d == 0 {
+		t.Error("the program's token has no device")
 	}
 	// A token cannot make tokens, nor log in as a device.
 	if st, _ := s.WithToken(tok["token"].(string)).Obj("POST", "/api/tokens", map[string]any{"name": "x"}); st != 403 {

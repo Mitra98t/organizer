@@ -60,12 +60,12 @@ func LangOfUser(id any) string {
 }
 
 // WorkspaceByID is the workspace's row (nil when it does not exist or was deleted). id may be a number or the text
-// of one (+id in Node).
+// of one.
 func WorkspaceByID(id any) *db.Row {
 	return Acc.Get("SELECT * FROM workspaces WHERE id = ? AND deleted_at IS NULL", util.JSNumber(id))
 }
 
-// Scope opens a workspace row's database: withWorkspace(ws, …) in Node.
+// Scope opens a workspace row's database.
 func Scope(ws *db.Row) *db.WS { return db.Workspace(ws.Int("id"), ws.Str("file")) }
 
 // PermsIn is a member's permissions in the workspace: nil = full access (admin, or no restriction set).
@@ -298,7 +298,7 @@ func ResolveAuth(token string) *Auth {
 // ---------- API tokens ----------
 
 // CreateAPIToken makes a token: shown only once, when created; the database keeps its hash and last 4 characters
-// (to recognise it). wsID: the only workspace it works in (bots always; people when they choose so); 0 = all of
+// (to recognise it). wsID: the only workspace it works in (agents always; people when they choose so); 0 = all of
 // the person's. Returns {id, name, token, workspace_id}.
 func CreateAPIToken(userID int64, name string, wsID int64) *db.Row {
 	return CreateAPITokenOn(userID, name, wsID, 0)
@@ -328,7 +328,7 @@ func RevokeAPITokens(userID int64, id any) int64 {
 
 // ResolveAPIToken is like ResolveAuth, for an API token. The workspace is chosen with each request (X-Workspace
 // header), otherwise it is the account's default one. A token bound to a workspace works only there. Unknown token
-// → nil. agent: the program using it (User-Agent; the CLI says organizer-cli/<version>), shown in Settings.
+// → nil. agent: the program using it (User-Agent), shown in Settings.
 func ResolveAPIToken(token, wsHeader, agent string) *Auth {
 	// A token made on a device works only while the device does (revoking it deletes its tokens too; this also covers
 	// a device revoked some other way).
@@ -386,7 +386,7 @@ func MailAddressesOf(userID int64) []any {
 	return jsonList(Acc.Get("SELECT mail_addresses FROM users WHERE id = ?", userID).Str("mail_addresses"))
 }
 
-// jsonList is JSON.parse(s || '[]') for the lists kept as JSON text (a broken value fails the request, as in Node).
+// jsonList is JSON.parse(s || '[]') for the lists kept as JSON text (a broken value fails the request).
 func jsonList(s string) []any {
 	if s == "" {
 		s = "[]"

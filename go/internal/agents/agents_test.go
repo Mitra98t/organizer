@@ -129,7 +129,7 @@ func TestAgentsBelongToTheirOwner(t *testing.T) {
 	w := newWorld(t)
 	botID, bot := w.agent(t, w.fede, "fedebot", nil)
 
-	// Its token: an agent of workspace 1, bound to it, marked like the bots in the members' copy.
+	// Its token: an agent of workspace 1, bound to it, marked (bot = 1) in the members' copy.
 	_, me := bot.Obj("GET", "/api/me", nil)
 	if apitest.Path(me, "user", "kind") != "agent" || apitest.Path(me, "bound") != 1.0 || apitest.Path(me, "user", "owner_id") != float64(w.fedeID) {
 		t.Errorf("the agent's /api/me: %v", me)
@@ -171,10 +171,10 @@ func TestAgentsBelongToTheirOwner(t *testing.T) {
 	}
 	// Agents are managed from the app: not with a token, the agent's nor a person's.
 	expect(t, "an agent makes an agent", status(t, bot, "POST", "/api/agents", map[string]any{"username": "child"}), 403)
-	_, tok := w.fede.Obj("POST", "/api/tokens", map[string]any{"name": "cli"})
-	cli := w.s.WithToken(tok["token"].(string))
-	expect(t, "a person's token makes an agent", status(t, cli, "POST", "/api/agents", map[string]any{"username": "child"}), 403)
-	expect(t, "a person's token lists agents", status(t, cli, "GET", "/api/agents", nil), 403)
+	_, tok := w.fede.Obj("POST", "/api/tokens", map[string]any{"name": "script"})
+	script := w.s.WithToken(tok["token"].(string))
+	expect(t, "a person's token makes an agent", status(t, script, "POST", "/api/agents", map[string]any{"username": "child"}), 403)
+	expect(t, "a person's token lists agents", status(t, script, "GET", "/api/agents", nil), 403)
 
 	// The same username: refused in the workspace, or when a person has it.
 	expect(t, "same agent twice", status(t, w.fede, "POST", "/api/agents", map[string]any{"username": "fedebot"}), 409)
@@ -568,7 +568,7 @@ func TestRunner(t *testing.T) {
 		t.Fatalf("claim: %d %v", st, run)
 	}
 	expect(t, "second claim", status(t, w.fede, "POST", "/api/agents/runner/claim", map[string]any{"task_id": task, "runner": "laptop"}), 409)
-	expect(t, "step", status(t, w.fede, "POST", "/api/agents/runner/steps", map[string]any{"run_id": run["run_id"], "kind": "run", "text": "org inventory --low"}), 204)
+	expect(t, "step", status(t, w.fede, "POST", "/api/agents/runner/steps", map[string]any{"run_id": run["run_id"], "kind": "run", "text": "inventory --low"}), 204)
 	expect(t, "marco's step", status(t, w.marco, "POST", "/api/agents/runner/steps", map[string]any{"run_id": run["run_id"], "text": "x"}), 404)
 	expect(t, "end", status(t, w.fede, "POST", "/api/agents/runner/end", map[string]any{"run_id": run["run_id"], "status": "ok", "summary": "3 items low"}), 204)
 	expect(t, "end twice", status(t, w.fede, "POST", "/api/agents/runner/end", map[string]any{"run_id": run["run_id"], "status": "ok"}), 409)

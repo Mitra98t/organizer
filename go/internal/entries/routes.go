@@ -72,7 +72,7 @@ func init() {
 		return nil
 	})
 
-	// An entry with everything around it (for the CLI and external programs: the app uses /api/sync).
+	// An entry with everything around it (for scripts, MCP and external programs: the app uses /api/sync).
 	// Works for archived entries too, which /api/sync no longer sends.
 	api.Route("GET", "/api/entries/:id", func(c *api.Ctx) any {
 		w, uid := c.WS, c.User.ID
@@ -320,7 +320,7 @@ func refs(c *api.Ctx) any {
 }
 
 // pair is `const [kind, raw] = ref`: an array's first two elements, a string's first two characters (hasRaw false:
-// raw is undefined); anything else cannot be destructured (JavaScript threw a TypeError: a 500).
+// raw is undefined); anything else cannot be destructured (a 500).
 func pair(v any) (kind, raw any, hasRaw bool) {
 	switch x := v.(type) {
 	case []any:

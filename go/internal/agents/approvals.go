@@ -9,7 +9,7 @@ import (
 	"organizer/internal/util"
 )
 
-// Approvals (the 0.34 flow, kept in the database): what the policy says waits for the owner (approve: delete, share,
+// Approvals (agent_approvals): what the policy says waits for the owner (approve: delete, share,
 // write, item.qty…) is asked once; the owner answers in the app: allow (this once), always (the action leaves the
 // policy's approve list) or deny. The agent repeats the same request (key) once answered: the answer is used once.
 // A request nobody answers is forgotten after a day.

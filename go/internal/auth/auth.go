@@ -1,6 +1,5 @@
-// Package auth: passwords, session cookie and validation (port of server/auth.js). Sessions live in accounts.
-// Password hashes are the Node server's: scrypt$<salt hex>$<key hex>, N=16384 r=8 p=1, 64 bytes; each server
-// verifies the other's.
+// Package auth: passwords, session cookie and validation. Sessions live in accounts.
+// Password hashes: scrypt$<salt hex>$<key hex>, N=16384 r=8 p=1, 64 bytes.
 package auth
 
 import (

@@ -9,8 +9,8 @@ var WorkspaceSchema = Schema{
 	Version: 37,
 	Baseline: `
   -- The workspace's copy of its members (the accounts are in accounts.db), for foreign keys and names: member = 0 a
-  -- former member, bot = 1 an agent (bot_owner its owner). pass is always ''; chat_read_id is no longer read (chat_reads
-  -- has the last message read, per channel).
+  -- former member, bot = 1 an agent (bot_owner its owner). pass is always ''; chat_read_id is no longer read
+  -- (chat_reads has the last message read, per channel).
   CREATE TABLE users (
     id INTEGER PRIMARY KEY,
     username TEXT NOT NULL UNIQUE COLLATE NOCASE,

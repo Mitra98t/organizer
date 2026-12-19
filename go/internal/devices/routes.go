@@ -107,7 +107,7 @@ func rows(c *api.Ctx, where string, args ...any) []*db.Row {
 // Mine: the person's devices, as GET /api/devices and /api/sync show them.
 func Mine(c *api.Ctx) []*db.Row { return rows(c, "d.user_id = ?", c.User.ID) }
 
-// withoutDevice: the people (not bots) who have no approved device, of a workspace (0 = all of the instance): with
+// withoutDevice: the people (not agents) who have no approved device, of a workspace (0 = all of the instance): with
 // the feature on they cannot sign in until a device of theirs is approved (by an admin, with a code).
 func withoutDevice(wsID int64) []*db.Row {
 	return accounts.Acc.All(`SELECT u.id, u.username, u.name FROM users u

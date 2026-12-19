@@ -6,16 +6,15 @@ import (
 	"organizer/internal/util"
 )
 
-// The state of an inventory item at one moment, as the history keeps it (port of server/itemstate.js): its fields,
-// its alternative codes, its components and its documents (with the file each one had). Written for a given Q, not
-// for a request: the migration that starts the history (v34) uses it too. It lives here for that reason; the
-// history itself is another package's.
+// The state of an inventory item at one moment, as the history keeps it: its fields, its alternative codes, its
+// components and its documents (with the file each one had). Written for a given Q, not for a request; the history
+// itself is another package's.
 
 var ITEM_FIELDS = []string{"code", "name", "category", "firmware", "location", "qty", "url", "status", "notes"}
 var DOC_FIELDS = []string{"id", "kind", "label", "version", "filename", "mime", "size", "sha256", "stored", "url", "folder_id", "folder_path"}
 
-// ItemSnapshot is the item's state; nil when the item is not there (purged). The keys are in Node's order, so
-// util.JSON gives the same text as JSON.stringify.
+// ItemSnapshot is the item's state; nil when the item is not there (purged). The keys are in a fixed order, so
+// util.JSON always gives the same text for the same state.
 func ItemSnapshot(q Q, id int64) *Row {
 	it := q.Get("SELECT * FROM items WHERE id = ?", id)
 	if it == nil {

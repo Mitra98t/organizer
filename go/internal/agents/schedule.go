@@ -11,8 +11,7 @@ import (
 	"organizer/internal/util"
 )
 
-// When a task with a schedule is due (port of cli/lib/schedule.js, which the 0.34 agent ran on its computer; the
-// app's copy is public/js/schedule.js). Two kinds:
+// When a task with a schedule is due (the app's copy is public/js/schedule.js). Two kinds:
 //
 //	every  every N minutes, counted from its last run (the first one N minutes after it was made)
 //	daily  at HH:MM on the days in `days` (1 Monday … 7 Sunday), with the clock of the computer that runs it: the
@@ -64,7 +63,7 @@ func ParseSchedule(s string) *Schedule {
 
 var atRe = regexp.MustCompile(`^([01]?\d|2[0-3]):([0-5]\d)$`)
 
-// CheckSchedule validates a schedule from a request (bots.js checkTask): every 5 minutes to 31 days; daily at HH:MM
+// CheckSchedule validates a schedule from a request: every 5 minutes to 31 days; daily at HH:MM
 // on at least one day (default every day). nil value = no schedule.
 func CheckSchedule(v any) *Schedule {
 	if v == nil {

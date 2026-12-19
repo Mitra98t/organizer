@@ -10,9 +10,9 @@ import (
 	"organizer/internal/util"
 )
 
-// Row is a result row as node:sqlite gives it: the columns by name, in the order of the SELECT (kept in the JSON,
-// so answers read like Node's). Values are int64 (INTEGER), float64 (REAL), string (TEXT), []byte (BLOB) or nil.
-// A nil *Row is "no row" (Node's undefined): its getters give zero values and it is written as null.
+// Row is a result row: the columns by name, in the order of the SELECT (kept in the JSON). Values are int64
+// (INTEGER), float64 (REAL), string (TEXT), []byte (BLOB) or nil.
+// A nil *Row is "no row": its getters give zero values and it is written as null.
 // Rows are also used for objects built by the handlers ({...row, extra: 1} is row.Set("extra", 1)).
 type Row struct {
 	cols []string

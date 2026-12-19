@@ -1,7 +1,6 @@
 package main
 
-// Maintenance commands (port of the Node server's cli.js and snapshot.js): `organizer <command> …` runs one and exits,
-// `organizer` alone starts the server. The make targets (make users, make reset-password…) run them in the container:
+// Maintenance commands: `organizer <command> …` runs one and exits, `organizer` alone starts the server. The make targets (make users, make reset-password…) run them in the container:
 //
 //	docker compose exec app /app/organizer reset-password marco
 //
@@ -27,7 +26,7 @@ import (
 )
 
 // commands are the subcommands that other files of this package register from their init (e.g. the demo data:
-// commands["demo"], demo.go), so that modules ported at the same time do not all edit the switch below. They run with
+// commands["demo"], demo.go), so that a module's command does not need an edit of the switch below. They run with
 // accounts.db open; args are those after the command's name.
 var commands = map[string]func(args []string, stdout, stderr io.Writer) int{}
 
@@ -95,7 +94,7 @@ func runCommand(args []string, stdout, stderr io.Writer) int {
 
 	switch {
 	case cmd == "feedback-export":
-		// feedback-export [folder] [--all] (feedback-export.js, make feedback): the open feedback, or all of it, one
+		// feedback-export [folder] [--all] (make feedback): the open feedback, or all of it, one
 		// folder each with feedback.md and the images.
 		out := a1
 		if out == "" {
@@ -202,8 +201,8 @@ func reversed(rows []*db.Row) []*db.Row {
 }
 
 // ---------- console.table ----------
-// The tables as Node's console.table prints them (Node 22: box drawing, values left-aligned, strings in quotes),
-// so the make targets show the same thing with either server.
+// The tables in the style of console.table (box drawing, values left-aligned, strings in quotes), as the make targets
+// have always shown them.
 
 func consoleTable(w io.Writer, rows []*db.Row) {
 	header := []string{"(index)"}

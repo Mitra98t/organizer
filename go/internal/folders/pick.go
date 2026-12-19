@@ -26,11 +26,11 @@ type computer struct {
 }
 
 var (
-	// "user:host" → its connections, the newest last: two programs on the same computer (the desktop app and the CLI
-	// of 0.35), or a connection lost and not noticed yet. The newest live one is used; when it goes the one before it
+	// "user:host" → its connections, the newest last: two programs on the same computer, or a connection lost and
+	// not noticed yet. The newest live one is used; when it goes the one before it
 	// takes over.
 	computers     = map[string][]*computer{}
-	computerOrder []string // the keys in the order they came (Node's Map: the list of the app)
+	computerOrder []string // the keys in the order they came (the list of the app)
 )
 
 type pickReq struct {
@@ -103,7 +103,7 @@ func pickOf(c *api.Ctx) *pickReq {
 	return p
 }
 
-// pickRoutes are registered where folders.js had them (between the computer's routes and the files').
+// pickRoutes are registered between the computer's routes and the files'.
 func pickRoutes() {
 	api.Route("GET", "/api/folders/computer", func(c *api.Ctx) any {
 		if c.User.Agent {
@@ -205,7 +205,7 @@ func pickRoutes() {
 		p := pickOf(c)
 		mu.Lock()
 		defer mu.Unlock()
-		// The keys Node left undefined are not sent.
+		// Keys without a value are not sent.
 		out := db.NewRow("status", p.status)
 		if p.status == "done" {
 			out.Set("name", p.name).Set("folder", p.folder)

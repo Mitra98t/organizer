@@ -1,7 +1,6 @@
 // Package policy: what an agent may do (its policy, users.policy) and what a workspace allows any agent (its ceiling,
-// workspaces.agent_rules), as data: parsing, defaults, validation and the permissions they give. No database here,
-// so that both the accounts migration (which converts the bots of 0.34) and package agents (which enforces it) use
-// the same rules. See docs/design/AGENTS.md.
+// workspaces.agent_rules), as data: parsing, defaults, validation and the permissions they give. No database here.
+// See docs/design/AGENTS.md.
 package policy
 
 import (
@@ -349,7 +348,7 @@ func lower(a, b string) string {
 
 // Effective is the permissions an agent has: per area the lowest of its policy, its owner's permissions (nil =
 // everything; ownerIn false = the owner left the workspace: nothing), the ceiling and its own membership's (nil =
-// everything). The capabilities (channels, agents, bots) are never an agent's. Not normalized: an agent gets no
+// everything). The capabilities (canali, agenti, bot) are never an agent's. Not normalized: an agent gets no
 // area because another one needs it.
 func Effective(p Policy, owner perms.Perms, ownerIn bool, r Rules, member perms.Perms) perms.Perms {
 	out := perms.Perms{}

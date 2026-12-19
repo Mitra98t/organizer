@@ -117,7 +117,7 @@ func init() {
 		return nil
 	}, api.AuthAdmin)
 
-	// Removes the person from the workspace (their account and other workspaces stay); a bot is deleted with it.
+	// Removes the person from the workspace (their account and other workspaces stay); an agent is deleted with it.
 	api.Route("DELETE", "/api/admin/users/:id", func(c *api.Ctx) any {
 		ws := activeWs(c)
 		target := util.Num(c.Params["id"])

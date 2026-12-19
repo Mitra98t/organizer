@@ -187,7 +187,7 @@ func setMembers(w *db.WS, channelID int64, members []any) {
 	w.Exec("DELETE FROM chat_members WHERE channel_id = ?", channelID)
 	for _, x := range members {
 		if x == nil {
-			panic("TypeError: Cannot read properties of null (reading 'user_id')") // as Node: a 500
+			panic("TypeError: Cannot read properties of null (reading 'user_id')") // a null member: a 500
 		}
 		m, _ := x.(map[string]any)        // a member that is not an object has no user_id: skipped below
 		uid := util.Obj(m).Num("user_id") // +m.user_id: missing is NaN, never a user
@@ -317,8 +317,8 @@ func init() {
 	}, api.Area("chat"), api.Level("read"), api.Quiet)
 
 	// ---------- private chats ----------
-	// Opens (making it the first time) the private chat with another member: a person, or one's own bot. A bot opens
-	// the one with its owner.
+	// Opens (making it the first time) the private chat with another member: a person, or one's own agent. An agent
+	// opens the one with its owner.
 	api.Route("POST", "/api/chat/direct", func(c *api.Ctx) any {
 		other := c.WS.Get("SELECT id, bot, bot_owner FROM users WHERE id = ? AND member = 1", c.Body().Num("user_id"))
 		if other == nil {
@@ -328,8 +328,8 @@ func init() {
 			util.Fail(400, "A private chat is with someone else")
 		}
 		me := c.WS.Get("SELECT bot, bot_owner FROM users WHERE id = ?", c.User.ID)
-		// Agents (users with bot = 1): who may talk to them privately is the agents module's (links); without it, the
-		// rule of 0.34 (only a bot's owner).
+		// Agents (users with bot = 1): who may talk to them privately is the agents module's (links); without it, only
+		// an agent's owner.
 		if MayDirect != nil {
 			if !MayDirect(c.WS, c.User.ID, other.Int("id")) {
 				name := c.WS.Get("SELECT username FROM users WHERE id = ?", other.Get("id")).Get("username")
@@ -363,7 +363,7 @@ func init() {
 		if nameTaken(c.WS, f.name, nil) {
 			util.Fail(409, "#{name} already exists", map[string]any{"name": f.name})
 		}
-		// (b.members || []).filter(…): a members value that is not a list fails as in Node.
+		// A members value that is not a list fails.
 		var list []any
 		if b.Truthy("members") {
 			arr, ok := b.Get("members").([]any)

@@ -1,4 +1,4 @@
-// Package core: the account and session routes of server/api.js (setup, login, register, invites, logout, me,
+// Package core: the account and session routes (setup, login, register, invites, logout, me,
 // events), the administration of the active workspace (invites, members, backup) and the core of GET /api/sync.
 package core
 
@@ -72,7 +72,7 @@ func jsString(o util.Obj, k string) string {
 	return util.JSString(o.Get(k))
 }
 
-// CheckLogin is a password login (app or CLI): limits, access log, alert when an account gets blocked. Returns the
+// CheckLogin is a password login (app or program): limits, access log, alert when an account gets blocked. Returns the
 // account (id, pass, kind).
 func CheckLogin(r *http.Request, b util.Obj) *db.Row {
 	key := util.ClientIP(r) + "|" + strings.ToLower(jsString(b, "username"))

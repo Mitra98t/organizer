@@ -6,8 +6,7 @@ import (
 	"organizer/internal/db"
 )
 
-// Names of downloaded documents: the name given in the app, always with the right extension. The cases of
-// test/names.test.js (the Node unit test of api.js downloadName), which goes away with Node.
+// Names of downloaded documents: the name given in the app, always with the right extension.
 func TestRenamedDocumentsKeepTheExtension(t *testing.T) {
 	name := func(label, filename, mime string) string {
 		return DownloadName(db.NewRow("id", int64(7), "label", label, "filename", filename, "mime", mime))

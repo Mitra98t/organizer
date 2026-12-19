@@ -1,8 +1,8 @@
 # Connected folders: the computer's side
 
 What a program on the computer that has a folder must do to serve it to Organizer. Today that program is the desktop
-app (`native/src-tauri/src/foldershare.rs`, `computer.rs`; before it, the CLI of 0.35 did the same); this is the
-contract it follows with the server (`go/internal/folders`), for writing another one.
+app (`native/src-tauri/src/foldershare.rs`, `computer.rs`); this is the contract it follows with the server
+(`go/internal/folders`), for writing another one.
 
 Organizer never reaches the computer: the computer opens the connections, the server sends requests on them, the
 computer answers each with an HTTP call. Everything is under `/api`, with the user's token

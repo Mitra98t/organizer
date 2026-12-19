@@ -1,9 +1,9 @@
-// Package access: the access log (port of server/access.js): who got in, who tried and failed, from where. In
+// Package access: the access log: who got in, who tried and failed, from where. In
 // accounts.db (one for the whole instance), seen only by whoever runs it (IsOwner): Settings → Access, or the
-// server's terminal. Events: login (app or CLI), login_failed, login_blocked (too many attempts), logout, setup,
+// server's terminal. Events: login (app or program), login_failed, login_blocked (too many attempts), logout, setup,
 // register, register_failed, password_changed, password_failed (wrong current password), password_reset (from the
 // server's terminal), token_created, token_revoked, token_refused (a request with an unknown or revoked token).
-// Go only (package devices): device_hello (a new device introduced itself), device_paired (approved, or waiting
+// From package devices: device_hello (a new device introduced itself), device_paired (approved, or waiting
 // for an admin's OK), device_refused (a request from a device that is not approved, a wrong pairing code, a login on
 // a device of someone else), device_revoked.
 package access

@@ -3,29 +3,29 @@ package main
 // The packages that register routes, /api/sync contributions and start-up tasks (from their init functions).
 // One line per package: a module that is not imported here does not exist for the server.
 import (
-	_ "organizer/internal/accessapi"     // access-api.js
-	_ "organizer/internal/agents"        // personal agents (docs/design/AGENTS.md; replaces bots.js, botstate.js)
-	_ "organizer/internal/appicons"      // appicons.js
-	_ "organizer/internal/backup"        // backup.js (snapshot.js is the snapshot command)
-	_ "organizer/internal/chat"          // chat.js, chatdata.js
-	_ "organizer/internal/contacts"      // contacts.js
-	_ "organizer/internal/core"          // api.js: setup, login, invites, me, events, sync, workspace admin
-	_ "organizer/internal/devices"       // Go only: approved devices (the router's gate imports it too)
-	_ "organizer/internal/documents"     // api.js: documents, uploads, notes on documents, doc kinds
-	_ "organizer/internal/entries"       // api.js: entries, projects, inventory, shares, refs, backlinks, archive
-	_ "organizer/internal/feedback"      // feedback.js, feedback-export.js
-	_ "organizer/internal/folders"       // folders.js, folderstate.js
-	_ "organizer/internal/history"       // history.js (itemstate.js is db.ItemSnapshot)
-	_ "organizer/internal/mail"          // mail.js, maildata.js
-	_ "organizer/internal/mcp"           // Go only: the MCP server (/mcp) for agents and assistants
-	_ "organizer/internal/notifications" // notifications.js
-	_ "organizer/internal/push"          // push.js
-	_ "organizer/internal/thunderbird"   // thunderbird.js
-	_ "organizer/internal/tokens"        // tokens.js
-	_ "organizer/internal/tour"          // tour.js
-	_ "organizer/internal/transfer"      // transfer.js
-	_ "organizer/internal/trash"         // trash.js
-	_ "organizer/internal/usage"         // usage.js
-	_ "organizer/internal/webpage"       // webpage.js, remote.js
-	_ "organizer/internal/workspaces"    // workspaces.js
+	_ "organizer/internal/accessapi"     // the access log, usage and API requests for whoever runs the instance
+	_ "organizer/internal/agents"        // personal agents (docs/design/AGENTS.md)
+	_ "organizer/internal/appicons"      // the app's icons
+	_ "organizer/internal/backup"        // backup restore (the snapshot command too)
+	_ "organizer/internal/chat"          // chat
+	_ "organizer/internal/contacts"      // contacts
+	_ "organizer/internal/core"          // setup, login, invites, me, events, sync, workspace admin
+	_ "organizer/internal/devices"       // approved devices (the router's gate imports it too)
+	_ "organizer/internal/documents"     // documents, uploads, notes on documents, doc kinds
+	_ "organizer/internal/entries"       // entries, projects, inventory, shares, refs, backlinks, archive
+	_ "organizer/internal/feedback"      // feedback (and its export)
+	_ "organizer/internal/folders"       // connected folders
+	_ "organizer/internal/history"       // the inventory's history, versions, releases
+	_ "organizer/internal/mail"          // mail written in the app, conversations, topics
+	_ "organizer/internal/mcp"           // the MCP server (/mcp) for agents and assistants
+	_ "organizer/internal/notifications" // notifications
+	_ "organizer/internal/push"          // push
+	_ "organizer/internal/thunderbird"   // the Thunderbird extension's side
+	_ "organizer/internal/tokens"        // API tokens, /api/info
+	_ "organizer/internal/tour"          // the Organizer tour
+	_ "organizer/internal/transfer"      // export and import
+	_ "organizer/internal/trash"         // trash
+	_ "organizer/internal/usage"         // usage
+	_ "organizer/internal/webpage"       // saved web pages of links
+	_ "organizer/internal/workspaces"    // workspaces
 )

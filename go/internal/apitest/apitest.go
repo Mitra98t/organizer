@@ -1,5 +1,5 @@
 // Package apitest: a server on a temporary data folder for the tests, and clients that call it like the app (cookie,
-// X-Requested-With) or like the CLI (Bearer token). The routes are those of the packages the test imports: a test
+// X-Requested-With) or like a program (Bearer token). The routes are those of the packages the test imports: a test
 // of package foo that needs to sign in also imports core (`import _ "organizer/internal/core"`).
 //
 //	s := apitest.Start(t)
@@ -74,7 +74,7 @@ func open(t testing.TB, dir string, withDevices bool) *Server {
 	return &Server{URL: srv.URL, Dir: config.DataDir, t: t, srv: srv}
 }
 
-// Client calls the server as someone: Cookie (the app) or Token (the CLI), or nobody. Device is the device's
+// Client calls the server as someone: Cookie (the app) or Token (a program), or nobody. Device is the device's
 // cookie ("dev=..."), sent with the session's; answers that set it update it (as a browser does).
 type Client struct {
 	s       *Server

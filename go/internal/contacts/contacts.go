@@ -1,4 +1,4 @@
-// Package contacts: the address book, people and companies mails are sent to (port of server/contacts.js). Each
+// Package contacts: the address book, people and companies mails are sent to. Each
 // contact is private to whoever creates it and is shared with some people or with everyone ("Visible to" panel,
 // see PUT /api/shares/contact/:id).
 package contacts

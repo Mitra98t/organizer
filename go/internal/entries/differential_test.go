@@ -1,13 +1,12 @@
 package entries_test
 
-// The same requests the Node server answered, sent to the Go one on a fresh data folder: the answers (status, JSON
-// with timestamps blanked, file headers), the notifications written and the rows left in the workspace's tables must
-// be Node's. It covers notifications, mail, the history, versions and releases of the inventory, the export and
-// import of one's data and the tour.
+// A long scenario of requests on a fresh data folder: the answers (status, JSON with timestamps blanked, file
+// headers), the notifications written and the rows left in the workspace's tables must be the recorded ones. It
+// covers notifications, mail, the history, versions and releases of the inventory, the export and import of one's
+// data and the tour.
 //
-// Node's side is in testdata/node-answers.json (blanked as compared), recorded while Node was in the repository by
-// running both servers on the same steps. Node is gone: a step whose answer changes on purpose, or a new step, changes
-// the file by hand (go/README.md, "Node's answers, recorded").
+// The expected side is in testdata/answers.json (blanked as compared). A step whose answer changes on purpose, or a
+// new step, changes the file by hand (go/README.md, "Recorded answers").
 
 import (
 	"bytes"
@@ -247,9 +246,9 @@ func fill(v any, ids map[string]float64) any {
 
 var placeholder = regexp.MustCompile(`\{(\w+)\}`)
 
-// goldenFile has Node's side of every comparison, by key ("step 012 fede POST /api/entries", "answer: export",
+// goldenFile has the expected side of every comparison, by key ("step 012 fede POST /api/entries", "answer: export",
 // "table: SELECT …"), as decoded JSON after blanking.
-const goldenFile = "testdata/node-answers.json"
+const goldenFile = "testdata/answers.json"
 
 // norm is v as decoded JSON (int64 and float64 alike, typed maps as generic ones): how both sides are compared.
 func norm(v any) any {
@@ -262,20 +261,20 @@ func norm(v any) any {
 	return out
 }
 
-func TestSameAnswersAsNode(t *testing.T) {
+func TestRecordedAnswers(t *testing.T) {
 	gs := apitest.Start(t)
 	g := &side{name: "go", url: gs.URL, dir: gs.Dir, cookies: map[string]string{}}
 	ids := map[string]float64{}
 	const today = "2026-10-27"
 
-	// check compares Go's value with Node's, recorded under key.
+	// check compares the value with the one recorded under key.
 	stored := map[string]any{}
 	golden.ReadJSON(t, goldenFile, &stored)
 	check := func(key string, goV any) (nv, gv any, ok bool) {
 		t.Helper()
 		gv = norm(goV)
 		if nv, ok = stored[key]; !ok {
-			t.Errorf("%s: not in %s (a new comparison: add Node's side by hand, see go/README.md)", key, goldenFile)
+			t.Errorf("%s: not in %s (a new comparison: add the expected side by hand, see go/README.md)", key, goldenFile)
 			return nil, gv, false
 		}
 		return nv, gv, reflect.DeepEqual(nv, gv)
@@ -312,7 +311,7 @@ func TestSameAnswersAsNode(t *testing.T) {
 			out := map[string]any{}
 			for _, k := range st.only {
 				if k == "shares" {
-					// Node lists all the shares in one query, Go per area: the same rows in another order.
+					// The shares come per area: compared whatever their order.
 					l, _ := m[k].([]any)
 					s := make([]string, len(l))
 					for i, x := range l {
@@ -346,11 +345,11 @@ func TestSameAnswersAsNode(t *testing.T) {
 		}
 		// The key has the path as written in the step (ids as {names}): the same whatever ids the run gave.
 		if nv, gv, ok := check(fmt.Sprintf("step %03d %s %s %s", i, st.as, st.method, st.path), rec(a)); !ok {
-			t.Errorf("step %d %s %s %s:\n node %s\n go   %s", i, st.as, st.method, path, js(nv), js(gv))
+			t.Errorf("step %d %s %s %s:\n want %s\n got  %s", i, st.as, st.method, path, js(nv), js(gv))
 		}
 	}
 
-	// The same people as Node had: fede (admin), anna and marco (members).
+	// The people: fede (admin), anna and marco (members).
 	g.call(t, "fede", "POST", "/api/setup", map[string]any{"username": "fede", "password": "test-password"}, nil, "")
 	for _, who := range []string{"anna", "marco"} {
 		inv := g.call(t, "fede", "POST", "/api/admin/invites", nil, nil, "")
@@ -509,7 +508,7 @@ func TestSameAnswersAsNode(t *testing.T) {
 		{as: "fede", method: "PATCH", path: "/api/doc-notes/{dn}", body: map[string]any{"text": "fixed +marco", "resolved": true, "page": nil}},
 		{as: "anna", method: "PATCH", path: "/api/doc-notes/{dn}", body: map[string]any{"text": "mine +all"}},
 		{as: "anna", method: "DELETE", path: "/api/doc-notes/{dn}"},
-		// history, versions, releases (history.js)
+		// history, versions, releases
 		{as: "fede", method: "GET", path: "/api/items/{i1}/history"},
 		{as: "fede", method: "GET", path: "/api/items/999/history"},
 		{as: "fede", method: "POST", path: "/api/items/{i1}/versions", body: map[string]any{}, save: "v1", saves: map[string]string{"h1": "history_id"}},
@@ -610,7 +609,7 @@ func TestSameAnswersAsNode(t *testing.T) {
 		{as: "fede", method: "DELETE", path: "/api/trash"},
 		{as: "fede", method: "GET", path: "/api/trash"},
 		{as: "fede", method: "GET", path: "/api/sync", only: append(sync, "trashCount")},
-		// mail: conversations and topics (thunderbird.js), mails written in the app (mail.js), automatic links
+		// mail: conversations and topics, mails written in the app, automatic links
 		{as: "fede", method: "POST", path: "/api/items", body: map[string]any{"code": "SCH-044", "name": "board"}, save: "sch"},
 		{as: "fede", method: "POST", path: "/api/projects", body: map[string]any{"name": "Mail rover", "tag": "mailrover"}, save: "pm"},
 		{as: "fede", method: "POST", path: "/api/mail/identities", body: map[string]any{"addresses": []any{"Fede <fede@lab.example>", "bad", "fede@lab.example", 3}}},
@@ -756,7 +755,7 @@ func TestSameAnswersAsNode(t *testing.T) {
 			return map[string]any{"status": x.status, "body": body}
 		}
 		if nv, gv, ok := check("answer: "+what, rec(a)); !ok {
-			t.Errorf("%s:\n node %s\n go   %s", what, js(nv), js(gv))
+			t.Errorf("%s:\n want %s\n got  %s", what, js(nv), js(gv))
 		}
 	}
 	raw := func(s *side, as, method, path string, body []byte, ctype string) (answer, []byte) {
@@ -779,9 +778,8 @@ func TestSameAnswersAsNode(t *testing.T) {
 		return a, data
 	}
 
-	// Export and import (transfer.js): anna's data (with her draft in fede's conversation), taken by each server
-	// into a new workspace of hers, twice (the second time nothing is doubled). The server imports its own export, as
-	// Node imported its own; the exports themselves must be the same.
+	// Export and import: anna's data (with her draft in fede's conversation), taken into a new workspace of hers,
+	// twice (the second time nothing is doubled).
 	exp, data := raw(g, "anna", "GET", "/api/export", nil, "")
 	g.call(t, "anna", "POST", "/api/workspaces", map[string]any{"name": "Elsewhere"}, nil, "")
 	imp1, _ := raw(g, "anna", "POST", "/api/import", data, "application/zip")
@@ -796,7 +794,7 @@ func TestSameAnswersAsNode(t *testing.T) {
 
 	// Export and import with mail (written straight into the tables, with ids far from the steps' ones): marco's
 	// conversation, topic, message, attachment with its file, links, and texts that name them; into a new
-	// workspace of his, where the tables must come out as Node's did.
+	// workspace of his, where the tables must come out as recorded.
 	{
 		s := g
 		d := db.OpenSqlite(filepath.Join(s.dir, wsFile(s)))
@@ -835,11 +833,11 @@ func TestSameAnswersAsNode(t *testing.T) {
 		}
 		nv, gv, ok := check("imported with mail: "+q, rows(g, wsOf(g), q))
 		if l, _ := nv.([]any); len(l) == 0 || !ok {
-			t.Errorf("imported with mail, %s:\n node %s\n go   %s", q, js(nv), js(gv))
+			t.Errorf("imported with mail, %s:\n want %s\n got  %s", q, js(nv), js(gv))
 		}
 	}
 
-	// The tour (tour.js) of marco, in Italian: its content, mail conversations included.
+	// The tour of marco, in Italian: its content, mail conversations included.
 	start, _ := raw(g, "marco", "POST", "/api/tour/start", nil, "application/json")
 	g.call(t, "marco", "POST", fmt.Sprintf("/api/workspaces/%v/switch", start.body.(map[string]any)["workspace_id"]), nil, nil, "")
 	tourSync := g.call(t, "marco", "GET", "/api/sync", nil, nil, "")
@@ -855,10 +853,10 @@ func TestSameAnswersAsNode(t *testing.T) {
 		}
 		nv, gv, ok := check("table: "+what, rows(g, file, q))
 		if l, _ := nv.([]any); len(l) == 0 && (what == "notifications" || strings.Contains(q, "FROM entries ") || strings.Contains(q, "FROM documents ")) {
-			t.Errorf("%s: no rows on node", what)
+			t.Errorf("%s: no rows recorded", what)
 		}
 		if !ok {
-			t.Errorf("%s:\n node %s\n go   %s", what, js(nv), js(gv))
+			t.Errorf("%s:\n want %s\n got  %s", what, js(nv), js(gv))
 		}
 	}
 	same("notifications", "accounts.db", "SELECT user_id, workspace_id, kind, title, body, url, actor_id FROM notifications ORDER BY id")

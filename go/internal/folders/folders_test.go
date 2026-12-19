@@ -60,7 +60,7 @@ func TestCleanPathAndName(t *testing.T) {
 	}
 }
 
-// fakePC is a fake "org files run": it keeps the folder's stream open and answers each request with answer
+// fakePC is a fake computer with the desktop app: it keeps the folder's stream open and answers each request with answer
 // (nil: no answer at all).
 type fakePC struct {
 	t      *testing.T
@@ -124,7 +124,7 @@ func (pc *fakePC) reply(job map[string]any) {
 	}
 }
 
-// files answers like foldershare.js over files kept in memory.
+// files answers like the desktop app over files kept in memory.
 func files(c *apitest.Client, fs map[string][]byte) func(job map[string]any) any {
 	return func(job map[string]any) any {
 		p, _ := job["path"].(string)

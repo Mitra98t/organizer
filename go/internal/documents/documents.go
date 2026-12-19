@@ -1,5 +1,5 @@
-// Package documents: the files and links of inventory items, their revisions, kinds and the notes on them (port of
-// the documents part of server/api.js). SaveUpload, SendStored, DownloadName and DocKind are used by other modules
+// Package documents: the files and links of inventory items, their revisions, kinds and the notes on them.
+// SaveUpload, SendStored, DownloadName and DocKind are used by other modules
 // (mail attachments, the history, connected folders, backups).
 package documents
 
@@ -51,7 +51,7 @@ func DocKind(w *db.WS, k any) string {
 // MaxUpload is the largest file accepted (MAX_UPLOAD_MB, 200 by default).
 func MaxUpload() int64 { return int64(config.MaxUploadMB * 1048576) }
 
-// maxMB is MAX_UPLOAD >> 20 as JavaScript computes it (on 32 bits).
+// maxMB is MAX_UPLOAD >> 20 as a 32-bit shift (what the messages have always said).
 func maxMB() int64 { return int64(int32(uint32(MaxUpload())) >> 20) }
 
 // Upload is a file saved by SaveUpload: its name in uploads/, size, SHA-256 and type.
@@ -153,7 +153,7 @@ var (
 	copyNumRe = regexp.MustCompile(` \(\d+\)$`)
 )
 
-// Extname is Node's path.extname (posix): from the last dot of the last part, unless that part starts with it.
+// Extname is the extension of a posix path: from the last dot of the last part, unless that part starts with it.
 func Extname(p string) string {
 	startDot, startPart, end := -1, 0, -1
 	matchedSlash := true

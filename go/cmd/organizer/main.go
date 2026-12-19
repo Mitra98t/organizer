@@ -1,4 +1,4 @@
-// The Organizer server (it began as the port of the Node server's index.js, with its data folder, API and app).
+// The Organizer server: the API and the app, with the data in one folder.
 // Settings from the environment: PORT, HOST, DATA_DIR and the others in package config.
 package main
 
@@ -47,7 +47,7 @@ func main() {
 	srv := &http.Server{
 		Addr:    addr,
 		Handler: server.Handler(),
-		// No time limit on requests: large uploads and the event streams stay open (Node's requestTimeout = 0).
+		// No time limit on requests: large uploads and the event streams stay open.
 		ReadHeaderTimeout: 60 * time.Second,
 		IdleTimeout:       5 * time.Minute,
 	}

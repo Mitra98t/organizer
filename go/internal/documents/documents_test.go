@@ -6,7 +6,7 @@ import (
 	"organizer/internal/db"
 )
 
-// Expected names computed with api.js downloadName.
+// The names a download gets.
 func TestDownloadName(t *testing.T) {
 	for _, c := range []struct {
 		d    *db.Row
@@ -28,7 +28,7 @@ func TestDownloadName(t *testing.T) {
 	}
 }
 
-// Node's path.extname.
+// The extension of a path.
 func TestExtname(t *testing.T) {
 	for in, want := range map[string]string{"a.pdf": ".pdf", "a.tar.gz": ".gz", ".bashrc": "", "a.": ".", "..a": ".a", "..": "", "a": "", "x/.y": "", "x.y/z": ""} {
 		if got := Extname(in); got != want {
