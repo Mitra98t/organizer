@@ -277,6 +277,8 @@ export function taskPage(D, id, agent) {
       t.schedule && h('div.task-ed-row',
         h('label.check-row', h('input', { type: 'checkbox', checked: !!t.active, onchange: ev => set({ active: ev.target.checked }) }), h('span', tr('Active||task'))),
         h('span.muted', next ? tr('next: {when}', { when: fmtTime(next.toISOString()) }) : t.active ? '' : tr('switched off: only Run now starts it'))),
+      t.schedule?.kind === 'daily' && h('label.check-row', h('input', { type: 'checkbox', checked: !!t.catch_up, onchange: ev => set({ catch_up: ev.target.checked }) }),
+        h('span', tr('Make up a missed time'), h('span.muted.dev-sub', tr('If the computer was off at its time, it runs once as soon as the app is open again.')))),
       !t.schedule && h('label.check-row', h('input', { type: 'checkbox', checked: !!t.auto, onchange: ev => set({ auto: ev.target.checked }) }),
         h('span', tr('Start it by itself'), h('span.muted.dev-sub', tr('The runner starts it once, as soon as it can, without waiting for Run now.'))))),
     h('section.ag-sec',
@@ -329,7 +331,7 @@ function comments(D, t, fullc) {
   ];
 }
 
-const REASON = { schedule: 'scheduled', run_now: 'Run now', auto: 'by itself', manual: 'started by hand' };
+const REASON = { schedule: 'scheduled', catch_up: 'made up', run_now: 'Run now', auto: 'by itself', manual: 'started by hand' };
 function runs(D, t, fullc) {
   const list = fullc?.data?.runs;
   if (list == null) return h('p.muted', tr('Loading…'));

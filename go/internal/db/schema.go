@@ -623,4 +623,8 @@ var WorkspaceSchema = Schema{
   INSERT INTO chat_channels (id, name, everyone, created_at) VALUES (1, 'general', 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
   INSERT INTO id_floor (tbl, n) VALUES ('mail_topics', 0), ('mail_threads', 0);
   `,
+	Migrations: []Migration{
+		// v38: agent_tasks.catch_up, a daily time missed while the owner's app was not running runs when it runs again.
+		{SQL: `ALTER TABLE agent_tasks ADD COLUMN catch_up INTEGER NOT NULL DEFAULT 0;`},
+	},
 }

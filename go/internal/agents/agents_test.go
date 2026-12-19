@@ -525,6 +525,27 @@ func TestTasksBoards(t *testing.T) {
 	if view["status"] != "done" || len(view["comments"].([]any)) != 1 || view["parent_id"] != task {
 		t.Errorf("the subtask: %v", view)
 	}
+	// A task that repeats: its agent does not close it, its owner may, and done it still runs at its times.
+	_, rep := w.fede.Obj("POST", "/api/agent-tasks", map[string]any{"title": "morning summary", "agent_id": fbID,
+		"schedule": map[string]any{"kind": "every", "every": 60}, "catch_up": true})
+	expect(t, "its agent closes a task that repeats", fails(func() { agents.UpdateTask(ws(t), fb, rep["id"], util.Obj{"status": "done"}) }), 400)
+	if fails(func() {
+		agents.UpdateTask(ws(t), fb, rep["id"], util.Obj{"status": "review", "result": "3 mails to answer"})
+	}) != 0 {
+		t.Error("its agent moves it to review")
+	}
+	expect(t, "its owner closes it", status(t, w.fede, "PATCH", fmt.Sprintf("/api/agent-tasks/%v", rep["id"]), map[string]any{"status": "done"}), 204)
+	_, rv := w.fede.Obj("GET", fmt.Sprintf("/api/agent-tasks/%v", rep["id"]), nil)
+	if rv["catch_up"] != float64(1) {
+		t.Errorf("catch_up: %v", rv["catch_up"])
+	}
+	due := false
+	for _, x := range agents.DueWork(ws(t), w.fedeID, time.Now().Add(2*time.Hour)) {
+		due = due || fmt.Sprint(x.Get("task_id")) == fmt.Sprint(rep["id"]) && x.Get("repeats") == true
+	}
+	if !due {
+		t.Error("a task that repeats, done, still runs at its times")
+	}
 	// Invalid values.
 	expect(t, "bad status", status(t, w.fede, "PATCH", fmt.Sprintf("/api/agent-tasks/%v", task), map[string]any{"status": "later"}), 400)
 	expect(t, "bad schedule", status(t, w.fede, "PATCH", fmt.Sprintf("/api/agent-tasks/%v", task), map[string]any{"schedule": map[string]any{"kind": "every", "every": 1}}), 400)

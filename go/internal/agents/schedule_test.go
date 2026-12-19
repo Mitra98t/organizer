@@ -44,6 +44,12 @@ func TestDueReason(t *testing.T) {
 		{"daily: already run", task("schedule", daily, "last_run_at", iso("2026-12-14 09:31")), "2026-12-14 09:45", ""},
 		{"daily: missed by more than an hour", task("schedule", daily), "2026-12-14 11:00", ""},
 		{"daily: not on Saturday", task("schedule", daily), "2026-12-19 09:31", ""},
+		{"daily, catch up: missed, made up", task("schedule", daily, "catch_up", int64(1), "created_at", iso("2026-12-14 08:00")), "2026-12-14 11:00", "catch_up"},
+		{"daily, catch up: Friday missed, made up on Monday morning", task("schedule", daily, "catch_up", int64(1), "last_run_at", iso("2026-12-10 09:31")), "2026-12-14 08:00", "catch_up"},
+		{"daily, catch up: Friday ran, Monday not yet", task("schedule", daily, "catch_up", int64(1), "last_run_at", iso("2026-12-11 09:31")), "2026-12-14 08:00", ""},
+		{"daily, catch up: already made up", task("schedule", daily, "catch_up", int64(1), "last_run_at", iso("2026-12-14 11:00")), "2026-12-14 12:00", ""},
+		{"daily, catch up: within the hour, on time", task("schedule", daily, "catch_up", int64(1)), "2026-12-14 09:31", "schedule"},
+		{"daily, catch up: switched off", task("schedule", daily, "catch_up", int64(1), "active", int64(0)), "2026-12-14 11:00", ""},
 		{"running", task("run_now", iso("2026-12-14 10:05"), "last_run_at", iso("2026-12-14 10:00"), "last_status", "running"), "2026-12-14 10:10", ""},
 		{"running for too long: over", task("schedule", every, "last_run_at", iso("2026-12-14 10:00"), "last_status", "running"), "2026-12-14 10:45", "schedule"},
 		{"run now", task("run_now", iso("2026-12-14 10:05"), "last_run_at", iso("2026-12-14 10:00")), "2026-12-14 10:06", "run_now"},
@@ -81,6 +87,7 @@ func TestDueReason(t *testing.T) {
 		{"running", task("schedule", every, "last_run_at", iso("2026-12-14 10:00"), "last_status", "running"), "2026-12-14 10:20", "", 0},
 		{"Run now waiting: it runs anyway", task("schedule", daily, "run_now", iso("2026-12-14 10:50")), "2026-12-14 11:00", "", 0},
 		{"no schedule", task(), "2026-12-14 11:00", "", 0},
+		{"catch up: made up, not missed", task("schedule", daily, "catch_up", int64(1), "created_at", iso("2026-12-14 08:00")), "2026-12-14 11:00", "", 0},
 	} {
 		slot, count, ok := Missed(c.t, at(c.now))
 		switch {

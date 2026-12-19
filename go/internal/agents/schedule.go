@@ -17,11 +17,12 @@ import (
 //	daily  at HH:MM on the days in `days` (1 Monday … 7 Sunday), with the clock of the computer that runs it: the
 //	       runner says its time zone (GET /api/agents/runner/work?tz=Europe/Rome), the server's otherwise
 //
-// Scheduled tasks run only while their owner's desktop app runs (docs/design/AGENTS.md), and what went by meanwhile
-// (the computer off, asleep, the app closed) is not made up: when the runner looks for work again, the missed times
-// are recorded as a run "skipped" (Missed, SkipMissed). A daily time missed by more than GRACE waits for the next
-// one; of a task every N minutes only its latest time runs (late by less than its period), the ones before it are
-// the skipped ones. DueReason is what the app shows too (public/js/schedule.js, its isDue): the skipped runs do not
+// Scheduled tasks run only while their owner's desktop app runs (docs/design/AGENTS.md). What went by meanwhile (the
+// computer off, asleep, the app closed): when the runner looks for work again, the missed times are recorded as a
+// run "skipped" (Missed, SkipMissed). A daily time missed by more than GRACE waits for the next one, unless the task
+// is marked catch_up: then its latest missed time runs once, at once ("catch_up"). Of a task every N minutes only its
+// latest time runs (late by less than its period), the ones before it are the skipped ones. A task that repeats is
+// stopped by Active off or by cancelling it, not by its status done (its agent may close a run, not the task). DueReason is what the app shows too (public/js/schedule.js, its isDue): the skipped runs do not
 // change it.
 
 // GRACE: how late a daily run may still start.
@@ -174,7 +175,8 @@ func NextRun(t *db.Row, now time.Time) (time.Time, bool) {
 }
 
 // DueReason: why the task has to run now ("" = it does not): run_now (asked with Run now), schedule (its time has
-// come), auto (a task marked to start by itself, assigned and never run). Never while a run is in progress.
+// come), catch_up (a daily time missed while the app was not running, made up), auto (a task marked to start by
+// itself, assigned and never run). Never while a run is in progress.
 func DueReason(t *db.Row, now time.Time) string {
 	last := ms(t.Str("last_run_at"))
 	n := now.UnixMilli()
@@ -206,8 +208,14 @@ func DueReason(t *db.Row, now time.Time) string {
 		return ""
 	}
 	slot, ok := LastSlot(sc, now)
-	if ok && slot.UnixMilli() > max(last, created) && n-slot.UnixMilli() < GRACE.Milliseconds() {
-		return "schedule"
+	if ok && slot.UnixMilli() > max(last, created) {
+		if n-slot.UnixMilli() < GRACE.Milliseconds() {
+			return "schedule"
+		}
+		// Missed by more than GRACE: made up now if the task says so (catch_up), otherwise skipped (Missed).
+		if t.Truthy("catch_up") {
+			return "catch_up"
+		}
 	}
 	return ""
 }

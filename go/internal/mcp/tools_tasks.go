@@ -54,7 +54,8 @@ func init() {
 		Name: "task_update", Title: "Update a task", Action: "write",
 		Description: joinLines(
 			"Changes a task: only the fields given. Typical: status doing when you start, blocked with a comment when stuck, review or",
-			"done with result when finished; agent to hand it to a sibling. Statuses: "+taskStatuses+".",
+			"done with result when finished; agent to hand it to a sibling. Statuses: "+taskStatuses+". A task with a schedule repeats:",
+			"leave its status (only your owner stops it) and say how each run went in task_run_end.",
 			`Example: {"id": 7, "status": "done", "result": "BOM checked: 2 parts missing, see [[voce:88]]"}`),
 		Props: update, Required: []string{"id"},
 		Run: taskUpdate,

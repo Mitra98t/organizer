@@ -62,7 +62,7 @@ var SHAPES = map[string][]string{
 	"shares":      {"kind", "obj_id", "user_id"},
 	"attachments": {"doc_id", "entry_id", "filename", "id", "mime", "size"},
 	"agents":      {"created_at", "description", "id", "name", "owner_id", "paused", "perms", "policy", "username", "vendor"},
-	"agentTasks": {"active", "agent_id", "auto", "channel_id", "created_at", "created_by", "description", "due", "id", "last_run_at", "last_status",
+	"agentTasks": {"active", "agent_id", "auto", "catch_up", "channel_id", "created_at", "created_by", "description", "due", "id", "last_run_at", "last_status",
 		"owner_id", "parent_id", "priority", "result", "run_now", "schedule", "status", "title", "updated_at"},
 	"agentLinks":     {"agent_id", "consent_at", "consent_by", "created_at", "created_by", "direction", "id", "owner_id", "peer_id", "peer_kind", "status"},
 	"agentApprovals": {"action", "agent_id", "created_at", "decided_at", "decided_by", "id", "key", "status", "used_at", "what"},

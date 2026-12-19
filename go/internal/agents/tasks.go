@@ -28,7 +28,7 @@ var STATUSES = []string{"todo", "doing", "blocked", "review", "done", "cancelled
 // TEXT_MAX: a task's description, a comment, a result.
 const TEXT_MAX = 20000
 
-const taskCols = "t.id, t.owner_id, t.agent_id, t.parent_id, t.title, t.description, t.status, t.priority, t.due, t.schedule, t.active, t.auto, " +
+const taskCols = "t.id, t.owner_id, t.agent_id, t.parent_id, t.title, t.description, t.status, t.priority, t.due, t.schedule, t.active, t.auto, t.catch_up, " +
 	"t.channel_id, t.result, t.run_now, t.last_run_at, t.last_status, t.created_by, t.created_at, t.updated_at"
 
 // Board is the board a user works on: a person's own, an agent's owner's.
@@ -218,10 +218,10 @@ func CreateTask(w *db.WS, u *api.User, b util.Obj) int64 {
 	sc := CheckSchedule(b.Get("schedule"))
 	channel := checkChannel(w, b.Get("channel_id"))
 	t := util.Now()
-	id := w.Exec(`INSERT INTO agent_tasks (owner_id, agent_id, parent_id, title, description, status, priority, due, schedule, auto, channel_id,
-    created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+	id := w.Exec(`INSERT INTO agent_tasks (owner_id, agent_id, parent_id, title, description, status, priority, due, schedule, auto, catch_up, channel_id,
+    created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		board, agentID, parentID, title, cleanText(b.Get("description"), TEXT_MAX), status, priority, due, scheduleJSON(sc),
-		util.Bool(b.Get("auto")), channel, u.ID, t, t).LastInsertID
+		util.Bool(b.Get("auto")), util.Bool(b.Get("catch_up")), channel, u.ID, t, t).LastInsertID
 	// The board's owner is told when someone else (not one of their agents) gives their agent a task.
 	if board != Board(u) {
 		notify.Notify([]int64{board}, notify.Note{WS: w.ID, Kind: "mention", Actor: u.ID, URL: "#/agenti/task/" + util.JSString(id),
@@ -232,7 +232,7 @@ func CreateTask(w *db.WS, u *api.User, b util.Obj) int64 {
 
 func actorName(w *db.WS, id int64) string { return memberName(w, id) }
 
-// UpdateTask changes a task (b: title, description, status, priority, due, schedule, active, auto, result,
+// UpdateTask changes a task (b: title, description, status, priority, due, schedule, active, auto, catch_up, result,
 // agent_id, parent_id, channel_id). From its board anything; its author from another board only its title, its
 // description and cancelling it. An agent moves a task only among its owner's agents (delegating to a sibling).
 func UpdateTask(w *db.WS, u *api.User, id any, b util.Obj) {
@@ -266,7 +266,12 @@ func UpdateTask(w *db.WS, u *api.User, id any, b util.Obj) {
 		f.Set("description", cleanText(b.Get("description"), TEXT_MAX))
 	}
 	if b.Has("status") {
-		f.Set("status", checkStatus(b.Get("status")))
+		st := checkStatus(b.Get("status"))
+		// A task that repeats is stopped by its owner (Active, or cancelled), not by its agent at the end of a run.
+		if u.Agent && (st == "done" || st == "cancelled") && !t.IsNull("schedule") && !(b.Has("schedule") && b.Get("schedule") == nil) {
+			util.Fail(400, "This task repeats: leave its status, write how the run went in task_run_end (its summary); its owner stops it")
+		}
+		f.Set("status", st)
 	}
 	if b.Has("priority") {
 		f.Set("priority", checkPriority(b.Get("priority")))
@@ -286,6 +291,9 @@ func UpdateTask(w *db.WS, u *api.User, id any, b util.Obj) {
 	}
 	if b.Has("auto") {
 		f.Set("auto", util.Bool(b.Get("auto")))
+	}
+	if b.Has("catch_up") {
+		f.Set("catch_up", util.Bool(b.Get("catch_up")))
 	}
 	if b.Has("result") {
 		f.Set("result", cleanText(b.Get("result"), TEXT_MAX))
@@ -490,7 +498,7 @@ func SkipMissed(w *db.WS, ownerID int64, now time.Time, runner string) int {
 		}
 	}
 	recorded := 0
-	for _, t := range w.All("SELECT "+taskCols+" FROM agent_tasks t WHERE t.owner_id = ? AND t.agent_id IS NOT NULL AND t.schedule IS NOT NULL AND t.status NOT IN ('done', 'cancelled') ORDER BY t.id", ownerID) {
+	for _, t := range w.All("SELECT "+taskCols+" FROM agent_tasks t WHERE t.owner_id = ? AND t.agent_id IS NOT NULL AND t.schedule IS NOT NULL AND t.status != 'cancelled' ORDER BY t.id", ownerID) {
 		if !agents[t.Int("agent_id")] {
 			continue
 		}
@@ -521,7 +529,7 @@ func DueWork(w *db.WS, ownerID int64, now time.Time) []*db.Row {
 		}
 	}
 	out := []*db.Row{}
-	for _, t := range w.All("SELECT "+taskCols+" FROM agent_tasks t WHERE t.owner_id = ? AND t.agent_id IS NOT NULL AND t.status NOT IN ('done', 'cancelled') ORDER BY t.id", ownerID) {
+	for _, t := range w.All("SELECT "+taskCols+" FROM agent_tasks t WHERE t.owner_id = ? AND t.agent_id IS NOT NULL AND t.status != 'cancelled' AND (t.status != 'done' OR t.schedule IS NOT NULL) ORDER BY t.id", ownerID) {
 		a := agents[t.Int("agent_id")]
 		if a == nil {
 			continue
@@ -531,7 +539,7 @@ func DueWork(w *db.WS, ownerID int64, now time.Time) []*db.Row {
 			continue
 		}
 		out = append(out, db.NewRow("task_id", t.Get("id"), "agent_id", a.ID, "agent", a.Username, "vendor", a.Vendor, "title", t.Get("title"),
-			"description", t.Get("description"), "channel_id", t.Get("channel_id"), "reason", reason))
+			"description", t.Get("description"), "channel_id", t.Get("channel_id"), "reason", reason, "repeats", !t.IsNull("schedule")))
 	}
 	return out
 }

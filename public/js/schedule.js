@@ -1,7 +1,8 @@
 // When an agent's scheduled task is due (set up in the app, Agents → Tasks; run by the desktop app's runner). Two kinds:
 //   every  every N minutes, counted from its last run (the first one N minutes after it was made)
 //   daily  at HH:MM on the days in `days` (1 Monday … 7 Sunday), with the clock of the computer that runs the agent
-// A daily run missed by more than GRACE (the computer was off) is not made up: it waits for the next one.
+// A daily run missed by more than GRACE (the computer was off) waits for the next one, unless the task is marked
+// catch_up: then it runs as soon as the app runs again.
 // The server decides with its own port, go/internal/agents/schedule.go: here only to show the next run. Keep them the
 // same (go/internal/webjs checks this file against it).
 export const GRACE = 60 * 60e3;
@@ -45,5 +46,5 @@ export function isDue(t, now = new Date()) {
   if (!t.active) return false;
   if (t.kind === 'every') return now.getTime() >= (last || ms(t.created_at)) + t.every * 60e3;
   const slot = lastSlot(t, now);
-  return !!slot && slot.getTime() > Math.max(last, ms(t.created_at)) && now.getTime() - slot.getTime() < GRACE;
+  return !!slot && slot.getTime() > Math.max(last, ms(t.created_at)) && (now.getTime() - slot.getTime() < GRACE || !!t.catch_up);
 }

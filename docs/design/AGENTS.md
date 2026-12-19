@@ -168,8 +168,10 @@ There is no command-line client: people and their agents reach Organizer through
 computer's folders are served by the desktop app (`go/internal/folders/PROTOCOL.md`).
 
 Scheduled tasks belong to whoever uses the client: they run only while the owner's desktop app is running. With the
-computer off nothing starts, and a missed time is not made up later: the run is recorded as `skipped` (the next one
-comes at its time). There is no server-side or headless runner on purpose.
+computer off nothing starts, and a missed time is recorded as a run `skipped` (the next one comes at its time), unless
+the task says **Make up a missed time** (`catch_up`, daily schedules): then it runs once as soon as the owner's app is
+open again. A task that repeats is stopped by **Active** off or by cancelling it, not by *done*: its agent reports each
+run and does not close it. There is no server-side or headless runner on purpose.
 
 ## API for the app (session)
 

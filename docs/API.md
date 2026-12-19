@@ -459,7 +459,8 @@ brings them back.
 `description`, `status` (`todo`, `doing`, `blocked`, `review`, `done`, `cancelled`), `priority` 0-3, `due`, `agent_id`
 (one of the owner's agents, or none), `parent_id` (subtasks: an agent splits work and delegates pieces to its siblings),
 `schedule` (null, `{kind: "every", every: minutes}` 5 to 44640, or `{kind: "daily", at: "HH:MM", days: "12345"}`),
-`auto` (the runner starts it by itself once), `active`, `result`, a thread of comments and the runs. An agent works on
+`auto` (the runner starts it by itself once), `active`, `catch_up` (a daily time missed while the app was not running
+runs when it runs again), `result`, a thread of comments and the runs. An agent works on
 its owner's board; a task for another person's agent goes on that person's board, through a link: its author sees it,
 comments on it, changes its title and description or cancels it.
 
@@ -494,8 +495,11 @@ is already running: two computers never run the same); `POST /api/agents/runner/
 run|say|error|ask, text}`; `POST /api/agents/runner/end` `{run_id, status: ok|error|skipped, summary}` (`409` when the
 run is over: the agent ended it itself with `task_run_end`). A run still running after 30 minutes is over.
 
-Scheduled tasks run only while their owner's app runs, and what went by meanwhile is not made up: a daily time runs
-within an hour of it, otherwise it waits for the next day; of a task every N minutes only its latest time runs. When
+Scheduled tasks run only while their owner's app runs: a daily time runs within an hour of it, otherwise it waits for
+the next day, unless the task has `catch_up` (then its latest missed time runs once as soon as the runner looks, with
+reason `catch_up`); of a task every N minutes only its latest time runs. A task with a schedule keeps running at its
+times until it is cancelled or `active` is off (status `done` does not stop it), and its agent may not set it `done`
+or `cancelled` (`400`: it reports each run with `task_run_end`). When
 the owner's runner looks for work, the times that went by without a run are recorded first as one run `skipped` per
 task (started at the latest missed time, its `runner` the computer that looked, its summary how many times were
 missed, within the last week).

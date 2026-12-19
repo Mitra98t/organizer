@@ -261,6 +261,9 @@ export default {
   'New comment': 'Nuovo commento',
   'No runs yet. A run is one go of an agent at the task: started by the schedule, by Run now, or by the agent.': 'Ancora nessuna esecuzione. Un\'esecuzione è un giro di un agente sul task: avviato dalla programmazione, da Esegui ora o dall\'agente.',
   scheduled: 'programmata',
+  'made up': 'recuperata',
+  'Make up a missed time': 'Recupera se saltato',
+  'If the computer was off at its time, it runs once as soon as the app is open again.': 'Se all\'orario il computer era spento, parte una volta appena l\'app è di nuovo aperta.',
   'by itself': 'da solo',
   'started by hand': 'avviata a mano',
 

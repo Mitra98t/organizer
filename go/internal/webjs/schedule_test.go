@@ -70,6 +70,8 @@ func TestSchedule(t *testing.T) {
 			{"kind": "daily", "at": "00:00", "days": "1234567", "active": 1, "created_at": iso("2026-12-16T00:00:00")},
 			{"kind": "daily", "at": "08:30", "days": "3", "active": 0, "created_at": iso("2026-12-13T10:00:00"), "run_now": iso("2026-12-16T11:00:00")},
 			{"kind": "daily", "at": "07:05", "days": "135", "active": 1, "created_at": iso("2026-12-13T10:00:00"), "last_run_at": iso("2026-12-16T07:06:00"), "last_status": "ok"},
+			{"kind": "daily", "at": "09:00", "days": "1234567", "active": 1, "catch_up": 1, "created_at": iso("2026-12-13T10:00:00"), "last_run_at": iso("2026-12-15T09:02:00"), "last_status": "ok"},
+			{"kind": "daily", "at": "09:00", "days": "5", "active": 1, "catch_up": 1, "created_at": iso("2026-12-13T10:00:00")},
 		}
 		start, _ := time.ParseInLocation("2006-01-02T15:04", "2026-12-13T00:00", time.Local)
 		n := 0
@@ -82,7 +84,7 @@ func TestSchedule(t *testing.T) {
 				}
 			}
 			scj, _ := json.Marshal(sc)
-			row := db.NewRow("schedule", string(scj), "active", task["active"])
+			row := db.NewRow("schedule", string(scj), "active", task["active"], "catch_up", task["catch_up"])
 			for _, k := range []string{"created_at", "last_run_at", "run_now", "last_status"} {
 				if v, ok := task[k]; ok {
 					row.Set(k, v)

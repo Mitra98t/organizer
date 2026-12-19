@@ -319,12 +319,14 @@ pub struct Work {
     pub title: String,
     pub description: String,
     pub reason: String,
+    pub repeats: bool,
 }
 
 /// The prompt of a run: the task, why it runs now, and how to report through the Organizer tools.
 pub fn prompt(w: &Work, run_id: i64, conf: &AgentConf, host: &str) -> String {
     let why = match w.reason.as_str() {
         "schedule" => "its scheduled time has come",
+        "catch_up" => "its scheduled time went by while this computer was off, and it is made up now",
         "run_now" => "your owner asked for it now (Run now)",
         "auto" => "it is marked to start by itself",
         _ => "your owner started it",
@@ -349,12 +351,17 @@ pub fn prompt(w: &Work, run_id: i64, conf: &AgentConf, host: &str) -> String {
         "\nThis run (#{run_id}) starts because {why}; it is already started for you: do not call task_run_start.\n\n\
          Work through the tools of the Organizer MCP server (\"{server}\"). Read the task first with task_get \
          {{\"id\": {task}}} (its thread of comments, its subtasks, its last runs). As you go, write what you found and \
-         what you did with task_comment {{\"id\": {task}, \"text\": \"…\"}}. When the work is done set the task's \
-         result or status with task_update. Finish by calling task_run_end {{\"run_id\": {run_id}, \"status\": \
-         \"ok\", \"summary\": \"…\"}} (status \"error\" with the reason if you could not do it, \"skipped\" if there \
-         was nothing to do).\n",
+         what you did with task_comment {{\"id\": {task}, \"text\": \"…\"}}. {close}Finish by calling task_run_end \
+         {{\"run_id\": {run_id}, \"status\": \"ok\", \"summary\": \"…\"}} (status \"error\" with the reason if you \
+         could not do it, \"skipped\" if there was nothing to do).\n",
         server = agentcmd::SERVER,
         task = w.task_id,
+        close = if w.repeats {
+            "This task repeats on a schedule: leave its status as it is (do not set it done: it would not run again \
+             at its next time); what this run found goes in task_run_end's summary. "
+        } else {
+            "When the work is done set the task's result or status with task_update. "
+        },
     ));
     if !conf.settings.instructions.trim().is_empty() {
         p.push_str(&format!(
@@ -1592,6 +1599,20 @@ mod tests {
             assert!(p.contains(want), "{want} in:\n{p}");
         }
         assert!(!p.contains("org_"));
+        assert!(p.contains("set the task's result or status"));
+        // A task that repeats is not closed by its agent; a time made up says so.
+        let p = prompt(
+            &Work {
+                repeats: true,
+                reason: "catch_up".into(),
+                ..w
+            },
+            32,
+            &conf,
+            "lab-pc",
+        );
+        assert!(p.contains("leave its status as it is") && !p.contains("set the task's result or status"));
+        assert!(p.contains("made up now"));
     }
 
     #[tokio::test]
