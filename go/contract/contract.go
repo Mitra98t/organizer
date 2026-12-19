@@ -264,7 +264,9 @@ func WS(id any) Opt { return func(o *reqOpts) { o.ws = fmt.Sprint(id) } }
 func Lang(l string) Opt { return func(o *reqOpts) { o.lang = l } }
 
 // Header adds a header.
-func Header(k, v string) Opt { return func(o *reqOpts) { o.headers = append(o.headers, [2]string{k, v}) } }
+func Header(k, v string) Opt {
+	return func(o *reqOpts) { o.headers = append(o.headers, [2]string{k, v}) }
+}
 
 // Raw sends this body as it is ([]byte or string), with ctype as Content-Type (default application/octet-stream).
 func Raw(body any, ctype string) Opt {
@@ -395,7 +397,10 @@ func readJSON(res *http.Response) any {
 func (r Res) Get(keys ...any) any { return Path(r.Body, keys...) }
 
 // Obj is the body (or the value at keys) as an object (nil when it is not one).
-func (r Res) Obj(keys ...any) map[string]any { m, _ := Path(r.Body, keys...).(map[string]any); return m }
+func (r Res) Obj(keys ...any) map[string]any {
+	m, _ := Path(r.Body, keys...).(map[string]any)
+	return m
+}
 
 // List is the body (or the value at keys) as a list (nil when it is not one).
 func (r Res) List(keys ...any) []any { l, _ := Path(r.Body, keys...).([]any); return l }

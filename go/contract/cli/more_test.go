@@ -19,7 +19,9 @@ import (
 
 func (x *env) links(t *testing.T) {
 	cookie := x.cookieOf(t, "fede", PASSWORD)
-	post := func(text string) float64 { return x.call(t, "POST", "/entries", map[string]any{"text": text}, Cookie(cookie)).Num("id") }
+	post := func(text string) float64 {
+		return x.call(t, "POST", "/entries", map[string]any{"text": text}, Cookie(cookie)).Num("id")
+	}
 	todo := post("check solder joints")
 	mail := post("m: send firmware >customer@company.example")
 	// In the mail's text: the code without # (as autocomplete writes it) and a link to another entry.
@@ -64,9 +66,11 @@ func (x *env) awaiting(t *testing.T) {
 	x.login(t, "fede", PASSWORD) // org login …: the tokens test logged out
 	cookie := x.cookieOf(t, "fede", PASSWORD)
 	mail := x.call(t, "POST", "/entries", map[string]any{"text": "m: samples request >fab@company.example"}, Cookie(cookie)).Num("id")
-	entry := func() map[string]any { return Find(x.call(t, "GET", "/sync", nil, Cookie(cookie)).Get("entries"), "id", mail) }
+	entry := func() map[string]any {
+		return Find(x.call(t, "GET", "/sync", nil, Cookie(cookie)).Get("entries"), "id", mail)
+	}
 	x.call(t, "PATCH", fmt.Sprintf("/entries/%v", mail), map[string]any{"done": true}, Cookie(cookie))
-	Equal(t, entry()["awaiting_reply"], 1) // sent: it waits for a reply
+	Equal(t, entry()["awaiting_reply"], 1)                                                   // sent: it waits for a reply
 	x.apiOK(t, "PATCH", fmt.Sprintf("/entries/%v", mail), map[string]any{"awaiting": false}) // org mail replied ID
 	Equal(t, entry()["awaiting_reply"], 0)
 	shown := x.apiOK(t, "GET", fmt.Sprintf("/entries/%v", mail), nil) // org show ID --json
@@ -99,7 +103,9 @@ func containsAny(list any, v any) bool {
 func (x *env) contactColour(t *testing.T) {
 	cookie := x.cookieOf(t, "fede", PASSWORD)
 	id := x.call(t, "POST", "/contacts", map[string]any{"name": "Luca", "email": "luca@company.example"}, Cookie(cookie)).Num("id")
-	hueOf := func() any { return Find(x.call(t, "GET", "/sync", nil, Cookie(cookie)).Get("contacts"), "id", id)["hue"] }
+	hueOf := func() any {
+		return Find(x.call(t, "GET", "/sync", nil, Cookie(cookie)).Get("contacts"), "id", id)["hue"]
+	}
 	Equal(t, hueOf(), nil)
 	Equal(t, x.call(t, "PATCH", fmt.Sprintf("/contacts/%v", id), map[string]any{"hue": 210}, Cookie(cookie)).Status, 204)
 	Equal(t, hueOf(), 210)
@@ -162,7 +168,7 @@ func (x *env) aliases(t *testing.T) {
 	sort.Slice(got, func(i, j int) bool { return str(got[i]) < str(got[j]) })
 	Equal(t, got, []any{"LED-01", "NSPW500"})
 	x.apiOK(t, "DELETE", fmt.Sprintf("/items/%v/aliases/%s", it["id"], url.PathEscape("LED-01")), nil) // org item alias C503D-WAN --rm LED-01
-	s = x.sync(t)                                                                                       // org item show NSPW500 --json
+	s = x.sync(t)                                                                                      // org item show NSPW500 --json
 	Equal(t, aliasesOf(s, itemByCode(s, "NSPW500")["id"]), []any{"NSPW500"})
 }
 
@@ -470,7 +476,10 @@ func (x *env) gzip(t *testing.T) {
 
 func (x *env) mailCLI(t *testing.T) {
 	ws := x.cfg.workspace
-	tb := func(method, p string, body any) Res { t.Helper(); return x.call(t, method, p, body, Token(x.cfg.token), WS(ws)) } // the CLI's workspace
+	tb := func(method, p string, body any) Res {
+		t.Helper()
+		return x.call(t, method, p, body, Token(x.cfg.token), WS(ws))
+	} // the CLI's workspace
 	id := tb("POST", "/entries", map[string]any{"text": "quote for 50 brackets >anna@workshop.example", "kind": "mail"}).Num("id")
 	tb("PATCH", fmt.Sprintf("/entries/%v", id), map[string]any{"done": true})
 	th := tb("GET", fmt.Sprintf("/entries/%v", id), nil).Num("thread_id")
@@ -542,7 +551,9 @@ func (x *env) mailCLI(t *testing.T) {
 	brk := itemByCode(x.sync(t), "BRK-50")["id"]
 	x.apiOK(t, "POST", fmt.Sprintf("/mail/threads/%v/links", th), map[string]any{"kind": "articolo", "id": brk}) // org mail link tN BRK-50
 	linked := func() bool {
-		return some(x.sync(t).Get("threadLinks"), func(l map[string]any) bool { return is(l["thread_id"], th) && l["kind"] == "articolo" && l["target_id"] == brk })
+		return some(x.sync(t).Get("threadLinks"), func(l map[string]any) bool {
+			return is(l["thread_id"], th) && l["kind"] == "articolo" && l["target_id"] == brk
+		})
 	}
 	True(t, linked(), "Linked to: BRK-50")
 	x.apiOK(t, "DELETE", fmt.Sprintf("/mail/threads/%v/links/articolo/%v", th, brk), nil) // org mail unlink tN '#BRK-50'
@@ -556,7 +567,7 @@ func (x *env) mailCLI(t *testing.T) {
 	})
 	model := Find(tb("GET", fmt.Sprintf("/mail/threads/%v", th), nil).Get("messages"), "message_id", "bracket-model@workshop.example")
 	mid := model["id"]
-	Equal(t, Path(model, "attachments", 0, "name"), "BRK-50.step") // org mail thread shows it as m<id>/1
+	Equal(t, Path(model, "attachments", 0, "name"), "BRK-50.step")                                                                // org mail thread shows it as m<id>/1
 	IsError(t, x.api(t, "GET", fmt.Sprintf("/mail/messages/%v/attachments/0", mid), nil), 409, regexp.MustCompile(`Thunderbird`)) // org mail attachment mN/1
 	// org mail save mN/1 BRK-50: kind "altro" by default.
 	IsError(t, x.api(t, "POST", "/mail/attachments/save", map[string]any{"id": mid, "n": 0, "item_id": brk, "kind": "altro"}), 409, regexp.MustCompile(`Thunderbird`))

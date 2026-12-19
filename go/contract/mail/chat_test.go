@@ -63,7 +63,7 @@ func TestChat(t *testing.T) {
 		HasKeys(t, first.Body, []string{"channel_id", "id"})
 		Equal(t, first.Get("channel_id"), general["id"])
 		second := say(t, "the rover leaves on Monday", "general", anna.Cookie) // by name
-		third := say(t, "ok", general["id"], marco.Cookie)                    // by id
+		third := say(t, "ok", general["id"], marco.Cookie)                     // by id
 
 		all := req(t, "GET", fmt.Sprintf("/chat?channel=%v", general["id"]), nil)
 		for _, m := range all.List() {
