@@ -36,7 +36,7 @@ func Snippets(url, name string) map[string]any {
 	bearer := "Bearer ${" + TOKEN_VAR + "}"
 	return map[string]any{
 		"claude_code": map[string]any{
-			"command": fmt.Sprintf(`claude mcp add --transport http %s %s --header "Authorization: Bearer $%s"`, name, url, TOKEN_VAR),
+			"command": fmt.Sprintf(`claude mcp add -s user --transport http %s %s --header "Authorization: Bearer $%s"`, name, url, TOKEN_VAR),
 			"mcp_json": map[string]any{"mcpServers": map[string]any{name: map[string]any{"type": "http", "url": url,
 				"headers": map[string]any{"Authorization": bearer}}}},
 			"note": "Run the command where " + TOKEN_VAR + " holds the token (the shell puts it in), or use mcp_json as .mcp.json / --mcp-config: Claude Code reads ${" + TOKEN_VAR + "} from the environment.",

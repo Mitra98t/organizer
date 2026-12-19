@@ -507,7 +507,7 @@ function localSnippets(url, token, name) {
   const auth = `Bearer ${token}`;
   const json = JSON.stringify({ mcpServers: { [name]: { httpUrl: url, headers: { Authorization: auth } } } }, null, 2);
   return {
-    claude: `claude mcp add --transport http ${name} ${url} --header "Authorization: ${auth}"`,
+    claude: `claude mcp add -s user --transport http ${name} ${url} --header "Authorization: ${auth}"`,
     codex: `# ~/.codex/config.toml\n[mcp_servers.${name}]\nurl = "${url}"\nhttp_headers = { "Authorization" = "${auth}" }`,
     qwen: json,
     gemini: json,
@@ -583,7 +583,7 @@ function connectPane(D, a) {
       }, k === 'other' ? tr(l) : l))),
       h('div.ag-snippet', h('pre', text), h('button.btn.sm.ag-copy', { onclick: () => copy(text) }, icon('copy'), tr('Copy'))),
       !fresh && h('p.muted', tr('{token} stands for the token: make a new one above to have it filled in, or put yours.', { token: placeholder })),
-      h('p.muted', { 'data-src': server ? 'server' : 'local' }, client === 'claude' ? tr('In a terminal, in the folder where you run Claude Code.')
+      h('p.muted', { 'data-src': server ? 'server' : 'local' }, client === 'claude' ? tr('In a terminal, once: then Claude Code has it in every folder, next to your other agents.')
         : client === 'codex' ? tr('In Codex\'s config file; then codex sees the organizer tools.')
           : client === 'other' ? tr('Any MCP client with Streamable HTTP and a header; a script can also call the REST API with the same token (docs/API.md).')
             : tr('Merge it into {file} (its mcpServers), or the same file in the project\'s folder.', { file: client === 'qwen' ? '~/.qwen/settings.json' : '~/.gemini/settings.json' }))),

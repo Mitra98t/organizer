@@ -157,7 +157,7 @@ export default {
   'Connect it': 'Collegalo',
   'Organizer is an MCP server: paste this where the agent runs. It acts as {name}, with its permissions.': 'Organizer è un server MCP: incolla questo dove gira l\'agente. Agisce come {name}, con i suoi permessi.',
   '{token} stands for the token: make a new one above to have it filled in, or put yours.': '{token} sta per il token: creane uno nuovo qui sopra per averlo già inserito, oppure metti il tuo.',
-  'In a terminal, in the folder where you run Claude Code.': 'In un terminale, nella cartella dove usi Claude Code.',
+  'In a terminal, once: then Claude Code has it in every folder, next to your other agents.': 'In un terminale, una volta: poi Claude Code lo ha in ogni cartella, accanto agli altri tuoi agenti.',
   'In Codex\'s config file; then codex sees the organizer tools.': 'Nel file di configurazione di Codex; poi codex vede gli strumenti di organizer.',
   'Any MCP client with Streamable HTTP and a header; a script can also call the REST API with the same token (docs/API.md).': 'Qualsiasi client MCP con Streamable HTTP e un header; uno script può anche chiamare l\'API REST con lo stesso token (docs/API.md).',
   'Merge it into {file} (its mcpServers), or the same file in the project\'s folder.': 'Uniscilo a {file} (le sue mcpServers), oppure allo stesso file nella cartella del progetto.',

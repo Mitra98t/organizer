@@ -525,7 +525,7 @@ the app's session the answer is `401` (CSRF); an `Origin` that is not the server
 apply (the token is the credential).
 
 ```bash
-claude mcp add --transport http organizer-kelly https://organizer.example.com/mcp --header "Authorization: Bearer $ORGANIZER_TOKEN"
+claude mcp add -s user --transport http organizer-kelly https://organizer.example.com/mcp --header "Authorization: Bearer $ORGANIZER_TOKEN"
 ```
 
 `GET /api/agents/:id/connect` gives the same for each client (above, *Agents*), the server named `organizer-<agent>` so
