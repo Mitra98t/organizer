@@ -148,26 +148,26 @@ func TestNodeAndGoShareTheDataFolder(t *testing.T) {
 		goToken, _ = tok["token"].(string)
 		goCookie = anna.Cookie
 	})
-	t.Run("Node opens Go's data", func(t *testing.T) {
-		if !golden.Update() {
-			t.Skip("checked while recording (NODE_GOLDEN=1): going back to Node means nothing once Node is gone")
-		}
-		n := startNode(t, goDir)
-		defer n.stop()
-		if st, _, _ := n.call(t, "POST", "/api/login", map[string]any{"username": "anna", "password": "test-password"}, nil); st != 200 {
-			t.Errorf("Go's password in Node: %d", st)
-		}
-		if _, me, _ := n.call(t, "GET", "/api/me", nil, map[string]string{"Cookie": goCookie}); apitest.Path(me, "user", "username") != "anna" {
-			t.Errorf("Go's session in Node: %v", me)
-		}
-		st, sync, _ := n.call(t, "GET", "/api/sync", nil, map[string]string{"Authorization": "Bearer " + goToken, "X-Workspace": "2"})
-		if st != 200 || apitest.Path(sync, "workspace", "name") != "Home" {
-			t.Errorf("Go's token in Node: %d %v", st, apitest.Path(sync, "workspace"))
-		}
-		if st, _, _ := n.call(t, "POST", "/api/items", map[string]any{"code": "SCH-042"}, map[string]string{"Authorization": "Bearer " + goToken, "X-Workspace": "2"}); st != 200 {
-			t.Errorf("Node writes in Go's workspace: %d", st)
-		}
-	})
+	// Only while recording (NODE_GOLDEN=1), with Node there: going back to Node means nothing once Node is gone.
+	if golden.Update() {
+		t.Run("Node opens Go's data", func(t *testing.T) {
+			n := startNode(t, goDir)
+			defer n.stop()
+			if st, _, _ := n.call(t, "POST", "/api/login", map[string]any{"username": "anna", "password": "test-password"}, nil); st != 200 {
+				t.Errorf("Go's password in Node: %d", st)
+			}
+			if _, me, _ := n.call(t, "GET", "/api/me", nil, map[string]string{"Cookie": goCookie}); apitest.Path(me, "user", "username") != "anna" {
+				t.Errorf("Go's session in Node: %v", me)
+			}
+			st, sync, _ := n.call(t, "GET", "/api/sync", nil, map[string]string{"Authorization": "Bearer " + goToken, "X-Workspace": "2"})
+			if st != 200 || apitest.Path(sync, "workspace", "name") != "Home" {
+				t.Errorf("Go's token in Node: %d %v", st, apitest.Path(sync, "workspace"))
+			}
+			if st, _, _ := n.call(t, "POST", "/api/items", map[string]any{"code": "SCH-042"}, map[string]string{"Authorization": "Bearer " + goToken, "X-Workspace": "2"}); st != 200 {
+				t.Errorf("Node writes in Go's workspace: %d", st)
+			}
+		})
+	}
 
 	// ---------- the same schema ----------
 	t.Run("same schema", func(t *testing.T) {
