@@ -120,12 +120,13 @@ fn allowed(app: &AppHandle, url: &Url) -> bool {
         }
         _ => return false, // file:, other apps' schemes…: never from a web page
     }
-    if current_server(app).is_some_and(|s| same_origin(&s, url)) {
-        return true;
-    }
+    let ours = current_server(app).is_some_and(|s| same_origin(&s, url));
+    // Another site: on Android it goes to the system browser from here (on desktop the new-window handler does it).
     #[cfg(target_os = "android")]
-    let _ = app.opener().open_url(url.as_str(), None::<&str>);
-    false
+    if !ours {
+        let _ = app.opener().open_url(url.as_str(), None::<&str>);
+    }
+    ours
 }
 
 /// The server's origin gets the commands of the server's UI (public/js/native.js), in the main window only. Tauri
