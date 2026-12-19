@@ -49,10 +49,9 @@ fn main() {
         .expect("VERSION at the repository's root")
         .trim()
         .to_string();
-    let conf: serde_json::Value = serde_json::from_str(
-        &std::fs::read_to_string("tauri.conf.json").expect("tauri.conf.json"),
-    )
-    .expect("tauri.conf.json is JSON");
+    let conf: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string("tauri.conf.json").expect("tauri.conf.json"))
+            .expect("tauri.conf.json is JSON");
     for (what, found) in [
         ("tauri.conf.json", conf["version"].as_str().unwrap_or("")),
         ("Cargo.toml", env!("CARGO_PKG_VERSION")),
