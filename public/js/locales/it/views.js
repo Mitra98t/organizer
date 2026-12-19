@@ -234,7 +234,7 @@ export default {
   Sound: 'Suono',
   'A short sound when a notification arrives with the app open (this device)': "Un breve suono quando arriva una notifica con l'app aperta (questo dispositivo)",
   'Try the sound': 'Prova il suono',
-  // CLI, tokens and bots
+  // tokens
   'only "{ws}"': 'solo "{ws}"',
   Disconnect: 'Scollega',
   'Where it works': 'Dove funziona',

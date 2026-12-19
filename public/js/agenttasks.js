@@ -1,4 +1,4 @@
-// Agents → Tasks (Go server): how a person orchestrates their agents. Each person has a board, private to them (admins
+// Agents → Tasks: how a person orchestrates their agents. Each person has a board, private to them (admins
 // included): tasks with a status (todo, doing, blocked, review, done, cancelled), one of their agents as assignee,
 // a priority, a due date, a schedule for what repeats (every N minutes, or daily at a time: each due time is a run,
 // started by the desktop app's runner), subtasks (an agent splits work and hands pieces to its siblings), a thread of

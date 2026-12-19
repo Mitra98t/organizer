@@ -24,8 +24,8 @@ import { startTour, deleteTour, tourState } from './tour.js';
 import { tr, trn, LANG, LANGS, setLang } from './i18n.js';
 import { itemHeadVersion, histPanel, versionBadge, projectStrip, projectTreesSection, projectActivitySection } from './history.js';
 import { native, folderDrop, flatFiles, nativeCard } from './native.js';
-import { devicesHere, devicesSummary, devicesPane } from './devices.js';
-import { hasAgents, myAgents, waitingCount } from './myagents.js';
+import { devicesSummary, devicesPane } from './devices.js';
+import { myAgents, waitingCount } from './myagents.js';
 
 const KIND_LABEL = { todo: tr('Todo'), mail: tr('Mail'), note: tr('Note') };
 const KIND_PILL = { todo: 'todo', mail: 'mail', note: 'nota' };
@@ -1505,13 +1505,13 @@ function loadAccess() {
     .catch(e => { ui.access = { error: e.message, at: Date.now() }; render(); });
 }
 
-// "Mozilla/5.0 (Macintosh…) … Safari/605" → "Safari · macOS"; the CLI and the extension by name.
+// "Mozilla/5.0 (Macintosh…) … Safari/605" → "Safari · macOS"; the extension by name.
 function deviceOf(agent) {
   const a = String(agent || '');
   if (!a) return '';
   if (a === 'server terminal') return tr('server terminal');
   const app = /Thunderbird\//.test(a) ? 'Thunderbird' : /Edg\//.test(a) ? 'Edge' : /Firefox\//.test(a) ? 'Firefox' : /Chrome\//.test(a) ? 'Chrome'
-    : /Safari\//.test(a) ? 'Safari' : /^node|undici/i.test(a) ? 'CLI' : /curl/i.test(a) ? 'curl' : a.split(/[\s/]/)[0];
+    : /Safari\//.test(a) ? 'Safari' : /curl/i.test(a) ? 'curl' : a.split(/[\s/]/)[0];
   const os = /iPhone|iPad/.test(a) ? 'iOS' : /Android/.test(a) ? 'Android' : /Mac OS X|Macintosh/.test(a) ? 'macOS' : /Windows/.test(a) ? 'Windows' : /Linux/.test(a) ? 'Linux' : '';
   return [app, os].filter(Boolean).join(' · ');
 }
@@ -1676,7 +1676,7 @@ function outsideSection(D) {
       h('li', h('b', tr('Scripts: ')), tr('a token (below) acts as you, sent in the Authorization header:'), ' ',
         h('code.k', `curl -H "Authorization: Bearer org_…" ${location.origin}/api/me`),
         tr('. The API is described in docs/API.md.')),
-      hasAgents(D) && h('li', h('b', tr('AI agents: ')), tr('Claude Code, Codex and the others connect with MCP and a token of their own, with only what you allow them:'), ' ',
+      h('li', h('b', tr('AI agents: ')), tr('Claude Code, Codex and the others connect with MCP and a token of their own, with only what you allow them:'), ' ',
         h('a', { href: '#/agenti' }, tr('Agents')), ' → ', tr('Connect'), '.'),
       h('li', h('b', tr('Folders of a computer: ')), tr('the Organizer desktop app shares them (Settings → App on that computer); then "Connect a folder" in Connected folders.'))),
   ]);
@@ -1869,8 +1869,8 @@ function settingsCategories(D) {
     ['mail', tr('Mail and Thunderbird'), 'mail', D.mailExt ? tr('Thunderbird connected') : tr('Extension for Thunderbird')],
     ['workspace', tr('Workspace and people'), 'users', `${D.workspace.name} · ${trn(D.members.length, '1 person', '{n} people')}`],
     me.is_admin && ['permessi', tr('Permissions'), 'lock', tr('What each person can do, chat channels')],
-    hasAgents(D) && ['agenti', tr('Agents'), 'bot', agentsSummary(D)],
-    devicesHere(D) && ['dispositivi', tr('Devices'), 'laptop', devicesSummary(D)],
+    ['agenti', tr('Agents'), 'bot', agentsSummary(D)],
+    ['dispositivi', tr('Devices'), 'laptop', devicesSummary(D)],
     ['token', tr('Tokens and API'), 'key', tr('Scripts, agents and folders')],
     ['barra', tr('Quick bar'), 'keyboard', tr('Syntax and shortcuts')],
     ['app', tr('App and help'), 'phone', `${tr('Installation, language, what\'s new, feedback')}${S.version ? ` · v${S.version}` : ''}`],
@@ -1958,9 +1958,9 @@ function settingsPane(sec, D) {
     case 'workspace': return [workspaceSection(D), peopleCard(D)];
     case 'permessi': return me.is_admin ? [permsSection(D)] : null;
     case 'agenti': // the agents have a page of their own now
-      if (hasAgents(D)) setTimeout(() => { location.replace('#/agenti'); });
+      setTimeout(() => { location.replace('#/agenti'); });
       return null;
-    case 'dispositivi': return devicesHere(D) ? devicesPane(D, card) : null;
+    case 'dispositivi': return devicesPane(D, card);
     case 'token': return [outsideSection(D), tokensSection()];
     case 'barra': return [card('set-syntax', tr('Quick bar syntax'), [
       h('table.syntax', h('tbody',

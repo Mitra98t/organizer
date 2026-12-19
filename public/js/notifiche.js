@@ -69,7 +69,7 @@ export const bell = popButton('notifiche', [icon('bell'), h('span.nbadge.bell-n'
   return [
     h('div.pop-head', h('b', tr('Notifications')), h('span.grow'),
       D?.notifUnread > 0 && h('button.btn.sm.ghost', { type: 'button', onclick: () => act(() => api('POST', '/notifications/read', { all: true })) }, tr('Mark all read'))),
-    // The agents' requests and the links to accept (Go server): answered here, without opening the page.
+    // The agents' requests and the links to accept: answered here, without opening the page.
     D && waitingPanel(D),
     !list.length && h('p.muted.pop-note', tr('No notifications. They arrive when someone mentions you (+person), assigns or shares something with you, when a mail arrives and for channel messages.')),
     list.map(n => popItem(h('span.nt', { class: n.read_at ? null : 'unread' },

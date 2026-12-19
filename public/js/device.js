@@ -1,4 +1,4 @@
-// The pairing page (device.html), served by the Go server instead of the app to a device that is not approved yet
+// The pairing page (device.html), served by the server instead of the app to a device that is not approved yet
 // (docs/design/DEVICES.md). It says hello once (the server sets the device's HttpOnly cookie: this script never sees
 // the secret), shows the pairing code to type on a device already approved, and polls the device's state until it
 // is approved, then opens the app. An invite link (#/registrati?code=…) shows the sign-up form too: registering

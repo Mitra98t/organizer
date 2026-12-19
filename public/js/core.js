@@ -254,7 +254,7 @@ export async function api(method, url, body) {
   return data;
 }
 
-// Approved devices (Go server, docs/design/DEVICES.md): this device is waiting for approval or was revoked, so the
+// Approved devices (docs/design/DEVICES.md): this device is waiting for approval or was revoked, so the
 // server answers nothing but the pairing page, which it serves at ./ in place of the app. Go there (once: the
 // requests already on their way would try again).
 let leaving = false;
@@ -266,7 +266,7 @@ export function deviceRefused() {
 }
 
 // The event stream does not say why it failed: when it drops and the server still answers, ask whether this device
-// is still approved (a server without devices, as the Node one of 0.35, answers 404: nothing to do).
+// is still approved.
 function checkDevice() {
   if (!S.me) return;
   fetch('api/devices/state', { cache: 'no-store', credentials: 'same-origin' })

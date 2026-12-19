@@ -1,4 +1,4 @@
-// Agents (Go server; the design: docs/design/AGENTS.md, the API: docs/API.md "Agents"). Every person makes their own
+// Agents (the design: docs/design/AGENTS.md, the API: docs/API.md "Agents"). Every person makes their own
 // agents and connects them from wherever they run (Claude Code, Codex, a script) with the agent's token; Organizer
 // does not run them, it is where they meet the work. This page, #/agenti:
 //   - on the left one's agents (connected, working, paused), the board with all of one's tasks, what waits for one's
@@ -11,7 +11,6 @@ import { AREAS } from './perms.js';
 import { tr, trn } from './i18n.js';
 import { tasksPane, taskPage, boardCounts } from './agenttasks.js';
 
-export const hasAgents = D => Array.isArray(D?.agents);
 export const agentName = a => (a ? a.name || a.username : '—');
 const initials = a => agentName(a).split(/[\s._-]+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || '?';
 export const myAgents = D => D.agents.filter(a => a.owner_id === D.me.id);
@@ -55,14 +54,13 @@ function stateText(D, a) {
 // Requests of my agents (their policy says the action waits for me) and links that need my yes: the other side of a
 // link is a person (me), another person's agent (mine) or a channel (if I manage channels).
 export function consentsForMe(D) {
-  if (!hasAgents(D)) return [];
   const me = D.me.id;
   return (D.agentLinks || []).filter(l => l.status === 'pending' && l.owner_id !== me && (
     (l.peer_kind === 'person' && l.peer_id === me)
     || (l.peer_kind === 'agent' && D.userById.get(l.peer_id)?.bot_owner === me)
     || (l.peer_kind === 'channel' && D.canManageChannels)));
 }
-export const approvalsForMe = D => (hasAgents(D) ? D.agentApprovals || [] : []);
+export const approvalsForMe = D => D.agentApprovals || [];
 export const waitingCount = D => approvalsForMe(D).length + consentsForMe(D).length;
 
 const ACTIONS = {

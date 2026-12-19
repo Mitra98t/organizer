@@ -1,4 +1,4 @@
-// Settings → Devices (Go server only; the design: docs/design/DEVICES.md, the API: docs/API.md "Devices"). With
+// Settings → Devices (the design: docs/design/DEVICES.md, the API: docs/API.md "Devices"). With
 // approved devices on, the server answers only the devices its people approved: here one sees one's own (each with
 // the tokens made from it), renames or revokes them and approves a new one by typing the code it shows. Workspace
 // admins also see their people's devices and give the OK to those waiting; whoever runs the instance turns the whole
@@ -6,9 +6,6 @@
 import { h, icon, S, ui, api, act, render, fmtTime, askConfirm, askText, askFields, toast, deviceRefused } from './core.js';
 import { tr, trn, LOCALE } from './i18n.js';
 
-// A server that knows about devices even while they are off (it has the agents too; the Node server of 0.35 had
-// not): only there the category exists. deviceRequired: the feature is in force now.
-export const devicesHere = D => !!D && (D.deviceRequired || Array.isArray(D.agents));
 const isOwner = D => D.accessFailed != null; // whoever runs the instance (they also see the access log)
 
 export function devicesSummary(D) {

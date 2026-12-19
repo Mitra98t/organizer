@@ -663,7 +663,6 @@ async function refreshAgents() {
 }
 
 function agentsCard(card) {
-  if (!Array.isArray(S.data?.agents)) return null; // a server without agents (Node)
   agentsEl ??= card('set-agents-here', tr('Agents on this computer'), []);
   drawAgents();
   refreshAgents();

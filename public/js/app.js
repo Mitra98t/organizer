@@ -27,7 +27,7 @@ import {
   viewAgenda, viewProjects, viewProject, viewDiary, viewItems, viewItem, viewSearch, viewSettings, viewEntryPage,
 } from './views.js';
 import { viewHistory, viewRelease } from './history.js';
-import { hasAgents, viewMyAgents, agentAsks, consentAsks, approvalsForMe, consentsForMe, waitingCount, agentById, agentName } from './myagents.js';
+import { viewMyAgents, agentAsks, consentAsks, approvalsForMe, consentsForMe, waitingCount, agentById, agentName } from './myagents.js';
 import { tr, trn } from './i18n.js';
 
 const root = document.getElementById('root');
@@ -74,7 +74,6 @@ const PAGE_AREA = {
   agenda: () => can('voci') || can('mail'), diario: () => can('voci'), mail: () => can('mail'), t: () => can('mail'), allegato: () => can('mail'),
   progetti: () => can('progetti'), p: () => can('progetti'),
   magazzino: () => can('magazzino'), i: () => can('magazzino'), storia: () => can('magazzino'), rilascio: () => can('magazzino'),
-  agenti: () => hasAgents(S.data),
   documenti: () => can('documenti'), d: () => can('documenti'), review: () => can('documenti'), cartelle: () => can('documenti'),
   contatti: () => can('contatti'), chat: () => can('chat'),
 };
@@ -329,7 +328,7 @@ const statusDot = h('span.status', {
 });
 
 // The agents: what waits for my answer and the tasks of mine running now.
-const agentRuns = D => (hasAgents(D) ? (D.agentTasks || []).filter(t => t.last_status === 'running' && t.owner_id === D.me.id) : []);
+const agentRuns = D => (D.agentTasks || []).filter(t => t.last_status === 'running' && t.owner_id === D.me.id);
 const agentsBusy = D => waitingCount(D) + agentRuns(D).length > 0;
 function agentsPanel() {
   const D = S.data;
@@ -444,7 +443,7 @@ function updateBadges() {
   navLinks.get('chat').badge.textContent = unread;
   navLinks.get('cestino').badge.classList.add('muted-badge');
   // Agents: what waits for my answer (approvals of my agents, links to accept).
-  const waiting = hasAgents(D) ? waitingCount(D) : 0;
+  const waiting = waitingCount(D);
   navLinks.get('agenti').badge.textContent = waiting || '';
   tabBadges = { agenda: urgent || '', mail: mails || '', chat: unread, agenti: waiting || '', novita: hasNews() ? tr('new') : '' };
 }
