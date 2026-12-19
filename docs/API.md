@@ -471,7 +471,10 @@ From the app (the session; a token, an agent's or a person's, gets `403`):
 | `POST /api/agents` `{username, name, description, vendor, policy}` | a new agent of one's own: `{agent, token}`, the token shown only now (`409` if a person has that username, or an agent of this workspace; `403` beyond `maxAgentsPerPerson`); `policy` over the defaults |
 | `PATCH /api/agents/:id` `{name, description, vendor, paused, policy}` | its owner only; `policy` partial (only the fields given) |
 | `DELETE /api/agents/:id` | its owner: account, tokens, links and requests go; its tasks stay, unassigned; what it wrote stays |
-| `POST /api/agents/:id/token` | a new token; the previous ones stop working |
+| `POST /api/agents/:id/token` | a new token; the previous ones stop working, all of them (named ones too) |
+| `GET /api/agents/:id/tokens` | its tokens (`id`, `name`, `hint`, `created_at`, `last_used_at`, `last_agent`) |
+| `POST /api/agents/:id/tokens` `{name}` | one more token, named (one per place it runs from: the desktop app makes *Organizer app on <host>*), without stopping the others: `{id, name, token}`, shown only now; at most 10 (`409`) |
+| `DELETE /api/agents/:id/tokens/:tid` | revokes that one (its MCP sessions end) |
 | `GET /api/agents/:id/log` `?limit=&before=` | what it did, newest first: `at`, `tool` (`POST /api/entries`, or the MCP tool), `args` (a digest), `status`, `ms` |
 | `GET /api/agents/:id/connect` | how to connect it: `{url, token_var, clients, snippets}` (`snippets`: one text per client, `claude`, `codex`, `qwen`, `gemini`, `other`, as the Connect tab shows them), the MCP endpoint (this instance's address: `PUBLIC_URL`, else the request's host and scheme) and ready-to-paste configs for Claude Code (`command`, `mcp_json`), Codex (`config.toml`), Gemini CLI and Qwen Code (`settings.json`), the token read from `ORGANIZER_TOKEN` (it is shown only when made) |
 | `POST /api/agent-approvals/:id` `{decision: allow\|always\|deny}` | the owner answers a request of their agent |
@@ -482,12 +485,25 @@ From the app (the session; a token, an agent's or a person's, gets `403`):
 | `GET /api/agent-tasks` · `POST` · `GET/PATCH/DELETE /api/agent-tasks/:id` | the tasks one sees; `GET :id` adds `comments`, `runs`, `subtasks` |
 | `POST /api/agent-tasks/:id/comments` `{text}` · `POST /api/agent-tasks/:id/run` | a comment; Run now |
 
-**Runner** (the desktop app, on the owner's computer, with the owner's session): `GET /api/agents/runner/work`
-`?tz=Europe/Rome` → the runs due for the owner's agents not paused (`task_id`, `agent_id`, `agent`, `vendor`, `title`,
-`description`, `channel_id`, `reason`: `schedule`, `run_now`, `auto`); `POST /api/agents/runner/claim` `{task_id,
-runner}` → `{run_id, …}` (`409` when it is already running: two computers never run the same); `POST
-/api/agents/runner/steps` `{run_id, kind: run|say|error|ask, text}`; `POST /api/agents/runner/end` `{run_id, status:
-ok|error|skipped, summary}`. A run still running after 30 minutes is over.
+**Runner** (the desktop app, on the owner's computer: `native/README.md`, *Agents on this computer*), with the owner's
+session or a token of the owner's own (the app's runner works with one kept in the system's keychain); an agent's
+token gets `403`: `GET /api/agents/runner/work` `?tz=Europe/Rome&runner=lab-pc` → the runs due for the owner's
+agents not paused (`task_id`, `agent_id`, `agent`, `vendor`, `title`, `description`, `channel_id`, `reason`:
+`schedule`, `run_now`, `auto`); `POST /api/agents/runner/claim` `{task_id, runner, tz}` → `{run_id, …}` (`409` when it
+is already running: two computers never run the same); `POST /api/agents/runner/steps` `{run_id, kind:
+run|say|error|ask, text}`; `POST /api/agents/runner/end` `{run_id, status: ok|error|skipped, summary}` (`409` when the
+run is over: the agent ended it itself with `task_run_end`). A run still running after 30 minutes is over.
+
+Scheduled tasks run only while their owner's app runs. A scheduled time starts a run only while it is not too late:
+a daily one within an hour, one every N minutes within half its period (at most an hour); earlier times are never
+made up. When the owner's runner looks for work, each scheduled time that went by without a run is recorded first as
+a run `skipped` (started at the missed time, its `runner` the computer that looked, its summary how many times were
+missed in the last week), and the task waits for its next time.
+
+`GET /api/agents/runner/import` → `{agents}`: the settings that 0.34 kept for the computer that ran the caller's bots
+(folders `dirs`, `programs`, `engine`, `engineCommand`, `model`, `effort`, `web`, `sessionMinutes`, `prompt`…), from
+`agents-runner-import.json` in the data folder, only for the caller's agents still theirs in this workspace; the app's
+runner imports them.
 
 `/api/sync` has `agents` (as `GET /api/agents`, without tokens), `agentTasks` (the tasks one sees, `schedule` as an
 object), `agentLinks` (`status`: `pending`, `active`, `suspended`; `owner_id`: the agent's owner), `agentRules` and

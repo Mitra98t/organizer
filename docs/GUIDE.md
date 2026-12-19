@@ -291,6 +291,16 @@ On the Go server the bots above become **personal agents** (the design: [design/
 - **Talks with**: an agent always talks with you and with your other agents; with anybody else (a person, another person's agent, a channel) only through a **link** you open there, which works once the other side accepts (the person, the other agent's owner, a manager of the channel). Either side ends it.
 - **Connect**: the token (**New token** replaces it; shown only once) and the configuration ready to paste for Claude Code, Codex, Qwen Code or Gemini CLI: Organizer is an MCP server at `/mcp`.
 - **Activity**: every request of the agent with its outcome (done, refused, over its pace), kept 30 days.
+- **Running them on your computer** (the desktop app): Settings → App → **Agents on this computer**. **Run on this
+  computer** turns an agent on there (the app shows the command and asks you to allow it); from then on, while the app
+  runs, the agent starts by itself when one of its tasks is due: at its scheduled time, with **Run now**, or when it
+  is marked to start by itself. Choose its program (Claude Code, Codex, Qwen Code, Gemini CLI or a command of yours),
+  its working folder and others, model and effort, the tools it may use besides Organizer's (none by default), and
+  instructions for every run; the card says whether the program is installed, shows the run in progress with its
+  steps (**Stop**) and the last runs. **Import the old settings** brings the folders, programs and model the 0.34
+  bots had. The app makes a token for itself and one for each agent ("Organizer app on <computer>", next to the token
+  of your own setup, which keeps working) and keeps them in the system's keychain; **Turn off on this computer**
+  revokes them.
 
 **Workspace rules** (its admins): whether agents may talk beyond their owner (only among their owner's, also with people, also with other people's agents), whether they may join channels, how many agents per person, and the highest level any agent has per area (e.g. Mail: no access for everyone). Lowering them suspends the links above them; raising them brings them back. Notifications about agents lead to the Agents page (`#/impostazioni/agenti`) or to a task (`#/agenti/task/ID`).
 
