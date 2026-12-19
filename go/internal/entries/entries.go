@@ -283,7 +283,8 @@ func sharedUsers(w *db.WS, kind string, id int64) map[int64]bool {
 }
 
 func init() {
-	// Who it is shared with (from the "Visible to" panel): replaces the list. Only its creator changes it.
+	// Who it is shared with (from the "Visible to" panel): replaces the list. Only its creator changes it (or the
+	// person whose agent created it).
 	api.Route("PUT", "/api/shares/:kind/:id", func(c *api.Ctx) any {
 		w, user, kind := c.WS, c.User, c.Params["kind"]
 		table, ok := SHARE_TABLES[kind]
@@ -299,7 +300,7 @@ func init() {
 		if o == nil {
 			util.Fail(404, "Not found")
 		}
-		if o.IsNull("created_by") || o.Int("created_by") != user.ID {
+		if o.IsNull("created_by") || !vis.Owns(w, user.ID, o.Int("created_by")) {
 			util.Fail(403, "Only its creator decides who to share it with")
 		}
 		oid := o.Int("id")
@@ -307,7 +308,7 @@ func init() {
 		var ids []int64
 		for _, v := range b.Array("users") {
 			n := util.JSNumber(v)
-			if id := int64(n); float64(id) == n && id != user.ID && w.Get("SELECT 1 FROM users WHERE id = ? AND member = 1", n) != nil {
+			if id := int64(n); float64(id) == n && id != user.ID && id != o.Int("created_by") && w.Get("SELECT 1 FROM users WHERE id = ? AND member = 1", n) != nil {
 				ids = append(ids, id)
 			}
 		}

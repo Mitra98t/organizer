@@ -186,8 +186,8 @@ func init() {
 			if text == "" && len(patch) == 1 {
 				util.Fail(400, "Write something")
 			}
-			if len(sh.IDs) > 0 && e.Int("created_by") == user.ID {
-				AddShares(w, "entry", id, without(sh.IDs, user.ID), false)
+			if len(sh.IDs) > 0 && vis.Owns(w, user.ID, e.Int("created_by")) {
+				AddShares(w, "entry", id, without(without(sh.IDs, user.ID), e.Int("created_by")), false)
 			}
 			UpdateEntry(w, e, patch, user)
 			if text != "" {
@@ -216,7 +216,7 @@ func init() {
 			util.Fail(404, "Update not found")
 		}
 		EntryFor(w, l.Get("entry_id"), c.User)
-		if l.Int("user_id") != c.User.ID && !c.User.IsAdmin {
+		if !vis.Owns(w, c.User.ID, l.Int("user_id")) && !c.User.IsAdmin {
 			util.Fail(403, "You can only delete your own updates")
 		}
 		w.Tx(func() {

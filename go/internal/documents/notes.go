@@ -180,14 +180,14 @@ func init() {
 			}
 			f.Set("text", nt.text)
 			if len(nt.ids) > 0 || nt.all {
-				if n.Int("created_by") != user.ID {
+				if !vis.Owns(w, user.ID, n.Int("created_by")) {
 					util.Fail(403, "Only the note's author decides who to share it with")
 				}
 				had := map[int64]bool{}
 				for _, r := range w.All("SELECT user_id FROM shares WHERE kind = 'docnote' AND obj_id = ?", n.Get("id")) {
 					had[r.Int("user_id")] = true
 				}
-				entries.AddShares(w, "docnote", n.Int("id"), without(nt.ids, user.ID), nt.all)
+				entries.AddShares(w, "docnote", n.Int("id"), without(without(nt.ids, user.ID), n.Int("created_by")), nt.all)
 				var news []int64
 				for _, id := range nt.ids {
 					if !had[id] {

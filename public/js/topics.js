@@ -11,7 +11,7 @@ import { mailBody, newText } from './mailtext.js';
 import {
   h, icon, S, ui, api, act, render, toast, save, fmtTime, fmtDay, plainRefs, contactNames, can, itemAttrs, docName, projectsOf, projHue,
   trashIt, popButton, popItem, popSep, huePicker, masonry, filterChip, fold, foldBar, askConfirm, askText, askFields, addEntry,
-  shareBox, sharedWithOf, userName
+  shareBox, sharedWithOf, userName, ownedByMe, whoName, botTag
 } from './core.js';
 import { draggable } from './dnd.js';
 import { extractCodes, today } from './parse.js';
@@ -27,8 +27,8 @@ const autoHue = (id, shift = 0) => Math.round((id * 137.508 + shift) % 360);
 export const topicHue = t => t.hue ?? autoHue(t.id);
 export const threadHue = t => t.hue ?? autoHue(t.id, 70);
 const parseRefs = m => { try { return JSON.parse(m.refs || '[]'); } catch { return []; } };
-// A topic or a conversation of mine (the others are shared with me: I only read them).
-export const mine = x => !x || x.created_by == null || x.created_by === S.data.me.id;
+// A topic or a conversation of mine, or of one of my agents (the others are shared with me: I only read them).
+export const mine = x => !x || x.created_by == null || ownedByMe(x.created_by);
 // Who sees a conversation of mine through its topic, shared whole (also the conversations that join it later).
 const topicShare = t => {
   const topic = S.data.topicById.get(t.topic_id);
@@ -37,12 +37,14 @@ const topicShare = t => {
 // The mark of a conversation shared with me (by whom), or of one of mine that I share (with whom: by itself or with
 // its topic).
 function sharedMark(t) {
-  if (!mine(t)) return h('span.tb.shared', { title: tr('Shared with you by {name}', { name: userName(t.created_by) }) }, icon('user'), userName(t.created_by));
+  if (!mine(t)) return h('span.tb.shared', { title: tr('Shared with you by {name}', { name: whoName(t.created_by) }) }, icon('user'), userName(t.created_by), botTag(t.created_by));
+  // One of my agents': whose.
+  const agent = t.created_by !== S.data.me.id && h('span.tb.shared', { title: tr('Of your agent {name}', { name: userName(t.created_by) }) }, icon('bot'), userName(t.created_by), botTag(t.created_by));
   const viaTopic = topicShare(t);
   const all = !!t.shared_all || viaTopic.all;
   const ids = [...new Set([...sharedWithOf('mail', t), ...viaTopic.ids])];
-  if (!all && !ids.length) return null;
-  return h('span.muted', { title: tr('Visible to: {who}', { who: all ? tr('everyone') : ids.map(userName).join(', ') }) }, icon(all ? 'users' : 'user'));
+  if (!all && !ids.length) return agent || null;
+  return [agent, h('span.muted', { title: tr('Visible to: {who}', { who: all ? tr('everyone') : ids.map(userName).join(', ') }) }, icon(all ? 'users' : 'user'))];
 }
 
 // A conversation's summary: for cards, badges and backlinks.
@@ -184,7 +186,7 @@ function threadRow(x, same = false) {
   const snip = x.last ? newPart(x.last.snippet) : plainRefs(x.drafts[0]?.notes || '');
   return h('div.trow', { class: [x.unread && 'unread', archived && 'archived', !mine(t) && 'ro'].filter(Boolean).join(' '), 'data-th': t.id, style: `--h:${threadHue(t)}` },
     mine(t) ? h('button.check.mail', { title: archived ? tr('Active again') : tr('Archive (also marks it read)'), onclick: () => archiveThread(t, !archived) },
-      icon(archived ? 'restore' : 'check')) : h('span.check.mail.ro', { title: tr('Shared with you by {name}: only they archive it', { name: userName(t.created_by) }) }, icon('mail')),
+      icon(archived ? 'restore' : 'check')) : h('span.check.mail.ro', { title: tr('Shared with you by {name}: only they archive it', { name: whoName(t.created_by) }) }, icon('mail')),
     h('a.trow-body', { href: `#/t/${t.topic_id}?th=${t.id}` },
       h('div.trow-h', t.starred ? h('span.star-on', '★') : null,
         same ? h('span.trow-who', whoNames(x.who)) : h('span.trow-subj', threadSubject(t)), h('span.muted.trow-date', fmtTime(t.last_at)), unreadBadge(x.unread)),
@@ -209,7 +211,7 @@ const topicProjects = topic => (S.data.linksOfTopic.get(topic.id) || []).filter(
 function topicCard(topic, rows, total) {
   return fold('mail', topic.id, h('section.topic-card', { 'data-topic': topic.id, style: `--h:${topicHue(topic)}` },
     h('div.tp-h',
-      mine(topic) ? star(!!topic.starred, () => patchTopic(topic, { starred: topic.starred ? 0 : 1 }), tr('topic')) : h('span.star-btn.ro', { title: tr('Topic of {name}', { name: userName(topic.created_by) }) }, icon('user')),
+      mine(topic) ? star(!!topic.starred, () => patchTopic(topic, { starred: topic.starred ? 0 : 1 }), tr('topic')) : h('span.star-btn.ro', { title: tr('Topic of {name}', { name: whoName(topic.created_by) }) }, icon('user')),
       h('a.tp-title', { href: `#/t/${topic.id}` }, topicTitle(topic)),
       topicProjects(topic).length > 0 && h('span.tp-tags', topicProjects(topic).map(p => h('span.tag', { style: `--h:${projHue(p)}` }, `@${p.tag}`))),
       unreadBadge((S.data.threadsOfTopic.get(topic.id) || []).reduce((n, t) => n + (S.data.msgsOfThread.get(t.id) || []).filter(m => m.direction === 'in' && !m.read_at).length, 0)),
@@ -429,7 +431,7 @@ function mailView(topic, sel, data, x) {
     if (!e.done_at) {
       return h('div.tm-draft',
         h('div.tm-dh', h('span.kpill.k-mail', tr('draft')), h('a', { href: `#/v/${e.id}`, title: tr('Open as an entry (date, projects, sharing…)') }, plainRefs(e.title)),
-          e.created_by !== D.me.id && h('span.tb.shared', { title: tr('Prepared by {name}: you send it', { name: userName(e.created_by) }) }, icon('user'), tr('by {name}', { name: userName(e.created_by) })),
+          e.created_by !== D.me.id && h('span.tb.shared', { title: tr('Prepared by {name}: you send it', { name: whoName(e.created_by) }) }, icon('user'), tr('by {name}', { name: userName(e.created_by) }), botTag(e.created_by)),
           e.due && h('span.muted', icon('cal'), fmtDay(e.due)), h('span.grow'),
           h('button.icon-btn.sm', { title: tr('Delete the draft'), onclick: () => trashIt('entry', `/entries/${e.id}`, tr('Draft')) }, icon('trash'))),
         mailComposer(e),
@@ -698,7 +700,8 @@ function sideColumn(topic, x, data) {
       mine(t) && (topicShare(t).all || topicShare(t).ids.length > 0) && h('p.muted.tside-note', tr('With the topic also: {who}', {
         who: topicShare(t).all ? tr('everyone') : topicShare(t).ids.map(userName).join(', '),
       })),
-      !mine(t) && h('p.muted.tside-note', tr('{name} shared it with you: you read it and can prepare a reply, which {name} sends.', { name: userName(t.created_by) })),
+      !mine(t) && h('p.muted.tside-note', tr('{name} shared it with you: you read it and can prepare a reply, which {name} sends.', { name: whoName(t.created_by) })),
+      mine(t) && t.created_by !== S.data.me.id && h('p.muted.tside-note', tr('Written by your agent {name}: you manage it as yours, and send its drafts.', { name: userName(t.created_by) })),
       h('div.ms-add',
         mine(t) && h('button.btn.sm', { onclick: () => archiveThread(t, !t.archived_at) }, icon(t.archived_at ? 'restore' : 'check'), t.archived_at ? tr('Active again') : tr('Archive')),
         can('mail', 'write') && h('button.btn.sm.ghost', {
@@ -768,7 +771,7 @@ export function viewTopic(id, q = {}) {
         ? h('h2.th-subj', { title: tr('Rename'), onclick: () => rename(tr('Name of the topic:'), topicTitle(topic), title => patchTopic(topic, { title })) }, topicTitle(topic))
         : h('h2.th-subj.ro', topicTitle(topic)),
       mine(topic) ? huePop(`thue:${topic.id}`, topic, autoHue(topic.id), v => patchTopic(topic, { hue: v }))
-        : h('span.tb.shared', { title: tr('Topic of {name}', { name: userName(topic.created_by) }) }, icon('user'), userName(topic.created_by)),
+        : h('span.tb.shared', { title: tr('Topic of {name}', { name: whoName(topic.created_by) }) }, icon('user'), userName(topic.created_by), botTag(topic.created_by)),
       // The whole topic shared: all of its conversations, also those that join it later.
       mine(topic) && h('span.th-share', shareBox('mailtopic', topic)),
       h('span.grow'),

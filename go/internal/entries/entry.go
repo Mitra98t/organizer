@@ -248,7 +248,8 @@ func UpdateEntry(w *db.WS, e *db.Row, b util.Obj, user *api.User) {
 		for _, aid := range p.After {
 			addAfter(w, merge(e, db.NewRow("kind", kindNow())), aid, user)
 		}
-		// +person / ++person / +all in the title add shares (they never remove any): only the entry's creator.
+		// +person / ++person / +all in the title add shares (they never remove any): only the entry's creator (or the
+		// person whose agent created it).
 		sh := ShareTargets(w, p.Shares)
 		if p.Assignee != "" {
 			if u := findUser(w, p.Assignee); u != nil {
@@ -259,11 +260,11 @@ func UpdateEntry(w *db.WS, e *db.Row, b util.Obj, user *api.User) {
 			f.Set("title", f.Str("title")+" +"+n)
 		}
 		if len(sh.IDs) > 0 || p.ShareAll {
-			if e.IsNull("created_by") || e.Int("created_by") != user.ID {
+			if e.IsNull("created_by") || !vis.Owns(w, user.ID, e.Int("created_by")) {
 				util.Fail(403, "Only the entry's creator decides who to share it with")
 			}
 			had := sharedUsers(w, "entry", e.Int("id"))
-			AddShares(w, "entry", e.Int("id"), without(sh.IDs, user.ID), p.ShareAll)
+			AddShares(w, "entry", e.Int("id"), without(without(sh.IDs, user.ID), e.Int("created_by")), p.ShareAll)
 			var news []int64
 			for _, id := range sh.IDs {
 				if !had[id] {

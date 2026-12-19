@@ -748,6 +748,11 @@ export const userName = id => {
 // "agent" next to the name of an agent's account (users.bot = 1 in /api/sync), so it is never taken for a person.
 export const botTag = id => (S.data?.userById.get(id)?.bot ? h('span.bot-tag', tr('agent')) : null);
 
+// Mine, or one of my agents': over what an agent owns its owner has the rights of an owner (the server's vis.Mine).
+export const ownedByMe = id => id != null && (id === S.data?.me.id || S.data?.userById.get(id)?.bot_owner === S.data?.me.id);
+// A name with "(agent)" for an agent: in titles and texts, where botTag (an element) does not fit.
+export const whoName = id => (S.data?.userById.get(id)?.bot ? `${userName(id)} (${tr('agent')})` : userName(id));
+
 export const isMine = e => {
   const me = S.me.id;
   return e.assignee_id === me || (!e.assignee_id && e.created_by === me);
@@ -1532,30 +1537,31 @@ export function updateBadge() {
 
 // ---------- sharing ----------
 // Everything is private to whoever creates it (except inventory and documents): it is shared with some people or
-// with everyone. The creator opens the panel and chooses; the others only see who it is shared with.
+// with everyone. The creator (or the owner of the agent that created it) opens the panel and chooses; the others
+// only see who it is shared with.
 export const sharedWithOf = (kind, o) => (S.data.sharesOf.get(`${kind}:${o.id}`) || []);
 
 export function shareLabel(kind, o) {
   const D = S.data;
   if (o.shared_all) return tr('everyone');
   const ids = sharedWithOf(kind, o);
-  if (!ids.length) return o.created_by === D.me.id ? tr('only you') : tr('{name} and you', { name: userName(o.created_by) });
+  if (!ids.length) return o.created_by === D.me.id ? tr('only you') : tr('{name} and you', { name: whoName(o.created_by) });
   return ids.map(userName).join(', ');
 }
 
 export function shareBox(kind, o) {
   const D = S.data;
-  const mine = o.created_by === D.me.id;
+  const mine = ownedByMe(o.created_by);
   const ids = sharedWithOf(kind, o);
   const label = [icon(o.shared_all ? 'users' : ids.length ? 'user' : 'lock'), h('span', tr('Visible to:'), ' ', h('b', shareLabel(kind, o)))];
   // Whoever did not create it only sees who it is shared with.
-  if (!mine) return h('span.share-b.ro-info', { title: tr('Created by {name}: only they choose who to share it with', { name: userName(o.created_by) }) }, label, h('span.muted', ` · ${tr('by {name}', { name: userName(o.created_by) })}`));
+  if (!mine) return h('span.share-b.ro-info', { title: tr('Created by {name}: only they choose who to share it with', { name: whoName(o.created_by) }) }, label, h('span.muted', ` · ${tr('by {name}', { name: whoName(o.created_by) })}`));
   const save = (users, all) => act(() => api('PUT', `/shares/${kind}/${o.id}`, { users, all }));
   return popButton(`share:${kind}:${o.id}`, label, () => {
     const x = (kind === 'entry' ? S.data.entryById : kind === 'project' ? S.data.projectById : kind === 'contact' ? S.data.contactById
       : kind === 'folder' ? new Map(S.data.folders.map(f => [f.id, f])) : kind === 'mail' ? S.data.threadById : kind === 'mailtopic' ? S.data.topicById : new Map(S.data.docNotes.map(n => [n.id, n]))).get(o.id) || o;
     const cur = sharedWithOf(kind, x);
-    const others = S.data.members.filter(u => u.id !== S.data.me.id);
+    const others = S.data.members.filter(u => u.id !== S.data.me.id && u.id !== x.created_by);
     return [
       popSep(tr('Visible to')),
       popItem(tr('Only me'), () => save([], false), { on: !x.shared_all && !cur.length, check: true }),

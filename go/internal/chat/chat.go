@@ -15,6 +15,7 @@ import (
 	"organizer/internal/notify"
 	"organizer/internal/perms"
 	"organizer/internal/util"
+	"organizer/internal/vis"
 )
 
 const MAX_TEXT = 4000
@@ -277,7 +278,8 @@ func init() {
 
 	api.Route("DELETE", "/api/chat/:id", func(c *api.Ctx) any {
 		m := getMessage(c, c.Params["id"])
-		if m.Int("user_id") != c.User.ID && !c.User.IsAdmin && !CanManageChannels(c.User) {
+		// Its author's, or the person's whose agent wrote it (who sees the channel: getMessage).
+		if !vis.Owns(c.WS, c.User.ID, m.Int("user_id")) && !c.User.IsAdmin && !CanManageChannels(c.User) {
 			util.Fail(403, "You can only delete your own messages")
 		}
 		c.WS.Exec("UPDATE chat_messages SET deleted_at = ? WHERE id = ?", util.Now(), m.Get("id"))

@@ -7,7 +7,7 @@
 // included) stays in memory and is only re-attached; the pins are updated.
 // Several viewers can be open together (side-by-side review, #/review?d=1,2,3).
 import { backlinksBox } from './views.js';
-import { h, icon, S, ui, api, act, render, richText, mdText, fmtTime, fmtSize, userName, toast, trashIt, autosize, itemAttrs, save, load, docFileUrl, dkAttrs, kindLabel, kindPicker, docName, renameDoc, can, roClass, isReadOnly, shareBox, askConfirm} from './core.js';
+import { h, icon, S, ui, api, act, render, richText, mdText, fmtTime, fmtSize, userName, toast, trashIt, autosize, itemAttrs, save, load, docFileUrl, dkAttrs, kindLabel, kindPicker, docName, renameDoc, can, roClass, isReadOnly, shareBox, askConfirm, ownedByMe, botTag} from './core.js';
 import { moveDoc } from './pickers.js';
 import { today } from './parse.js';
 import { LANG, tr, trn } from './i18n.js';
@@ -1345,7 +1345,7 @@ function noteCard(d, n, num) {
     num ? h('span.dv-pin.mini', num) : h('span.dnote-gen', icon('log'), tr('general')),
     n.page != null && kindOf(d) === 'pdf' && h('span.muted', tr('p. {n}', { n: n.page })),
     h('span.grow'),
-    h('span.muted', `${userName(n.created_by)} · ${fmtTime(n.created_at)}`)),
+    h('span.muted', userName(n.created_by), botTag(n.created_by), ` · ${fmtTime(n.created_at)}`)),
   n.quote && h('div.dnote-q', n.quote),
   editing
     ? h('textarea.dnote-edit', { 'data-ac': 'text', 'data-ac-only': '#+',
@@ -1359,7 +1359,7 @@ function noteCard(d, n, num) {
       icon('check'), n.resolved_at ? tr('reopen') : tr('resolved')),
     h('button.chip', { onclick: () => { ui.docEdit = n.id; render(); } }, tr('edit')),
     h('button.chip', { onclick: () => noteToTodo(d, n) }, '→ todo'),
-    (n.created_by === me.id || me.is_admin) && h('button.icon-btn.sm', { title: tr('Delete'), onclick: () => trashIt('docnote', `/doc-notes/${n.id}`, tr('Note')) }, icon('trash'))),
+    (ownedByMe(n.created_by) || me.is_admin) && h('button.icon-btn.sm', { title: tr('Delete'), onclick: () => trashIt('docnote', `/doc-notes/${n.id}`, tr('Note')) }, icon('trash'))),
   // Notes are private to whoever writes them: here one sees (and the author chooses) who it is shared with.
   shareBox('docnote', n),
   // Selected note: the entries that mention it with [[nota:…]].

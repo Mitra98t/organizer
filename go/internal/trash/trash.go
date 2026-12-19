@@ -40,10 +40,11 @@ var types = map[string]kind{
 			}
 		},
 	},
-	// A mail thread (personal) with the mails written in Organizer deleted together with it.
+	// A mail thread (personal: its owner's, or their agent's) with the mails written in Organizer deleted together with it.
 	"thread": {
 		find: func(w *db.WS, id float64, uid int64) *db.Row {
-			return w.Get("SELECT *, owner_id AS created_by FROM mail_threads WHERE id = ? AND owner_id = ? AND deleted_at IS NOT NULL", id, uid)
+			return w.Get("SELECT t.*, t.owner_id AS created_by FROM mail_threads t WHERE t.id = $id AND t.deleted_at IS NOT NULL AND "+vis.Mine("t.owner_id"),
+				db.P{"id": id, "uid": uid})
 		},
 		restore: func(w *db.WS, t *db.Row) {
 			w.Exec("UPDATE mail_threads SET deleted_at = NULL, deleted_by = NULL WHERE id = ?", t.Get("id"))
@@ -141,7 +142,7 @@ func init() {
       ORDER BY e.deleted_at DESC`, db.P{"uid": user.ID, "kinds": util.JSON(perms.ReadableKinds(user.Perms))}),
 			"threads", all("mail", `SELECT t.id, t.subject, t.owner_id AS created_by, t.deleted_at, t.deleted_by,
       (SELECT COUNT(*) FROM mail_messages m WHERE m.thread_id = t.id) AS messages
-      FROM mail_threads t WHERE t.owner_id = $uid AND t.deleted_at IS NOT NULL ORDER BY t.deleted_at DESC`, uid),
+      FROM mail_threads t WHERE `+vis.Mine("t.owner_id")+` AND t.deleted_at IS NOT NULL ORDER BY t.deleted_at DESC`, uid),
 			"projects", all("progetti", `SELECT p.* FROM projects p WHERE p.deleted_at IS NOT NULL AND `+vis.PVIS_ANY+` ORDER BY p.deleted_at DESC`, uid),
 			"items", all("magazzino", "SELECT * FROM items WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC"),
 			"docs", all("documenti", `SELECT d.id, d.item_id, d.kind, d.label, d.version, d.filename, d.url, d.size, d.created_by, d.deleted_at, d.deleted_by,
@@ -165,7 +166,8 @@ func init() {
 		typ, user := c.Params["type"], c.User
 		el := getTrashed(c.WS, typ, c.Params["id"], user)
 		perms.AssertCan(user.Perms, areaOf(typ, el), "write")
-		if !user.IsAdmin && (el.IsNull("created_by") || el.Int("created_by") != user.ID) && (el.IsNull("deleted_by") || el.Int("deleted_by") != user.ID) {
+		// Whoever created it: also the person whose agent created it.
+		if !user.IsAdmin && (el.IsNull("created_by") || !vis.Owns(c.WS, user.ID, el.Int("created_by"))) && (el.IsNull("deleted_by") || el.Int("deleted_by") != user.ID) {
 			util.Fail(403, "Only whoever created or deleted it (or an admin) can delete it for good")
 		}
 		Purge(c.WS, "id = "+el.Str("id"), table[typ])
