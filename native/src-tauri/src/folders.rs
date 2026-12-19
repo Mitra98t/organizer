@@ -12,8 +12,8 @@ use std::{
     sync::LazyLock,
 };
 
-// Hidden and system files: the same rule as cli/lib/foldershare.js (connected folders), so a folder uploaded from
-// here holds what the same folder connected with `org files connect` shows.
+// Hidden and system files: the same rule as foldershare.rs (connected folders), so a folder uploaded from
+// here holds what the same folder connected from this computer shows.
 static HIDDEN: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)^(\.|~\$|@eaDir$|#recycle$|\$RECYCLE\.BIN$|System Volume Information$|Thumbs\.db$|desktop\.ini$)")
         .unwrap()

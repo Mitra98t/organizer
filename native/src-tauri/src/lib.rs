@@ -6,7 +6,7 @@
 //   worker work as in the browser: the UI and the API have the same origin.
 // - The native commands are granted at runtime to that server's origin only (grant()): no other site can call them,
 //   and the window does not go to other sites (allowed()): their links open in the system browser.
-// - Desktop: this computer's connected folders (computer.rs), served while the app runs, in place of `org files run`.
+// - Desktop: this computer's connected folders (computer.rs), served while the app runs.
 // - The device secret of approved devices (device.rs): the webview's cookie put back from the keychain before the
 //   window goes to the server.
 // - App updates (update.rs): a dialog in the window when a release is out, or when the server needs a newer app.
@@ -46,7 +46,7 @@ use tauri_plugin_opener::OpenerExt;
 
 const MAIN: &str = "main";
 
-/// The app's version: the project's, from package.json (build.rs), the one the bundles carry and the release's tag.
+/// The app's version: the project's, the VERSION file (build.rs), the one the bundles carry and the release's tag.
 pub const VERSION: &str = env!("ORGANIZER_VERSION");
 
 struct Shell {
@@ -653,7 +653,7 @@ async fn shares_disconnect(app: AppHandle, id: i64) -> Result<serde_json::Value,
     }
 }
 
-/// The folders `org files run` has here for this server move to the app (same folders, same ids).
+/// The folders the CLI of 0.35 (`org files run`) has here for this server move to the app (same folders, same ids).
 #[tauri::command]
 async fn shares_take_cli(app: AppHandle) -> Result<usize, String> {
     let server = server_key(&app)?;

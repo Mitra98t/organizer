@@ -1,6 +1,6 @@
 // The files of a connected folder, as this computer gives them to Organizer: the answers to the server's requests
-// (go/internal/folders/PROTOCOL.md). A port of cli/lib/foldershare.js, with the same rules, so a folder served by the
-// app or by `org files run` shows and accepts the same things. computer.rs carries the requests and the answers.
+// (go/internal/folders/PROTOCOL.md). A port of the CLI of 0.35 (its foldershare.js), with the same rules, so a folder
+// served by the app or by that CLI shows and accepts the same things. computer.rs carries the requests and the answers.
 //
 // What leaves this computer is decided here, whatever the server asks: only what is really inside the folder (links
 // followed and checked), no hidden nor system files, and no request can overwrite, rename or delete anything. A new

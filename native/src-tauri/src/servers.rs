@@ -126,7 +126,7 @@ pub struct Info {
     pub min_app: Option<String>,
 }
 
-/// Is an Organizer server there? GET <base>api/info, the same request `org login` makes, with the app's version
+/// Is an Organizer server there? GET <base>api/info, the request any client makes first, with the app's version
 /// (X-Organizer-App). Blocking: call it off the main thread.
 pub fn check(base: &Url) -> Result<Info, Problem> {
     let agent: ureq::Agent = ureq::Agent::config_builder()

@@ -1,4 +1,4 @@
-// Package cli: the server behaviours that test/cli.test.js checked through the Node CLI (cli/bin/org.js), now as the
+// Package cli: the server behaviours that the JavaScript suite of 0.35 checked through the CLI of then (org), now as the
 // direct HTTP calls each CLI command sent, since the CLI goes away. Every assertion on what the server did (statuses,
 // values, texts, files) is kept; what only the CLI did on its own (its printed tables and colours, its configuration
 // file and its permissions, refusing a command before calling the server) has no server counterpart and is left out

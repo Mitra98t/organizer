@@ -1,6 +1,6 @@
 // This computer, for Organizer: the side of the connected folders that runs here, so that nothing needs a terminal
-// (the app does what `org files run` does: cli/lib/cmd-files.js, cli/lib/foldershare.js). The contract with the
-// server is go/internal/folders/PROTOCOL.md; foldershare.rs decides what the files' answers are.
+// (it took over from the CLI of 0.35, `org files run`). The contract with the server is
+// go/internal/folders/PROTOCOL.md; foldershare.rs decides what the files' answers are.
 //
 // Organizer never reaches this computer: the computer opens the connections and the server sends requests on them.
 //   - One event stream per workspace with folders here (GET api/folders/link?ids=…): the requests ("job"), each
@@ -97,8 +97,8 @@ impl Config {
 }
 
 // ---------- the CLI's folders on this computer ----------
-// `org files run` (or the bots' agent service) may serve folders of this computer too. Both can run: each folder is
-// served by the connection that came last, and the other one idles. The app shows the CLI's folders of the same
+// The CLI of 0.35 (`org files run`, gone from the repository) may still serve folders here. Both can run: each folder
+// is served by the connection that came last, and the other one idles. The app shows the CLI's folders of the same
 // server and can take them over (take_cli): they leave the CLI's list, which `org files run` reads again every 4 s.
 
 fn cli_file() -> Option<PathBuf> {

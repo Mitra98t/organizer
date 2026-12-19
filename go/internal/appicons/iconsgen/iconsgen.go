@@ -14,7 +14,7 @@ import (
 )
 
 // JSON is icons.json as public/js/appicons.js describes the icons now: each icon's id, glyph, colours (bg2 and box
-// null when not given) and mark, as JSON.stringify(icons, null, 1) writes it (what gen.mjs wrote with Node).
+// null when not given) and mark, as JSON.stringify(icons, null, 1) writes it.
 func JSON() ([]byte, error) {
 	_, file, _, _ := runtime.Caller(0)
 	src := filepath.Join(filepath.Dir(file), "..", "..", "..", "..", "public", "js", "appicons.js")
