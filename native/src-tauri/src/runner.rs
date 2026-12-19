@@ -1,10 +1,11 @@
 // The agents' runner (desktop): while the app runs, it starts the owner's agents on this computer when the server
-// says a run is due (a scheduled task, Run now, a task marked to start by itself), as docs/design/AGENTS.md
+// says a run is due (a scheduled task, Run now, a task marked to start by itself, or something new addressed to the
+// agent: a message, a mention, an entry assigned to it… that it then answers by itself), as docs/design/AGENTS.md
 // ("Runner") describes. Scheduled tasks belong to whoever uses the client: with the app closed nothing starts, and
 // a time that went by meanwhile is recorded by the server as skipped when the runner looks again (never made up).
 //
 // The loop, per server where it is on: every POLL it asks GET api/agents/runner/work (in each workspace with an
-// agent enabled here), claims what is due (POST …/claim: two computers never run the same), starts the agent's
+// agent enabled here, naming those agents: only they get work of answering), claims what is due (POST …/claim: two computers never run the same), starts the agent's
 // command (agentcmd.rs) in its working folder with the Organizer MCP server configured, sends what the agent does
 // as steps (POST …/steps), and ends the run with ok or error (POST …/end) when the command exits, times out, is
 // cancelled from the card, or the app quits. One run at a time per agent; different agents run side by side.
@@ -43,8 +44,9 @@ use url::Url;
 
 /// The keychain's service of the runner's tokens.
 pub const SERVICE: &str = "organizer-agent";
-/// How often the runner asks for work (Run now in the card asks at once).
-pub const POLL: Duration = Duration::from_secs(20);
+/// How often the runner asks for work (one cheap GET; Run now in the card asks at once): an agent answers a message
+/// within a few seconds.
+pub const POLL: Duration = Duration::from_secs(5);
 /// A refused token: not in a hurry to ask again.
 const REFUSED_WAIT: Duration = Duration::from_secs(60);
 const CALL_TIME: Duration = Duration::from_secs(30);
@@ -308,7 +310,8 @@ fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
-/// A due run, as GET api/agents/runner/work gives it.
+/// A due run, as GET api/agents/runner/work gives it. reason "messages": no task (task_id 0), what is new for the
+/// agent between the inbox cursors since and until (the claim gives them again, as they are then), pending items.
 #[derive(Deserialize, Clone, Debug, Default)]
 #[serde(default)]
 pub struct Work {
@@ -320,10 +323,33 @@ pub struct Work {
     pub description: String,
     pub reason: String,
     pub repeats: bool,
+    pub since: String,
+    pub until: String,
+    pub pending: i64,
 }
 
-/// The prompt of a run: the task, why it runs now, and how to report through the Organizer tools.
+impl Work {
+    /// A run of answering what is new for the agent, not of a task.
+    pub fn answering(&self) -> bool {
+        self.reason == "messages"
+    }
+
+    /// What it is, for the activity: the task, or answering.
+    fn what(&self) -> String {
+        if self.answering() {
+            "answering messages".into()
+        } else {
+            format!("task #{}", self.task_id)
+        }
+    }
+}
+
+/// The prompt of a run: the task, why it runs now, and how to report through the Organizer tools; or, answering,
+/// how to read what is new and answer each thing.
 pub fn prompt(w: &Work, run_id: i64, conf: &AgentConf, host: &str) -> String {
+    if w.answering() {
+        return answer_prompt(w, run_id, conf, host);
+    }
     let why = match w.reason.as_str() {
         "schedule" => "its scheduled time has come",
         "catch_up" => "its scheduled time went by while this computer was off, and it is made up now",
@@ -363,6 +389,45 @@ pub fn prompt(w: &Work, run_id: i64, conf: &AgentConf, host: &str) -> String {
             "When the work is done set the task's result or status with task_update. "
         },
     ));
+    if !conf.settings.instructions.trim().is_empty() {
+        p.push_str(&format!(
+            "\nYour owner's instructions for you:\n{}\n",
+            conf.settings.instructions.trim()
+        ));
+    }
+    p
+}
+
+fn answer_prompt(w: &Work, run_id: i64, conf: &AgentConf, host: &str) -> String {
+    let mut p = format!(
+        "You are the Organizer agent \"{name}\" (+{user}), started by your owner's Organizer app on the computer \
+         \"{host}\" because there are new things addressed to you: messages, mentions, entries assigned to you, \
+         comments. Nobody is at this terminal: never ask for confirmation here, nobody would answer.\n\n\
+         This run (#{run_id}) is already started for you: do not call task_run_start.\n\n\
+         Work through the tools of the Organizer MCP server (\"{server}\"). First read what is new with inbox \
+         {{\"since\": \"{since}\", \"until\": \"{until}\"}} (just what waits for you; when it says more, call it again \
+         with the cursor it returns as since and the same until). Then handle each thing:\n\
+         - a chat message (a private chat, or a channel where you are mentioned): answer with message_send in the same \
+         conversation (in a private chat to whoever wrote, in a channel to the channel, naming them with +username);\n\
+         - an entry assigned to you or shared with you, or an update on it: do what it asks if your permissions allow \
+         it, and say what you did on it (entry_update with log, or done); if it is long work, make a task on your \
+         owner's board with task_create and say so in your answer;\n\
+         - a comment on one of your tasks: answer with task_comment on that task;\n\
+         - your owner's answer to a request of yours: if allowed, call the same tool again with the same arguments.\n\
+         Another agent's message: answer only when it moves the work on, not thanks, confirmations or pleasantries. Be \
+         brief. Finish by calling task_run_end {{\"run_id\": {run_id}, \"status\": \"ok\", \"summary\": \"…\"}} with what you \
+         answered and did (status \"skipped\" if nothing needed an answer, \"error\" with the reason if you could \
+         not do it).\n",
+        name = if conf.name.is_empty() {
+            &conf.username
+        } else {
+            &conf.name
+        },
+        user = conf.username,
+        server = agentcmd::SERVER,
+        since = w.since,
+        until = w.until,
+    );
     if !conf.settings.instructions.trim().is_empty() {
         p.push_str(&format!(
             "\nYour owner's instructions for you:\n{}\n",
@@ -1035,7 +1100,18 @@ impl Runner {
         let tz = agentcmd::time_zone().unwrap_or_default();
         let mut result = Ok(());
         for ws in workspaces {
-            let q = format!("agents/runner/work?tz={}&runner={}", enc(&tz), enc(&self.host));
+            let mut ids: Vec<String> = enabled
+                .values()
+                .filter(|g| g.workspace == ws)
+                .map(|g| g.id.to_string())
+                .collect();
+            ids.sort();
+            let q = format!(
+                "agents/runner/work?tz={}&runner={}&agents={}",
+                enc(&tz),
+                enc(&self.host),
+                ids.join(",")
+            );
             match self.call(server, Method::GET, &q, ws, None).await {
                 Ok(v) => {
                     let work: Vec<Work> = serde_json::from_value(v).unwrap_or_default();
@@ -1079,7 +1155,7 @@ impl Runner {
             .is_some_and(|l| l.tokens.contains_key(&agent) && !l.running.contains_key(&agent))
     }
 
-    async fn start_run(self: Arc<Self>, server: String, ws: i64, w: Work, conf: AgentConf, tz: String) {
+    async fn start_run(self: Arc<Self>, server: String, ws: i64, mut w: Work, conf: AgentConf, tz: String) {
         // Reserved here before the claim, so the next look does not start it twice.
         let cancel = CancellationToken::new();
         let why = Arc::new(Mutex::new(None));
@@ -1109,34 +1185,45 @@ impl Runner {
                 },
             );
         }
+        let body = if w.answering() {
+            json!({ "agent_id": w.agent_id, "reason": "messages", "runner": self.host, "tz": tz })
+        } else {
+            json!({ "task_id": w.task_id, "runner": self.host, "tz": tz })
+        };
         let claim = self
-            .call(
-                &server,
-                Method::POST,
-                "agents/runner/claim",
-                ws,
-                Some(json!({ "task_id": w.task_id, "runner": self.host, "tz": tz })),
-            )
+            .call(&server, Method::POST, "agents/runner/claim", ws, Some(body))
             .await;
         let run_id = match claim {
-            Ok(v) => v.get("run_id").and_then(Value::as_i64).unwrap_or(0),
+            Ok(v) => {
+                // Answering: what waits now, as the claim recorded it.
+                for (k, f) in [("since", &mut w.since), ("until", &mut w.until)] {
+                    if let Some(s) = v.get(k).and_then(Value::as_str) {
+                        *f = s.to_string();
+                    }
+                }
+                v.get("run_id").and_then(Value::as_i64).unwrap_or(0)
+            }
             Err(p) => {
-                // 409: another computer took it. Anything else: said in the activity.
+                // 409: another computer took it (or nothing waits any more). Anything else: said in the activity.
                 if p.status != 409 {
-                    self.log(format!(
-                        "{}: task #{} not claimed: {}",
-                        conf.username, w.task_id, p.message
-                    ));
+                    self.log(format!("{}: {} not claimed: {}", conf.username, w.what(), p.message));
                 }
                 self.forget_run(&server, w.agent_id);
                 return;
             }
         };
         self.update_run(&server, w.agent_id, |r| r.run_id = run_id);
-        self.log(format!(
-            "{}: task #{} \"{}\" started (run {run_id}, {})",
-            conf.username, w.task_id, w.title, w.reason
-        ));
+        if w.answering() {
+            self.log(format!(
+                "{}: answering messages (run {run_id}, {} new)",
+                conf.username, w.pending
+            ));
+        } else {
+            self.log(format!(
+                "{}: task #{} \"{}\" started (run {run_id}, {})",
+                conf.username, w.task_id, w.title, w.reason
+            ));
+        }
         let (status, summary) = self.execute(&server, ws, &w, &conf, run_id, &cancel, &why).await;
         let end = self
             .call(
@@ -1155,7 +1242,7 @@ impl Runner {
                 conf.username, p.message
             )),
         }
-        self.log(format!("{}: task #{} {status}", conf.username, w.task_id));
+        self.log(format!("{}: {} {status}", conf.username, w.what()));
         self.finish_run(&server, w.agent_id, &status, &summary);
         self.poke(&server); // more may be due
     }
@@ -1613,6 +1700,48 @@ mod tests {
         );
         assert!(p.contains("leave its status as it is") && !p.contains("set the task's result or status"));
         assert!(p.contains("made up now"));
+    }
+
+    #[test]
+    fn answering_reads_its_work_and_says_how_to_answer() {
+        // An item of answering: no task, the inbox's cursors; a task's item as before.
+        let list: Vec<Work> = serde_json::from_value(json!([
+            {"agent_id": 12, "agent": "labbot", "vendor": "claude", "reason": "messages", "since": "eyJtIjo0MX0",
+             "until": "eyJtIjo0Mn0", "pending": 2, "held": 0},
+            {"task_id": 7, "agent_id": 12, "title": "Count the relays", "reason": "auto", "repeats": false, "channel_id": null}
+        ]))
+        .unwrap();
+        assert!(list[0].answering() && list[0].task_id == 0 && list[0].pending == 2 && list[0].until == "eyJtIjo0Mn0");
+        assert!(!list[1].answering() && list[1].task_id == 7);
+        assert_eq!(list[0].what(), "answering messages");
+        assert_eq!(list[1].what(), "task #7");
+        let conf = AgentConf {
+            username: "labbot".into(),
+            name: "Lab bot".into(),
+            settings: Settings {
+                instructions: "Answer in Italian.".into(),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let p = prompt(&list[0], 40, &conf, "lab-pc");
+        for want in [
+            "\"Lab bot\" (+labbot)",
+            "\"lab-pc\"",
+            "new things addressed to you",
+            "never ask for confirmation",
+            "This run (#40)",
+            "do not call task_run_start",
+            "inbox {\"since\": \"eyJtIjo0MX0\", \"until\": \"eyJtIjo0Mn0\"}",
+            "message_send in the same conversation",
+            "task_create",
+            "task_comment",
+            "task_run_end {\"run_id\": 40, \"status\": \"ok\"",
+            "Answer in Italian.",
+        ] {
+            assert!(p.contains(want), "{want} in:\n{p}");
+        }
+        assert!(!p.contains("Task #") && !p.contains("task_get"));
     }
 
     #[tokio::test]

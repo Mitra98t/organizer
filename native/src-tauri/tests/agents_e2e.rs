@@ -554,6 +554,146 @@ async fn says_when_the_agents_token_no_longer_works() {
     assert!(!runner.status(&base).enabled);
 }
 
+/// The fake `claude` of answering: it reads what is new with the prompt's inbox cursors, answers anna in the chat and
+/// ends the run itself.
+const FAKE_ANSWER: &str = r#"
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -p) prompt="$2"; shift ;;
+    --mcp-config) config="$2"; shift ;;
+  esac
+  shift
+done
+url=$(sed 's/.*"url":"\([^"]*\)".*/\1/' "$config")
+helper=$(sed 's/.*"headersHelper":"\([^"]*\)".*/\1/' "$config")
+token=$(sh -c "$helper" | sed 's/.*"Bearer \([^"]*\)".*/\1/')
+run=$(printf '%s\n' "$prompt" | sed -n 's/^This run (#\([0-9]*\)).*/\1/p')
+since=$(printf '%s\n' "$prompt" | sed -n 's/.*inbox {"since": "\([^"]*\)", "until": "\([^"]*\)"}.*/\1/p')
+until=$(printf '%s\n' "$prompt" | sed -n 's/.*inbox {"since": "\([^"]*\)", "until": "\([^"]*\)"}.*/\2/p')
+call() {
+  curl -s -X POST "$url" -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+    -H 'Accept: application/json, text/event-stream' -H 'MCP-Protocol-Version: 2026-07-28' \
+    -H 'Mcp-Method: tools/call' -H "Mcp-Name: $1" \
+    -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"$1\",\"arguments\":$2,\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+}
+echo '{"type":"system","subtype":"init"}'
+in=$(call inbox "{\"since\":\"$since\",\"until\":\"$until\"}")
+case "$in" in *'how many relays are left'*) ;; *) echo "inbox: $in" >&2; exit 7 ;; esac
+echo '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"mcp__organizer__message_send","input":{"to":"anna","text":"12 relays"}}]}}'
+out=$(call message_send '{"to":"anna","text":"12 relays"}')
+case "$out" in *'"isError":true'*|'') echo "message_send: $out" >&2; exit 6 ;; esac
+call task_run_end "{\"run_id\":$run,\"status\":\"ok\",\"summary\":\"answered anna\"}" > /dev/null
+echo '{"type":"result","subtype":"success","is_error":false,"result":"Answered anna."}'
+"#;
+
+/// A message to the agent starts it by itself within a look: it answers in the same chat; the run, without a task,
+/// is in the card and among the agent's runs, and the message does not start it again.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn answers_a_message_by_itself() {
+    let Some((srv, page, agent)) = world("answer").await else {
+        return;
+    };
+    let base = format!("{}/", srv.url);
+    let bin = srv.dir.join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    script(&bin, "claude", FAKE_ANSWER);
+    let runner = Runner::build(
+        tokio::runtime::Handle::current(),
+        srv.dir.join("agents.json"),
+        HOST.into(),
+        "en",
+        Arc::new(Memory::default()),
+        None,
+        Duration::from_millis(200),
+        Duration::from_secs(1),
+    );
+    runner.set_path(std::env::join_paths([bin.clone(), "/usr/bin".into(), "/bin".into()]).unwrap());
+    let t = page
+        .ok(
+            Method::POST,
+            "/tokens",
+            Some(json!({ "name": "Organizer app on lab-pc (agents)" })),
+        )
+        .await;
+    let named = page
+        .ok(
+            Method::POST,
+            &format!("/agents/{agent}/tokens"),
+            Some(json!({ "name": "Organizer app on lab-pc" })),
+        )
+        .await;
+    let (r, b) = (runner.clone(), base.clone());
+    let (tok, id) = (t["token"].as_str().unwrap().to_string(), t["id"].as_i64());
+    let ch = Change {
+        id: agent,
+        workspace: 1,
+        username: "labbot".into(),
+        enabled: Some(true),
+        vendor: Some("claude".into()),
+        token: named["token"].as_str().map(String::from),
+        token_id: named["id"].as_i64(),
+        ..Default::default()
+    };
+    tokio::task::spawn_blocking(move || {
+        r.enable(&b, "anna", tok, id).unwrap();
+        r.change(&b, ch).unwrap();
+    })
+    .await
+    .unwrap();
+
+    // anna writes to her agent in a private chat.
+    let dm = page
+        .ok(Method::POST, "/chat/direct", Some(json!({ "user_id": agent })))
+        .await["id"]
+        .as_i64()
+        .unwrap();
+    page.ok(
+        Method::POST,
+        "/chat",
+        Some(json!({ "channel": dm, "text": "how many relays are left?" })),
+    )
+    .await;
+    until("the answer in the chat", 20, || async {
+        let v = page.ok(Method::GET, &format!("/chat?channel={dm}"), None).await;
+        v.to_string().contains("12 relays")
+    })
+    .await;
+    until("the run over", 10, || async {
+        let v = page.ok(Method::GET, &format!("/agents/{agent}/runs"), None).await;
+        v[0]["status"].is_string() && v[0]["status"] != "running"
+    })
+    .await;
+    let runs = page.ok(Method::GET, &format!("/agents/{agent}/runs"), None).await;
+    let run = &runs[0];
+    assert_eq!(run["status"], "ok", "{runs}");
+    assert_eq!(run["reason"], "messages");
+    assert!(run["task_id"].is_null());
+    assert_eq!(run["summary"], "answered anna");
+    assert_eq!(run["runner"], HOST);
+    assert!(
+        run["steps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|s| s["text"] == "message_send: 12 relays"),
+        "{run}"
+    );
+    until("the run in the card", 5, || {
+        let r = runner.clone();
+        let b = base.clone();
+        async move { r.status(&b).runs.first().is_some_and(|x| x.status == "ok") }
+    })
+    .await;
+    let st = runner.status(&base);
+    assert_eq!(st.runs[0].reason, "messages");
+    assert_eq!(st.runs[0].task_id, 0);
+    // Handled: a few looks later still one run.
+    tokio::time::sleep(Duration::from_millis(1000)).await;
+    let runs = page.ok(Method::GET, &format!("/agents/{agent}/runs"), None).await;
+    assert_eq!(runs.as_array().unwrap().len(), 1, "{runs}");
+    runner.shutdown(Duration::from_secs(5)).await;
+}
+
 /// The real Claude Code, in the login shell's PATH, signed in: one run of a test agent of a temporary server, with
 /// only the Organizer MCP tools. Asked for explicitly: it costs a little of the account's usage.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

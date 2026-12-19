@@ -73,8 +73,11 @@ go/cmd/release-tool   the release workflow's helper (Go): the version, notes fro
 - **Agents on this computer** (desktop): the app is the **runner** of the person's agents (`docs/design/AGENTS.md`,
   *Runner*). **Settings → App → Agents on this computer** lists one's agents of the workspace; **Run on this
   computer** turns one on here. While the app runs (on macOS also with the window closed, until ⌘Q) it asks the
-  server every 20 s for the runs due (`GET api/agents/runner/work`: scheduled tasks, Run now, tasks marked to start by
-  themselves), claims one (two computers never run the same), starts the agent's CLI in its working folder and
+  server every 5 s for the runs due (`GET api/agents/runner/work?agents=<those on here>`: scheduled tasks, Run now,
+  tasks marked to start by themselves, and *answering*: something new addressed to the agent from whom it talks
+  with — a private chat's message, a mention, an entry assigned to it, a comment on its task — which it reads with
+  `inbox` and answers by itself, in the same conversation), claims one (two computers never run the same), starts the
+  agent's CLI in its working folder and
   sends what it does as the run's steps; the run ends ok, or error with what the CLI said, when it exits, at its
   longest time (20 minutes by default, at most 30: the server considers a run over after that), with **Stop** in the
   card, or when the app quits (*cancelled*). One run at a time per agent. With the app closed nothing starts: a
