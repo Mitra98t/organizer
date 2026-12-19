@@ -19,7 +19,6 @@ native/
     src/device.rs     approved devices: the device secret in the keychain, the webview's `dev` cookie put back
     src/update.rs     app updates: the channel, the check every 6 hours, download, install (desktop) or APK (Android)
     src/mobile.rs     Android: the app's Kotlin plugin (cookie, Keystore-encrypted secret, system installer)
-    src/notice.js     injected into the window: a notice when the server's UI has no native support
     tests/folders_e2e.rs  computer.rs against the Go server (go/bin/organizer)
     tests/devices_e2e.rs  device.rs against the Go server: hello, approval, restart, revocation
     tests/agents_e2e.rs   runner.rs against the Go server with a fake CLI (and, when asked, the real Claude Code)
@@ -30,8 +29,7 @@ native/
       app/src/main/java/io/github/mitra98t/organizer/OrganizerPlugin.kt   the app's own Kotlin plugin
   AUDIT.md            what the UI does differently inside the app, and how to check each on macOS and Android
 public/js/native.js   the UI side, on the server: used only when the UI runs inside the app
-go/cmd/release-tool   the release workflow's helper (Go): the version, notes from CHANGELOG.md, updater manifests;
-                      its tests also run src/notice.js (goja, a JavaScript engine in Go)
+go/cmd/release-tool   the release workflow's helper (Go): the version, notes from CHANGELOG.md, updater manifests
 .github/workflows/release.yml   the releases (tags v*): every platform, the GitHub Release, the manifests
 ```
 
@@ -141,10 +139,6 @@ go/cmd/release-tool   the release workflow's helper (Go): the version, notes fro
   **Check now** in Settings → App. When the server's `/api/info` says `minApp` newer than the app, the dialog says
   *update required* (no Later). The app's own requests carry `X-Organizer-App: <version>`; the page has it as
   `native.version`.
-- **Servers without native support**: a server whose UI has no `native.js` (an older one) would make the app behave
-  like a website without saying so. The app injects `src/notice.js`: a few seconds after the page loaded, if the page
-  did not mark itself (`window.__organizerNative`) and `/api/info` has no `minApp`, a banner says that notifications,
-  folders and updates work as in a browser until the server is updated.
 - **Desktop extras**: one instance only (a second launch brings the window forward), the window's size and place
   kept, `organizer://` registered (for now it only opens the app).
 
@@ -215,8 +209,7 @@ cargo test --test agents_e2e -- --ignored real_claude   # one run of the real Cl
                                  # in) for a test agent of a temporary server (ORGANIZER_TEST_MODEL=sonnet to choose)
 cargo test --lib -- --ignored keychain   # the system keychain itself (test entries of a test service, created, read
                                          # and removed by the test itself, so macOS does not ask)
-(cd ../../go && go test ./cmd/release-tool)   # the notice for servers without native support (goja), the release
-                                              # notes and the updater manifests
+(cd ../../go && go test ./cmd/release-tool)   # the release notes and the updater manifests
 cargo tauri icon ../../public/icons/icon.svg -o icons   # after changing the app's icon
 ```
 

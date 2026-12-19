@@ -238,9 +238,7 @@ fn main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         // is suspended a few seconds later by default: no live events, so no notifications, until the window shows
         // again. Throttled it keeps running, slower. Elsewhere nothing changes (WebView2, WebKitGTK and Android's
         // WebView do not suspend it this way).
-        .background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Throttle)
-        // The app's own notice on a server whose UI does not use the app (notice.js).
-        .initialization_script(include_str!("notice.js"));
+        .background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Throttle);
     // Debug builds only: a script of the tester's, run in every page of the window (ORGANIZER_TEST_SCRIPT=file.js),
     // to check the UI inside the real webview (native/AUDIT.md). Release builds have no such door.
     #[cfg(debug_assertions)]
