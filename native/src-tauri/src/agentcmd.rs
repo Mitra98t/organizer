@@ -377,7 +377,7 @@ pub fn split(s: &str) -> Result<Vec<String>, String> {
 // ---------- where the programs are ----------
 
 /// The PATH the person's terminal has: on macOS an app started from the Dock gets only /usr/bin:/bin:/usr/sbin:/sbin,
-/// so claude (Homebrew, npm, ~/.local/bin) would not be found. Asked once to the login shell (interactive, so that
+/// so claude (Homebrew, ~/.local/bin, a package manager's folder) would not be found. Asked once to the login shell (interactive, so that
 /// what .zshrc adds is there too), with a time limit; the places those CLIs install to are added in any case.
 pub fn login_path() -> OsString {
     let mut dirs: Vec<PathBuf> = vec![];
@@ -392,7 +392,6 @@ pub fn login_path() -> OsString {
     for d in [
         ".local/bin",
         ".claude/local",
-        ".npm-global/bin",
         ".bun/bin",
         ".cargo/bin",
         ".volta/bin",
