@@ -16,6 +16,7 @@ export default {
   'Change server': 'Cambia server',
   'App version {v}, {platform}. The interface comes from the server: it updates with it.': 'App versione {v}, {platform}. L\'interfaccia arriva dal server: si aggiorna con lui.',
   'In the Organizer app: they arrive as system notifications while the app is running, also with its window closed or in the background.': 'Nell\'app Organizer: arrivano come notifiche di sistema mentre l\'app è aperta, anche con la finestra chiusa o dietro le altre.',
+  'In the Organizer app, but the system does not let it show notifications: turn them on in the system settings (Android: Settings → Apps → Organizer → Notifications), then come back here.': 'Nell\'app Organizer, ma il sistema non le lascia mostrare: attivale nelle impostazioni di sistema (Android: Impostazioni → App → Organizer → Notifiche), poi torna qui.',
   // app updates
   'Downloading…': 'Download…',
   'Installing…': 'Installazione…',

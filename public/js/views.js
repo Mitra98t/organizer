@@ -23,7 +23,7 @@ import { openBrowser } from './web.js';
 import { startTour, deleteTour, tourState } from './tour.js';
 import { tr, trn, LANG, LANGS, setLang } from './i18n.js';
 import { itemHeadVersion, histPanel, versionBadge, projectStrip, projectTreesSection, projectActivitySection } from './history.js';
-import { folderDrop, flatFiles, nativeCard } from './native.js';
+import { native, folderDrop, flatFiles, nativeCard } from './native.js';
 import { devicesHere, devicesSummary, devicesPane } from './devices.js';
 import { hasAgents, myAgents, waitingCount } from './myagents.js';
 
@@ -1761,7 +1761,10 @@ function iconSection() {
     h('div.ic-grid', group('tema')),
     h('div.th-h', 'Funky'),
     h('div.ic-grid', group('funky')),
-    h('p.muted', tr('The icon changes right away in the browser tab and applies to this device. For an app already installed the system keeps the icon it had when you installed it: to see the new one, remove the app and add it again (iPhone, iPad and Mac: "Add to Home Screen" or "Add to Dock"; Android: reinstall it from the browser menu; Chrome sometimes updates it by itself after a few days).')),
+    // The Organizer app keeps its own icon (Dock, home screen): there only the logo at the top left changes.
+    h('p.muted', native
+      ? tr('In the Organizer app it changes the logo at the top left, on this device; the app\'s own icon (Dock, taskbar, home screen) stays the same.')
+      : tr('The icon changes right away in the browser tab and applies to this device. For an app already installed the system keeps the icon it had when you installed it: to see the new one, remove the app and add it again (iPhone, iPad and Mac: "Add to Home Screen" or "Add to Dock"; Android: reinstall it from the browser menu; Chrome sometimes updates it by itself after a few days).')),
   ], { count: '', collapsed: true });
 }
 
@@ -1996,7 +1999,8 @@ function settingsPane(sec, D) {
           h('a.set-link', { href: '#/cestino' }, icon('trash'), h('span', h('b', tr('Trash')), h('span.muted', D.trashCount ? trn(D.trashCount, '1 item', '{n} items') : tr('empty'))))),
       ]),
       nativeCard(card),
-      card('set-app', tr('Install the app'), [
+      // Installing the web app (PWA) means nothing inside the Organizer app.
+      !native && card('set-app', tr('Install the app'), [
         h('ul.install',
           h('li', h('b', 'iPhone/iPad: '), tr('open in Safari → Share → "Add to Home Screen".')),
           h('li', h('b', 'Android: '), tr('open in Chrome → menu ⋮ → "Install app" (it needs HTTPS, see docs/GUIDE.md).')),
@@ -2037,6 +2041,7 @@ const PUSH_STATE = {
   on: tr('On for this device: they arrive even with the app closed.'),
   off: tr('Off on this device: you only see them in the bell while the app is open.'),
   native: tr('In the Organizer app: they arrive as system notifications while the app is running, also with its window closed or in the background.'),
+  'native-off': tr('In the Organizer app, but the system does not let it show notifications: turn them on in the system settings (Android: Settings → Apps → Organizer → Notifications), then come back here.'),
 };
 
 function notificationsPane(D) {
@@ -2054,7 +2059,8 @@ function notificationsPane(D) {
         st === 'off' && h('button.btn.primary', { onclick: () => act(async () => { await enablePush(); await refresh(); }, tr('Notifications turned on')) }, icon('bell'), tr('Turn on notifications')),
         st === 'on' && h('button.btn', { onclick: () => act(() => api('POST', '/push/test'), tr('Test notification sent')) }, icon('send'), tr('Send a test')),
         st === 'on' && h('button.btn.ghost', { onclick: () => act(async () => { await disablePush(); await refresh(); }, tr('Notifications turned off on this device')) }, icon('bell-off'), tr('Turn off'))),
-      h('p.muted', D.pushDevices ? tr('Devices with notifications on: {n}.', { n: D.pushDevices }) : tr('No device has notifications on yet.')),
+      // The count is of the browsers and phones with Web Push: in the Organizer app "none yet" would contradict the line above.
+      (D.pushDevices || !st?.startsWith('native')) && h('p.muted', D.pushDevices ? tr('Devices with notifications on: {n}.', { n: D.pushDevices }) : tr('No device has notifications on yet.')),
     ]),
     card('set-sound', tr('Sound'), [
       h('label.check-row',

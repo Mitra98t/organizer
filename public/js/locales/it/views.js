@@ -257,6 +257,7 @@ export default {
   'Automatic (from the theme)': 'Automatica (del tema)',
   'From the themes': 'Dei temi',
   'The icon changes right away in the browser tab and applies to this device. For an app already installed the system keeps the icon it had when you installed it: to see the new one, remove the app and add it again (iPhone, iPad and Mac: "Add to Home Screen" or "Add to Dock"; Android: reinstall it from the browser menu; Chrome sometimes updates it by itself after a few days).': 'L\'icona cambia subito nella scheda del browser e vale per questo dispositivo. Per l\'app già installata il sistema tiene l\'icona di quando l\'hai installata: per vedere quella nuova va rimossa e aggiunta di nuovo (iPhone, iPad e Mac: "Aggiungi alla schermata Home" o "Aggiungi al Dock"; Android: reinstalla dal menu del browser; con Chrome a volte si aggiorna da sola dopo qualche giorno).',
+  'In the Organizer app it changes the logo at the top left, on this device; the app\'s own icon (Dock, taskbar, home screen) stays the same.': 'Nell\'app Organizer cambia il logo in alto a sinistra, su questo dispositivo; l\'icona dell\'app (Dock, barra delle applicazioni, schermata home) resta la stessa.',
   'todos, subtasks, journal notes': 'todo, sotto-attività, note del diario',
   'mails to send and sent, conversations': 'mail da mandare e mandate, conversazioni',
   'projects and subprojects': 'progetti e sottoprogetti',

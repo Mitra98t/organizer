@@ -108,9 +108,12 @@ export function notifyNew(prev, data) {
 // ---------- system notifications (push) on this device ----------
 const b64uToBytes = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(s.length / 4) * 4, '=')), c => c.charCodeAt(0));
 
-// 'unsupported' (browser without push, or iPhone without the installed app), 'denied', 'on', 'off'.
+// 'unsupported' (browser without push, or iPhone without the installed app), 'denied', 'on', 'off'; in the Organizer
+// app 'native', or 'native-off' when the system does not let it show them.
 export async function pushState() {
-  if (await nativeReady) return 'native'; // the native app shows them itself (native.js), Web Push does not reach it
+  // The native app shows them itself (native.js), Web Push does not reach it. Its notification plugin says whether the
+  // system lets it (Android: they can be turned off in the system settings).
+  if (await nativeReady) return window.Notification?.permission === 'denied' ? 'native-off' : 'native';
   if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return 'unsupported';
   if (Notification.permission === 'denied') return 'denied';
   const reg = await navigator.serviceWorker.getRegistration();

@@ -213,6 +213,10 @@ const notesOf = text => {
   return items.length ? h('ul', items) : text.trim() && h('p', plain(text.trim()));
 };
 
+// The app's platform (Rust's std::env::consts::OS) as people write it.
+const OS_NAMES = { macos: 'macOS', windows: 'Windows', linux: 'Linux', android: 'Android', ios: 'iOS' };
+const osName = () => OS_NAMES[native.platform] || native.platform;
+
 const progressText = p => (p?.total ? `${fmtSize(p.done)} / ${fmtSize(p.total)}` : fmtSize(p?.done || 0));
 
 function showUpdate() {
@@ -294,15 +298,16 @@ function drawUpdates() {
     'aria-label': tr('Channel'),
     onchange: ev => act(() => ucall('update_channel', { channel: ev.target.value })),
   }, h('option', { value: 'stable' }, tr('stable')), h('option', { value: 'preview' }, tr('preview (release candidates)')));
-  updEl.replaceChildren(
-    h('p', tr('App version {v}, {platform}. The interface comes from the server: it updates with it.', { v: s.version, platform: native.platform })),
+  // replaceChildren, unlike h(), would write a false as the text "false".
+  updEl.replaceChildren(...[
+    h('p', tr('App version {v}, {platform}. The interface comes from the server: it updates with it.', { v: s.version, platform: osName() })),
     s.required && h('p.warn', tr('This server needs the Organizer app {min} or newer.', { min: s.minApp })),
     h('div.toolbar',
       h('label', tr('Updates'), ' ', channel),
       h('button.btn', { disabled: s.checking, onclick: () => act(async () => { const st = await ucall('update_check'); if (st.available || st.required) showUpdate(); }) }, icon('restore'), tr('Check now')),
       s.available && s.canInstall && h('button.btn.primary', { onclick: showUpdate }, icon('download'), tr('Update'))),
     h('p.muted', [state, checked].filter(Boolean).join(' · ')),
-  );
+  ].filter(Boolean));
 }
 
 // ---------- the settings cards ----------
@@ -318,7 +323,7 @@ export function nativeCard(card) {
     h('p', tr('This app opens {url}.', { url: location.origin + location.pathname.replace(/index\.html$/, '') })),
     h('div.toolbar',
       h('button.btn', { onclick: () => invoke('change_server') }, icon('server'), tr('Change server'))),
-    native.updates ? updEl : h('p.muted', tr('App version {v}, {platform}. The interface comes from the server: it updates with it.', { v: native.version, platform: native.platform })),
+    native.updates ? updEl : h('p.muted', tr('App version {v}, {platform}. The interface comes from the server: it updates with it.', { v: native.version, platform: osName() })),
   ]), native.shares && sharesCard(card), native.agents && agentsCard(card)];
 }
 
