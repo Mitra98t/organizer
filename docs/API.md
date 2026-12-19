@@ -525,10 +525,11 @@ the app's session the answer is `401` (CSRF); an `Origin` that is not the server
 apply (the token is the credential).
 
 ```bash
-claude mcp add --transport http organizer https://organizer.example.com/mcp --header "Authorization: Bearer $ORGANIZER_TOKEN"
+claude mcp add --transport http organizer-kelly https://organizer.example.com/mcp --header "Authorization: Bearer $ORGANIZER_TOKEN"
 ```
 
-`GET /api/agents/:id/connect` gives the same for each client (above, *Agents*).
+`GET /api/agents/:id/connect` gives the same for each client (above, *Agents*), the server named `organizer-<agent>` so
+that several agents sit side by side in one client.
 
 **Protocol.** Both eras of MCP on the same endpoint:
 

@@ -503,12 +503,12 @@ const CLIENTS = [['claude', 'Claude Code'], ['codex', 'Codex'], ['qwen', 'Qwen C
 const mcpUrl = () => new URL('mcp', location.href.split('#')[0].replace(/index\.html$/, '')).href;
 
 // Built here when the server has no GET /api/agents/:id/connect (or an older one): the same shapes the design gives.
-function localSnippets(url, token) {
+function localSnippets(url, token, name) {
   const auth = `Bearer ${token}`;
-  const json = JSON.stringify({ mcpServers: { organizer: { httpUrl: url, headers: { Authorization: auth } } } }, null, 2);
+  const json = JSON.stringify({ mcpServers: { [name]: { httpUrl: url, headers: { Authorization: auth } } } }, null, 2);
   return {
-    claude: `claude mcp add --transport http organizer ${url} --header "Authorization: ${auth}"`,
-    codex: `# ~/.codex/config.toml\n[mcp_servers.organizer]\nurl = "${url}"\nhttp_headers = { "Authorization" = "${auth}" }`,
+    claude: `claude mcp add --transport http ${name} ${url} --header "Authorization: ${auth}"`,
+    codex: `# ~/.codex/config.toml\n[mcp_servers.${name}]\nurl = "${url}"\nhttp_headers = { "Authorization" = "${auth}" }`,
     qwen: json,
     gemini: json,
     other: `URL:    ${url}  (MCP, Streamable HTTP)\nHeader: Authorization: ${auth}`,
@@ -546,8 +546,8 @@ function connectPane(D, a) {
   const token = fresh || placeholder;
   // The server's snippets read the token from $ORGANIZER_TOKEN: here it goes in as it is, or <TOKEN> to replace by hand.
   const fill = t => t.replace(/<TOKEN>|<token>|\{\{?token\}?\}|\$\{?ORGANIZER_TOKEN\}?/g, token);
-  const snippets = server ? Object.fromEntries(Object.entries(server.list).map(([k, v]) => [k, fill(v)])) : localSnippets(url, token);
-  const text = snippets[client] || localSnippets(url, token)[client];
+  const snippets = server ? Object.fromEntries(Object.entries(server.list).map(([k, v]) => [k, fill(v)])) : localSnippets(url, token, `organizer-${a.username}`);
+  const text = snippets[client] || localSnippets(url, token, `organizer-${a.username}`)[client];
   // One token per place it runs from ("Claude Code on lab-pc", the app's runner…): a new one leaves the others working.
   const newToken = async () => {
     const v = await askFields([{ name: 'name', label: tr('Where it will be used'), value: CLIENTS.find(([k]) => k === client)?.[1] || '' }],

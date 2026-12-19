@@ -139,7 +139,7 @@ so the policy filters `tools/list` and every call in one place:
 - **Resources**: documents as text and items as JSON (`organizer://item/SCH-042`), for clients that use resources.
 
 Settings → Agents gives ready-to-paste config snippets per client (`GET /api/agents/:id/connect`):
-`claude mcp add --transport http organizer https://…/mcp --header "Authorization: Bearer …"`, Codex
+`claude mcp add --transport http organizer-<agent> https://…/mcp --header "Authorization: Bearer …"`, Codex
 `config.toml`, Qwen/Gemini `settings.json`. (No `/.well-known/mcp.json`: the specification defines no discovery
 document.) What was built, and how: `docs/API.md`, *MCP*.
 
