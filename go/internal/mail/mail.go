@@ -367,7 +367,7 @@ func init() {
 		out["shares"] = w.All(`SELECT s.kind, s.obj_id, s.user_id FROM shares s WHERE
       (s.kind = 'mail' AND s.obj_id IN (SELECT t.id FROM mail_threads t WHERE t.deleted_at IS NULL AND `+vis.TVIS_ANY+`))
       OR (s.kind = 'mailtopic' AND s.obj_id IN (SELECT t.topic_id FROM mail_threads t WHERE t.deleted_at IS NULL AND `+vis.TVIS_ANY+`))`, p)
-		out["trashCount"] = w.Get("SELECT COUNT(*) AS n FROM mail_threads WHERE owner_id = $uid AND deleted_at IS NOT NULL", p).Int("n")
+		out["trashCount"] = w.Get("SELECT COUNT(*) AS n FROM mail_threads t WHERE t.deleted_at IS NOT NULL AND "+vis.Mine("t.owner_id"), p).Int("n")
 		return out
 	})
 }

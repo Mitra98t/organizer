@@ -426,14 +426,14 @@ func FindThread(w *db.WS, uid int64, f Find) int64 {
 	return 0
 }
 
-// ThreadsSync: for /api/sync, the person's topics, conversations, messages (without the full text) and links, and
-// those of the conversations shared with them (with the topic they are in, to show them under its title).
+// ThreadsSync: for /api/sync, the person's topics, conversations, messages (without the full text) and links (their
+// agents' too), and those of the conversations shared with them (with the topic they are in, to show them under its title).
 // created_by = the owner, as for the rest that is shared. Read or not is the owner's (it follows their
 // Thunderbird): for the others every message is read. The links: picked by hand, found in the messages, mentioned
 // in the mails written in Organizer (entry_links, items, projects); minus those removed by hand.
 func ThreadsSync(w *db.WS, uid int64) map[string]any {
 	own := "SELECT t.id FROM mail_threads t WHERE t.deleted_at IS NULL AND " + vis.TVIS_ANY
-	topics := "SELECT id FROM mail_topics WHERE owner_id = $uid UNION SELECT topic_id FROM mail_threads WHERE id IN (" + own + ")"
+	topics := "SELECT tp.id FROM mail_topics tp WHERE " + vis.Mine("tp.owner_id") + " UNION SELECT topic_id FROM mail_threads WHERE id IN (" + own + ")"
 	p := db.P{"uid": uid}
 	return map[string]any{
 		"mailTopics": w.All("SELECT id, owner_id AS created_by, shared_all, title, hue, starred, created_at FROM mail_topics WHERE id IN ("+topics+")", p),
@@ -442,7 +442,7 @@ func ThreadsSync(w *db.WS, uid int64) map[string]any {
       WHERE id IN (`+own+`) ORDER BY last_at DESC`, p),
 		"mailMsgs": w.All(`SELECT m.id, m.thread_id, m.entry_id, m.direction, m.message_id, m.in_reply_to, m.refs, m.from_addr, m.to_addr, m.cc, m.subject,
       substr(m.body, 1, 240) AS snippet, m.attachments != '[]' AS has_att, m.date,
-      CASE WHEN t.owner_id = $uid THEN m.read_at ELSE COALESCE(m.read_at, m.date) END AS read_at
+      CASE WHEN `+vis.Mine("t.owner_id")+` THEN m.read_at ELSE COALESCE(m.read_at, m.date) END AS read_at
       FROM mail_messages m JOIN mail_threads t ON t.id = m.thread_id WHERE m.thread_id IN (`+own+`) ORDER BY m.date, m.id`, p),
 		"threadLinks": w.All(`SELECT * FROM (
       SELECT thread_id, kind, target_id, auto, 1 AS manual FROM mail_thread_links WHERE thread_id IN (`+own+`) AND hidden = 0

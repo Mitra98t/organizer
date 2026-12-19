@@ -201,6 +201,8 @@
  "Thread not found": "Thread non trovato",
  "Topic not found": "Topic non trovato",
  "The topic is already in this workspace": "Il topic è già in questo workspace",
+ "The topic belongs to someone else": "Il topic è di qualcun altro",
+ "An agent's topic stays in its workspace": "Il topic di un agente resta nel suo workspace",
  "Workspace not found, or you cannot write mail there": "Workspace non trovato, o lì non puoi scrivere mail",
  "Invalid link kind": "Tipo di collegamento non valido",
  "Element not found": "Elemento non trovato",

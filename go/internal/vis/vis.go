@@ -5,7 +5,9 @@
 // notes on documents are shared with some people (+person, shares table) or with everyone (+all, shared_all). This
 // applies to admins too. An entry is also seen by whoever has to do it (assignee), a subtask by whoever sees the
 // entry above. The *_ANY versions include what is in the trash too (deleted_at set). What an agent creates (users.bot
-// = 1 in the copy of the members) is seen by the workspace's admins too, and by its owner (bot_owner).
+// = 1 in the copy of the members) is seen by the workspace's admins too, and by its owner (bot_owner). Its owner also
+// has over what the agent owns the rights of an owner (Mine, Owns): its mail conversations, and deciding who sees,
+// deleting for good, what only the creator decides. Not what others share with the agent, nor what it is assigned.
 //
 // An agent (package agents) also sees its owner's things as its policy's scope says (agent_scope, kept by package
 // agents): everything its owner sees (owner), only what its owner or the owner's agents created (owner-own), or
@@ -15,6 +17,8 @@
 // (db.P{"uid": id}): for a person the agent part is one lookup that finds nothing.
 package vis
 
+import "organizer/internal/db"
+
 func sharedBase(kind, a, who string) string {
 	return "(" + a + ".created_by = " + who + " OR " + a + `.shared_all = 1
   OR EXISTS (SELECT 1 FROM shares s WHERE s.kind = '` + kind + "' AND s.obj_id = " + a + ".id AND s.user_id = " + who + "))"
@@ -23,6 +27,19 @@ func sharedBase(kind, a, who string) string {
 func botMade(a string) string {
 	return "EXISTS (SELECT 1 FROM users b WHERE b.id = " + a + `.created_by AND b.bot = 1
   AND (b.bot_owner = $uid OR EXISTS (SELECT 1 FROM users v WHERE v.id = $uid AND v.is_admin = 1)))`
+}
+
+// Mine: the owner (or author) column col is the viewer ($uid) or one of the viewer's agents (an agent owns no agent:
+// for an agent it is col = $uid). The agent's account may be gone: its copy among the members stays.
+func Mine(col string) string { return "(" + col + " = $uid OR " + ofMyAgent(col) + ")" }
+
+func ofMyAgent(col string) string {
+	return "EXISTS (SELECT 1 FROM users mb WHERE mb.id = " + col + " AND mb.bot = 1 AND mb.bot_owner = $uid)"
+}
+
+// Owns is Mine in Go: owner is uid or one of uid's agents (for checks on a row already read).
+func Owns(w *db.WS, uid, owner int64) bool {
+	return owner == uid || (owner != 0 && w.Get("SELECT 1 FROM users WHERE id = ? AND bot = 1 AND bot_owner = ?", owner, uid) != nil)
 }
 
 // agentSees: the viewer is an agent whose scope gives it what its owner (g.owner_id) created, or what one of the
@@ -77,7 +94,7 @@ func entrySees(who string) string {
 
 // Mail conversations: of their owner (owner_id, not created_by), shared like the rest, one by one or with their
 // whole topic (kind 'mailtopic': also the conversations that join it later). The others only read them and prepare
-// drafts; no admin sees them by role.
+// drafts; no admin sees them by role. Those of one's agents are one's own (Mine; not those shared with the agent).
 func threadBase(who string) string {
 	return "(t.owner_id = " + who + ` OR t.shared_all = 1
   OR EXISTS (SELECT 1 FROM shares s WHERE s.kind = 'mail' AND s.obj_id = t.id AND s.user_id = ` + who + `)
@@ -94,7 +111,7 @@ var (
 	PVIS_ANY = sharedWith("project", "p", projectProjects)
 	CVIS_ANY = sharedWith("contact", "c", "1")
 	NVIS_ANY = sharedWith("docnote", "n", "1")
-	TVIS_ANY = "(" + threadBase("$uid") + " OR " + agentPart("t.owner_id", "t.owner_id", threadBase, threadProjects) + ")"
+	TVIS_ANY = "(" + threadBase("$uid") + " OR " + ofMyAgent("t.owner_id") + " OR " + agentPart("t.owner_id", "t.owner_id", threadBase, threadProjects) + ")"
 	// VIS: entries not in the trash.
 	VIS = "e.deleted_at IS NULL AND " + VIS_ANY
 	// PVIS: projects not in the trash.

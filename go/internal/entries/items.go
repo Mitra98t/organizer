@@ -9,6 +9,7 @@ import (
 	"organizer/internal/db"
 	"organizer/internal/parse"
 	"organizer/internal/util"
+	"organizer/internal/vis"
 )
 
 // checkHue: a colour picked by hand, hue 0..359, or null (also "") to go back to the automatic colour. b[k] must be
@@ -239,7 +240,7 @@ func init() {
 
 	api.Route("DELETE", "/api/projects/:id", func(c *api.Ctx) any {
 		p := GetProject(c.WS, c.Params["id"], c.User.ID)
-		if p.Int("created_by") != c.User.ID && !c.User.IsAdmin {
+		if !vis.Owns(c.WS, c.User.ID, p.Int("created_by")) && !c.User.IsAdmin {
 			util.Fail(403, "Only the project's creator (or an admin) can delete it")
 		}
 		c.WS.Exec("UPDATE projects SET deleted_at = ?, deleted_by = ? WHERE id = ?", util.Now(), c.User.ID, p.Get("id"))

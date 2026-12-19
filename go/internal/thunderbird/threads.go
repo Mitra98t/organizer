@@ -33,10 +33,10 @@ func parseMsg(m *db.Row) *db.Row {
 	return m.Set("attachments", v)
 }
 
-// getThread: one's own conversation (to change it); seeThread: also one shared with them (to read it, to prepare
-// a reply).
+// getThread: one's own conversation, or one of one's agents' (to change it); seeThread: also one shared with them (to
+// read it, to prepare a reply).
 func getThread(w *db.WS, id any, user *api.User) *db.Row {
-	t := w.Get("SELECT * FROM mail_threads WHERE id = ? AND owner_id = ? AND deleted_at IS NULL", util.JSNumber(id), user.ID)
+	t := w.Get("SELECT t.* FROM mail_threads t WHERE t.id = $id AND t.deleted_at IS NULL AND "+vis.Mine("t.owner_id"), db.P{"id": util.JSNumber(id), "uid": user.ID})
 	if t == nil {
 		util.Fail(404, "Thread not found")
 	}
@@ -57,7 +57,7 @@ func fullThread(w *db.WS, t *db.Row, user *api.User) *db.Row {
 	msgs := []*db.Row{}
 	for _, m := range w.All("SELECT * FROM mail_messages WHERE thread_id = ? ORDER BY date, id", t.Get("id")) {
 		m = parseMsg(m)
-		if t.Int("owner_id") != user.ID && !m.Truthy("read_at") {
+		if !vis.Owns(w, user.ID, t.Int("owner_id")) && !m.Truthy("read_at") {
 			m.Set("read_at", m.Get("date"))
 		}
 		msgs = append(msgs, m)
@@ -66,12 +66,20 @@ func fullThread(w *db.WS, t *db.Row, user *api.User) *db.Row {
 	return t.Clone().Set("messages", msgs).Set("entries", ids)
 }
 
+// getTopic: one's own topic, or one of one's agents' (to change it).
 func getTopic(w *db.WS, id any, user *api.User) *db.Row {
-	t := w.Get("SELECT * FROM mail_topics WHERE id = ? AND owner_id = ?", util.JSNumber(id), user.ID)
+	t := w.Get("SELECT tp.* FROM mail_topics tp WHERE tp.id = $id AND "+vis.Mine("tp.owner_id"), db.P{"id": util.JSNumber(id), "uid": user.ID})
 	if t == nil {
 		util.Fail(404, "Topic not found")
 	}
 	return t
+}
+
+// sameOwner: a conversation goes only into a topic of its own owner's (a person's and their agent's stay apart).
+func sameOwner(a, b *db.Row) {
+	if a.Int("owner_id") != b.Int("owner_id") {
+		util.Fail(400, "The topic belongs to someone else")
+	}
 }
 
 // readNotifications: a conversation's notifications lead to its topic (#/t/topic?th=thread): those are read too.
@@ -84,14 +92,14 @@ func readNotifications(user *api.User, t *db.Row, at string) {
 func trashThread(w *db.WS, t *db.Row, user *api.User, at string) {
 	w.Exec("UPDATE mail_threads SET deleted_at = ?, deleted_by = ? WHERE id = ?", at, user.ID, t.Get("id"))
 	w.Exec("UPDATE entries SET deleted_at = ?, deleted_by = ? WHERE thread_id = ? AND deleted_at IS NULL", at, user.ID, t.Get("id"))
-	mail.DropEmptyTopics(w, user.ID)
+	mail.DropEmptyTopics(w, t.Int("owner_id"))
 }
 
 // threadLink: what a link picked by hand points to (items, documents, projects, contacts, entries, conversations).
 var threadLink = map[string]string{"articolo": "items", "doc": "documents", "progetto": "projects", "contatto": "contacts", "voce": "entries", "mail": "mail_threads"}
 
 func seeTopic(w *db.WS, id any, user *api.User) *db.Row {
-	t := w.Get(`SELECT tp.* FROM mail_topics tp WHERE tp.id = $id AND (tp.owner_id = $uid
+	t := w.Get(`SELECT tp.* FROM mail_topics tp WHERE tp.id = $id AND (`+vis.Mine("tp.owner_id")+`
   OR EXISTS (SELECT 1 FROM mail_threads t WHERE t.topic_id = tp.id AND t.deleted_at IS NULL AND `+vis.TVIS_ANY+`))`, db.P{"id": util.JSNumber(id), "uid": user.ID})
 	if t == nil {
 		util.Fail(404, "Topic not found")
@@ -99,9 +107,10 @@ func seeTopic(w *db.WS, id any, user *api.User) *db.Row {
 	return t
 }
 
-// actsFor: the owner, or one of the owner's agents that sees their things (agent_scope, its policy: see agents).
+// actsFor: the owner (or the person whose agent owns it), or one of the owner's agents that sees their things
+// (agent_scope, its policy: see agents).
 func actsFor(w *db.WS, user *api.User, ownerID int64) bool {
-	return user.ID == ownerID ||
+	return vis.Owns(w, user.ID, ownerID) ||
 		(user.Agent && w.Get("SELECT 1 FROM agent_scope WHERE agent_id = ? AND owner_id = ? AND scope != 'own'", user.ID, ownerID) != nil)
 }
 
@@ -187,7 +196,7 @@ func insertReply(w *db.WS, user *api.User, t *db.Row, f reply) int64 {
 		w.Exec("INSERT OR IGNORE INTO entry_projects (entry_id, project_id) SELECT ?, project_id FROM entry_projects WHERE entry_id = ?", id, last.Get("id"))
 	}
 	entries.SyncEntryItems(w, id, user)
-	if t.Int("owner_id") != user.ID {
+	if !vis.Owns(w, user.ID, t.Int("owner_id")) {
 		entries.AddShares(w, "entry", id, []int64{t.Int("owner_id")}, false)
 		// Their conversation does not come back among the active ones: they decide, when they send it.
 		w.Exec("UPDATE mail_threads SET last_at = MAX(last_at, ?) WHERE id = ?", at, t.Get("id"))
@@ -198,8 +207,8 @@ func insertReply(w *db.WS, user *api.User, t *db.Row, f reply) int64 {
 }
 
 // draftReady: the owner learns that a reply is ready to be sent (after the transaction: notify writes elsewhere).
-func draftReady(user *api.User, t *db.Row, id int64) map[string]any {
-	if t.Int("owner_id") != user.ID {
+func draftReady(w *db.WS, user *api.User, t *db.Row, id int64) map[string]any {
+	if !vis.Owns(w, user.ID, t.Int("owner_id")) {
 		notify.Notify([]int64{t.Int("owner_id")}, notify.Note{WS: user.WorkspaceID, Kind: "mention",
 			Title: notify.T("{actor} prepared a reply for you to send", map[string]any{"actor": orStr(user.Name, user.Username)}),
 			Body:  notify.Plain(t.Str("subject")), URL: "#/t/" + t.Str("topic_id") + "?th=" + t.Str("id"), Actor: user.ID})
@@ -270,7 +279,7 @@ func init() {
 		threads := w.All("SELECT t.* FROM mail_threads t WHERE t.topic_id = $topic AND t.deleted_at IS NULL AND "+vis.TVIS_ANY+" ORDER BY t.created_at",
 			db.P{"topic": id, "uid": user.ID})
 		topic := w.Get("SELECT * FROM mail_topics WHERE id = ?", id)
-		if topic == nil || (topic.Int("owner_id") != user.ID && len(threads) == 0) {
+		if topic == nil || (!vis.Owns(w, user.ID, topic.Int("owner_id")) && len(threads) == 0) {
 			util.Fail(404, "Topic not found")
 		}
 		full := make([]*db.Row, len(threads))
@@ -327,11 +336,13 @@ func init() {
 			if b.Has("topic") {
 				var to any
 				if b.Get("topic") != "new" {
-					to = getTopic(w, b.Get("topic"), user).Get("id")
+					tp := getTopic(w, b.Get("topic"), user)
+					sameOwner(t, tp)
+					to = tp.Get("id")
 				}
 				w.Exec("UPDATE mail_threads SET topic_id = ? WHERE id = ?", to, t.Get("id"))
 				mail.EnsureTopic(w, t.Int("id"), user.Lang)
-				mail.DropEmptyTopics(w, user.ID)
+				mail.DropEmptyTopics(w, t.Int("owner_id"))
 				// Alone in its new topic, or the one left alone in the old: that topic goes into the conversation's projects.
 				mail.TopicFollows(w, t.Int("id"), 0)
 				if t.Truthy("topic_id") {
@@ -372,10 +383,11 @@ func init() {
 		if from.Int("id") == into.Int("id") {
 			return nil
 		}
+		sameOwner(from, into)
 		w.Tx(func() {
 			w.Exec("UPDATE mail_threads SET topic_id = ? WHERE topic_id = ?", into.Get("id"), from.Get("id"))
 			w.Exec("INSERT OR IGNORE INTO mail_topic_links (topic_id, kind, target_id) SELECT ?, kind, target_id FROM mail_topic_links WHERE topic_id = ?", into.Get("id"), from.Get("id"))
-			mail.DropEmptyTopics(w, user.ID)
+			mail.DropEmptyTopics(w, from.Int("owner_id"))
 		})
 		return nil
 	}, api.Area("mail"))
@@ -389,6 +401,10 @@ func init() {
 		w, user := c.WS, c.User
 		b := c.Body()
 		topic := getTopic(w, c.Params["id"], user)
+		// An agent belongs to this workspace only: its topics stay here.
+		if topic.Int("owner_id") != user.ID {
+			util.Fail(400, "An agent's topic stays in its workspace")
+		}
 		if util.JSNumber(b.Get("ws")) == float64(user.WorkspaceID) {
 			util.Fail(400, "The topic is already in this workspace")
 		}
@@ -654,7 +670,7 @@ func init() {
 			to, cc := replyAddresses(m, b.Truthy("all"), t.Int("owner_id"))
 			id = insertReply(w, user, t, reply{contact: to, cc: cc, subject: re(orStr(m.Str("subject"), t.Str("subject"))), replyTo: m.Get("id")})
 		})
-		return draftReady(user, t, id)
+		return draftReady(w, user, t, id)
 	}, api.Area("mail"))
 
 	// A new mail in the conversation, to whoever was in it (without replying to a specific message).
@@ -670,7 +686,7 @@ func init() {
 			}
 			id = insertReply(w, user, t, f)
 		})
-		return draftReady(user, t, id)
+		return draftReady(w, user, t, id)
 	}, api.Area("mail"))
 
 	// "New mail" on a topic's page: a new conversation in the topic, with an empty draft.
@@ -681,7 +697,7 @@ func init() {
 		w.Tx(func() {
 			at := util.Now()
 			title := c.Tr("New mail")
-			tid := mail.NewThread(w, user.ID, title, at, topic.Int("id"), user.Lang)
+			tid := mail.NewThread(w, topic.Int("owner_id"), title, at, topic.Int("id"), user.Lang)
 			id = w.Exec("INSERT INTO entries (kind, title, thread_id, created_by, created_at, updated_at) VALUES ('mail', ?, ?, ?, ?, ?)",
 				title, tid, user.ID, at, at).LastInsertID
 		})
