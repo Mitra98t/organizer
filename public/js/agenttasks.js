@@ -331,11 +331,16 @@ function comments(D, t, fullc) {
   ];
 }
 
-const REASON = { schedule: 'scheduled', catch_up: 'made up', run_now: 'Run now', auto: 'by itself', manual: 'started by hand' };
+const REASON = { schedule: 'scheduled', catch_up: 'made up', run_now: 'Run now', auto: 'by itself', manual: 'started by hand', messages: 'answering messages' };
 function runs(D, t, fullc) {
   const list = fullc?.data?.runs;
   if (list == null) return h('p.muted', tr('Loading…'));
   if (!list.length) return h('p.muted', tr('No runs yet. A run is one go of an agent at the task: started by the schedule, by Run now, or by the agent.'));
+  return runList(D, list);
+}
+
+// Runs with their outcome, summary and steps (a task's; an agent's, withTask: the task's title or answering).
+export function runList(D, list, withTask = false) {
   const dur = r => {
     if (!r.ended_at) return null;
     const s = Math.round((Date.parse(r.ended_at) - Date.parse(r.started_at)) / 1000);
@@ -344,7 +349,8 @@ function runs(D, t, fullc) {
   return h('div.tk-runs', list.map(r => h('details.tk-run', { class: `r-${r.status}`, open: r.status === 'running' },
     h('summary',
       runMark(r.status), h('b', tr(RUN[r.status]?.[1] || r.status)),
-      h('span.muted', [fmtTime(r.started_at), dur(r), tr(REASON[r.reason] || r.reason || ''), r.runner, r.agent_id && agentName(agentById(D, r.agent_id))].filter(Boolean).join(' · '))),
+      withTask && r.task_id && h('a', { href: `#/agenti/task/${r.task_id}`, onclick: ev => ev.stopPropagation() }, r.title || `#${r.task_id}`),
+      h('span.muted', [fmtTime(r.started_at), dur(r), tr(REASON[r.reason] || r.reason || ''), r.runner, !withTask && r.agent_id && agentName(agentById(D, r.agent_id))].filter(Boolean).join(' · '))),
     r.summary && h('div.md.tk-run-s', mdText(r.summary)),
     Array.isArray(r.steps) && r.steps.length > 0 && h('ol.bot-steps', r.steps.map(st => h('li', { class: `k-${st.kind}` },
       h('span.muted', st.kind === 'run' ? '$' : st.kind === 'error' ? '!' : st.kind === 'ask' ? '?' : '›'), ' ', st.text))))));

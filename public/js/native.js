@@ -542,7 +542,7 @@ async function runNow(a, taskId) {
 const STATUS = { ok: () => tr('done'), error: () => tr('error'), running: () => tr('running'), skipped: () => tr('skipped') };
 const runLine = (r, a) => h('li',
   h('span', `${fmtTime(new Date(r.started).toISOString())} · `),
-  h('a', { href: `#/agenti/task/${r.task_id}` }, r.title || `#${r.task_id}`),
+  r.reason === 'messages' ? h('span', tr('answering messages')) : h('a', { href: `#/agenti/task/${r.task_id}` }, r.title || `#${r.task_id}`),
   h(r.status === 'error' ? 'b.err' : 'span', ` · ${STATUS[r.status]?.() ?? r.status}`),
   r.summary && h('span.muted', ` · ${r.summary.split('\n')[0].slice(0, 200)}`),
   r.steps?.length > 0 && h('details',
@@ -556,10 +556,10 @@ function agentRow(a) {
   const vendor = c ? field(c, 'vendor') : null;
   const name = a.name || a.username;
   const state = !on ? tr('off on this computer')
-    : c.running ? tr('working on "{title}"', { title: c.running.title })
+    : c.running ? (c.running.reason === 'messages' ? tr('answering messages') : tr('working on "{title}"', { title: c.running.title }))
       : c.problem ? c.problem
         : !c.installed ? tr('{program} is not installed on this computer', { program: c.program || vendor })
-          : tr('on: it starts here when a task of its is due');
+          : tr('on: it starts here when a task of its is due or something is addressed to it');
   const head = h('div.invite',
     icon('bot'),
     h('b', name),
@@ -638,7 +638,7 @@ function drawAgents(force = false) {
     ? tr('The app\'s token no longer works (revoked?): turn the agents off on this computer and on again.')
     : s.error.status === 0 ? tr('The server cannot be reached now ({why}): trying again.', { why: s.error.message }) : s.error.message);
   fillAgents(
-    h('p', tr('Your agents can start on {host} by themselves when a task of theirs is due: at its scheduled time, with Run now, or when it is marked to start by itself. Only while this app runs: with the computer off nothing starts, and a scheduled time that went by is recorded as skipped, not made up.', { host: hostName() })),
+    h('p', tr('Your agents can start on {host} by themselves when a task of theirs is due (at its scheduled time, with Run now, or when it is marked to start by itself) and to answer what is addressed to them: a message, a mention, an entry assigned to them, from whom they talk with. Only while this app runs: with the computer off nothing starts, and a scheduled time that went by is recorded as skipped, not made up.', { host: hostName() })),
     err && h('p.warn', err),
     mine.length ? mine.map(agentRow) : h('p.muted', tr('You have no agents in this workspace.'), ' ', h('a', { href: '#/agenti' }, tr('Make one in Agents'))),
     others > 0 && h('p.muted', trn(others, '1 agent of another workspace also runs here.', '{n} agents of other workspaces also run here.')),

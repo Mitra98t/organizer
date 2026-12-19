@@ -162,7 +162,8 @@ export default {
   'Any MCP client with Streamable HTTP and a header; a script can also call the REST API with the same token (docs/API.md).': 'Qualsiasi client MCP con Streamable HTTP e un header; uno script può anche chiamare l\'API REST con lo stesso token (docs/API.md).',
   'Merge it into {file} (its mcpServers), or the same file in the project\'s folder.': 'Uniscilo a {file} (le sue mcpServers), oppure allo stesso file nella cartella del progetto.',
   'When nobody is typing': 'Quando nessuno scrive',
-  'Scheduled tasks and Run now are started by the Organizer desktop app on your computer, while it runs, with this agent\'s program. With the computer off nothing starts, and a time missed is skipped, not made up later. A connected agent also finds its tasks by itself (inbox, task_list).': 'I task programmati e Esegui ora li avvia l\'app Organizer per computer sul tuo computer, finché è aperta, con il programma di questo agente. Con il computer spento non parte nulla, e un orario mancato viene saltato, non recuperato dopo. Un agente collegato trova anche da solo i suoi task (inbox, task_list).',
+  'Scheduled tasks and Run now are started by the Organizer desktop app on your computer, while it runs, with this agent\'s program; and so is what is addressed to it by whom it talks with (a message, a mention, an entry assigned to it, a comment on its task): it answers by itself within seconds. With the computer off nothing starts, and a time missed is skipped, not made up later. A connected agent also finds its tasks by itself (inbox, task_list).': 'I task programmati e Esegui ora li avvia l\'app Organizer per computer sul tuo computer, finché è aperta, con il programma di questo agente; e così anche ciò che gli rivolge chi può parlare con lui (un messaggio, una menzione, una voce assegnata, un commento su un suo task): risponde da solo in pochi secondi. Con il computer spento non parte nulla, e un orario mancato viene saltato, non recuperato dopo. Un agente collegato trova anche da solo i suoi task (inbox, task_list).',
+  'No runs yet: the Organizer app on your computer starts {name} for a task that is due, or to answer what is addressed to it.': 'Ancora nessuna esecuzione: l\'app Organizer sul tuo computer avvia {name} per un task dovuto, o per rispondere a ciò che gli è rivolto.',
   Other: 'Altro',
   'done||outcome': 'fatto',
   'refused||request': 'rifiutato',
@@ -279,6 +280,7 @@ export default {
   'If the computer was off at its time, it runs once as soon as the app is open again.': 'Se all\'orario il computer era spento, parte una volta appena l\'app è di nuovo aperta.',
   'by itself': 'da solo',
   'started by hand': 'avviata a mano',
+  'answering messages': 'risponde ai messaggi',
 
   // devices.js
   'Off on this server': 'Spento su questo server',

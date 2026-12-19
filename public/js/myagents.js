@@ -9,7 +9,7 @@
 import { h, icon, S, ui, api, act, render, fmtTime, userName, askConfirm, askFields, toast, copy, popSep } from './core.js';
 import { AREAS } from './perms.js';
 import { tr, trn } from './i18n.js';
-import { tasksPane, taskPage, boardCounts } from './agenttasks.js';
+import { tasksPane, taskPage, boardCounts, runList } from './agenttasks.js';
 
 export const agentName = a => (a ? a.name || a.username : '—');
 const initials = a => agentName(a).split(/[\s._-]+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || '?';
@@ -589,7 +589,7 @@ function connectPane(D, a) {
             : tr('Merge it into {file} (its mcpServers), or the same file in the project\'s folder.', { file: client === 'qwen' ? '~/.qwen/settings.json' : '~/.gemini/settings.json' }))),
     h('section.ag-sec',
       h('h3', tr('When nobody is typing')),
-      h('p.muted', tr('Scheduled tasks and Run now are started by the Organizer desktop app on your computer, while it runs, with this agent\'s program. With the computer off nothing starts, and a time missed is skipped, not made up later. A connected agent also finds its tasks by itself (inbox, task_list).'))),
+      h('p.muted', tr('Scheduled tasks and Run now are started by the Organizer desktop app on your computer, while it runs, with this agent\'s program; and so is what is addressed to it by whom it talks with (a message, a mention, an entry assigned to it, a comment on its task): it answers by itself within seconds. With the computer off nothing starts, and a time missed is skipped, not made up later. A connected agent also finds its tasks by itself (inbox, task_list).'))),
   ];
 }
 
@@ -606,6 +606,25 @@ function loadLog(a, more = false) {
   }).catch(() => { st.rows ??= []; st.more = false; }).finally(() => { st.loading = false; render(); });
 }
 
+// Its last runs (its owner's: of its tasks, and answering what was addressed to it), with their steps.
+function loadRuns(a) {
+  const st = (ui.agentRuns ||= {})[a.id] ||= { rows: null, loading: false };
+  if (st.loading) return;
+  st.loading = true;
+  api('GET', `/agents/${a.id}/runs`).then(r => { st.rows = r; st.at = Date.now(); })
+    .catch(() => { st.rows ??= []; }).finally(() => { st.loading = false; render(); });
+}
+
+function runsSection(D, a) {
+  const st = ui.agentRuns?.[a.id];
+  if (!st || (!st.loading && Date.now() - (st.at || 0) > 30e3)) loadRuns(a);
+  return h('section.ag-sec',
+    h('h3', tr('Runs')),
+    st?.rows == null ? h('p.muted', tr('Loading…'))
+      : !st.rows.length ? h('p.muted', tr('No runs yet: the Organizer app on your computer starts {name} for a task that is due, or to answer what is addressed to it.', { name: agentName(a) }))
+        : runList(D, st.rows, true));
+}
+
 const OUTCOME = s => (s >= 200 && s < 300 ? ['ok', tr('done||outcome')] : s === 403 ? ['refused', tr('refused||request')] : s === 429 ? ['limit', tr('over its pace')] : s === 401 ? ['refused', tr('not signed in')] : ['err', tr('error {status}', { status: s })]);
 
 function logPane(D, a) {
@@ -614,8 +633,9 @@ function logPane(D, a) {
   const asks = approvalsForMe(D).filter(x => x.agent_id === a.id);
   return [
     asks.length > 0 && h('section.ag-sec', h('h3', tr('Waiting for your answer')), agentAsks(asks)),
+    a.owner_id === D.me.id && runsSection(D, a),
     h('section.ag-sec',
-      h('div.toolbar', h('h3.grow', tr('What it did')), h('button.btn.sm.ghost', { onclick: () => loadLog(a) }, icon('restore'), tr('Refresh'))),
+      h('div.toolbar', h('h3.grow', tr('What it did')), h('button.btn.sm.ghost', { onclick: () => { loadLog(a); loadRuns(a); } }, icon('restore'), tr('Refresh'))),
       st?.rows == null ? h('p.muted', tr('Loading…'))
         : !st.rows.length ? h('p.muted', tr('Nothing yet: every request of {name} (through the API or as an MCP tool) shows here, with its outcome. Kept 30 days.', { name: agentName(a) }))
           : h('div.ag-log', { role: 'table', 'aria-label': tr('What it did') },
