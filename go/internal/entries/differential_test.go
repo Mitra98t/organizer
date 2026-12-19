@@ -5,30 +5,26 @@ package entries_test
 // be Node's. It covers notifications, mail, the history, versions and releases of the inventory, the export and
 // import of one's data and the tour.
 //
-// Node's side is in testdata/node-answers.json (blanked as compared), so the test runs without Node. While Node is in
-// the repository, NODE_GOLDEN=1 runs both servers as before, compares them live and records Node's side again
-// (internal/golden); that switch goes away with Node.
+// Node's side is in testdata/node-answers.json (blanked as compared), recorded while Node was in the repository by
+// running both servers on the same steps. Node is gone: a step whose answer changes on purpose, or a new step, changes
+// the file by hand (go/README.md, "Node's answers, recorded").
 
 import (
 	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"regexp"
 	"sort"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
 	"organizer/internal/apitest"
-	"organizer/internal/config"
 	"organizer/internal/db"
 	"organizer/internal/golden"
 	"organizer/internal/zip"
@@ -211,37 +207,6 @@ func (s *side) call(t *testing.T, as, method, path string, body any, raw []byte,
 	return a
 }
 
-// startNodeOn runs the Node server on dir: only to record the goldens (NODE_GOLDEN=1).
-func startNodeOn(t *testing.T, dir string) *side {
-	t.Helper()
-	node := golden.Node(t)
-	ln, _ := net.Listen("tcp", "127.0.0.1:0")
-	port := ln.Addr().(*net.TCPAddr).Port
-	ln.Close()
-	cmd := exec.Command(node, "--disable-warning=ExperimentalWarning", "server/index.js")
-	cmd.Dir = config.AppRoot
-	cmd.Env = append(os.Environ(), "DATA_DIR="+dir, fmt.Sprintf("PORT=%d", port), "HOST=127.0.0.1")
-	var out bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, &out
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		cmd.Process.Signal(syscall.SIGTERM)
-		cmd.Wait()
-	})
-	s := &side{name: "node", url: fmt.Sprintf("http://127.0.0.1:%d", port), dir: dir, cookies: map[string]string{}}
-	for i := 0; i < 100; i++ {
-		if res, err := http.Get(s.url + "/healthz"); err == nil {
-			res.Body.Close()
-			return s
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	t.Fatalf("node server did not start: %s", out.String())
-	return nil
-}
-
 // ref is an id saved from an earlier answer, put in a path ({name}) or a body (ref("name")).
 type ref string
 
@@ -298,37 +263,19 @@ func norm(v any) any {
 }
 
 func TestSameAnswersAsNode(t *testing.T) {
-	// sides: the Go server alone; with NODE_GOLDEN=1 the Node server first, then Go (the ids saved from the answers
-	// are those of the first side: Node's when recording, as before).
-	var sides []*side
-	if golden.Update() {
-		sides = append(sides, startNodeOn(t, filepath.Join(t.TempDir(), "node")))
-	}
 	gs := apitest.Start(t)
 	g := &side{name: "go", url: gs.URL, dir: gs.Dir, cookies: map[string]string{}}
-	sides = append(sides, g)
-	first, gi := sides[0], len(sides)-1
 	ids := map[string]float64{}
 	const today = "2026-10-27"
 
-	// check compares Go's value with Node's: the one just answered (recorded when NODE_GOLDEN=1) or the golden's.
-	stored, recorded := map[string]any{}, map[string]any{}
-	if golden.Update() {
-		defer func() { golden.WriteJSON(t, goldenFile, recorded) }()
-	} else {
-		golden.ReadJSON(t, goldenFile, &stored)
-	}
-	check := func(key string, nodeV, goV any) (nv, gv any, ok bool) {
+	// check compares Go's value with Node's, recorded under key.
+	stored := map[string]any{}
+	golden.ReadJSON(t, goldenFile, &stored)
+	check := func(key string, goV any) (nv, gv any, ok bool) {
 		t.Helper()
 		gv = norm(goV)
-		if golden.Update() {
-			if _, dup := recorded[key]; dup {
-				t.Fatalf("two comparisons named %q", key)
-			}
-			nv = norm(nodeV)
-			recorded[key] = nv
-		} else if nv, ok = stored[key]; !ok {
-			t.Errorf("%s: not in %s (NODE_GOLDEN=1 records it, while Node is in the repository)", key, goldenFile)
+		if nv, ok = stored[key]; !ok {
+			t.Errorf("%s: not in %s (a new comparison: add Node's side by hand, see go/README.md)", key, goldenFile)
 			return nil, gv, false
 		}
 		return nv, gv, reflect.DeepEqual(nv, gv)
@@ -344,11 +291,7 @@ func TestSameAnswersAsNode(t *testing.T) {
 		if st.raw != "" {
 			raw = []byte(st.raw)
 		}
-		var answers []answer
-		for _, s := range sides {
-			answers = append(answers, s.call(t, st.as, st.method, path, fill(st.body, ids), raw, st.ctype))
-		}
-		a, b := answers[0], answers[gi]
+		a := g.call(t, st.as, st.method, path, fill(st.body, ids), raw, st.ctype)
 		if m, ok := a.body.(map[string]any); ok {
 			if st.save != "" {
 				k := st.key
@@ -381,7 +324,7 @@ func TestSameAnswersAsNode(t *testing.T) {
 				}
 				if k == "docs" || k == "mailThreads" {
 					// Documents and conversations come newest first: two added in the same millisecond may come in
-					// either order (with Node live the two servers rarely hit it; against the recording it shows).
+					// either order (two servers run live rarely hit it; against the recording it shows).
 					l, _ := m[k].([]any)
 					l = append([]any{}, l...)
 					sort.SliceStable(l, func(i, j int) bool {
@@ -402,19 +345,17 @@ func TestSameAnswersAsNode(t *testing.T) {
 			return map[string]any{"status": x.status, "body": blank(pick(x.body)), "headers": x.headers}
 		}
 		// The key has the path as written in the step (ids as {names}): the same whatever ids the run gave.
-		if nv, gv, ok := check(fmt.Sprintf("step %03d %s %s %s", i, st.as, st.method, st.path), rec(a), rec(b)); !ok {
+		if nv, gv, ok := check(fmt.Sprintf("step %03d %s %s %s", i, st.as, st.method, st.path), rec(a)); !ok {
 			t.Errorf("step %d %s %s %s:\n node %s\n go   %s", i, st.as, st.method, path, js(nv), js(gv))
 		}
 	}
 
-	// The same people on both: fede (admin), anna and marco (members).
-	for _, s := range sides {
-		s.call(t, "fede", "POST", "/api/setup", map[string]any{"username": "fede", "password": "test-password"}, nil, "")
-		for _, who := range []string{"anna", "marco"} {
-			inv := s.call(t, "fede", "POST", "/api/admin/invites", nil, nil, "")
-			code := inv.body.(map[string]any)["code"]
-			s.call(t, who, "POST", "/api/register", map[string]any{"code": code, "username": who, "password": "test-password"}, nil, "")
-		}
+	// The same people as Node had: fede (admin), anna and marco (members).
+	g.call(t, "fede", "POST", "/api/setup", map[string]any{"username": "fede", "password": "test-password"}, nil, "")
+	for _, who := range []string{"anna", "marco"} {
+		inv := g.call(t, "fede", "POST", "/api/admin/invites", nil, nil, "")
+		code := inv.body.(map[string]any)["code"]
+		g.call(t, who, "POST", "/api/register", map[string]any{"code": code, "username": who, "password": "test-password"}, nil, "")
 	}
 
 	e := func(text string, extra ...any) map[string]any {
@@ -752,16 +693,16 @@ func TestSameAnswersAsNode(t *testing.T) {
 		{as: "fede", method: "GET", path: "/api/sync", only: append(sync, "trashCount", "mailTopics", "topicLinks", "mailThreads", "mailMsgs", "threadLinks", "myAddresses")},
 	}
 
-	// The ids of the people (the same on both).
+	// The ids of the people.
 	for _, who := range []string{"fede", "anna", "marco"} {
-		me := first.call(t, who, "GET", "/api/me", nil, nil, "")
+		me := g.call(t, who, "GET", "/api/me", nil, nil, "")
 		ids[who+"_id"], _ = me.body.(map[string]any)["user"].(map[string]any)["id"].(float64)
 	}
 	for i, st := range steps {
 		run(i, st)
 	}
 
-	// Rows of a database of each side, blanked (the workspace's own: wsFile).
+	// Rows of a database, blanked (the workspace's own: wsFile).
 	rows := func(s *side, file, q string) []map[string]any {
 		d := db.OpenSqlite(filepath.Join(s.dir, file))
 		defer d.Close()
@@ -783,8 +724,8 @@ func TestSameAnswersAsNode(t *testing.T) {
 		defer d.Close()
 		return d.Get("SELECT file FROM workspaces ORDER BY id LIMIT 1").Str("file")
 	}
-	// compare checks the answers of both sides to a request made by code (not a step).
-	compare := func(what string, a, b answer, only ...string) {
+	// compare checks the answer to a request made by code (not a step).
+	compare := func(what string, a answer, only ...string) {
 		t.Helper()
 		pick := func(v any) any {
 			m, ok := v.(map[string]any)
@@ -814,7 +755,7 @@ func TestSameAnswersAsNode(t *testing.T) {
 			}
 			return map[string]any{"status": x.status, "body": body}
 		}
-		if nv, gv, ok := check("answer: "+what, rec(a), rec(b)); !ok {
+		if nv, gv, ok := check("answer: "+what, rec(a)); !ok {
 			t.Errorf("%s:\n node %s\n go   %s", what, js(nv), js(gv))
 		}
 	}
@@ -839,28 +780,25 @@ func TestSameAnswersAsNode(t *testing.T) {
 	}
 
 	// Export and import (transfer.js): anna's data (with her draft in fede's conversation), taken by each server
-	// into a new workspace of hers, twice (the second time nothing is doubled). Each side imports its own export;
-	// the exports themselves must be the same.
-	var exp, imp1, imp2, after, bad [2]answer
-	for i, s := range sides {
-		var data []byte
-		exp[i], data = raw(s, "anna", "GET", "/api/export", nil, "")
-		s.call(t, "anna", "POST", "/api/workspaces", map[string]any{"name": "Elsewhere"}, nil, "")
-		imp1[i], _ = raw(s, "anna", "POST", "/api/import", data, "application/zip")
-		imp2[i], _ = raw(s, "anna", "POST", "/api/import", data, "application/zip")
-		bad[i], _ = raw(s, "anna", "POST", "/api/import", []byte("not a zip"), "application/zip")
-		after[i] = s.call(t, "anna", "GET", "/api/sync", nil, nil, "")
-	}
-	compare("export", exp[0], exp[gi])
-	compare("first import", imp1[0], imp1[gi])
-	compare("second import", imp2[0], imp2[gi])
-	compare("import of something else", bad[0], bad[gi])
-	compare("sync after the import", after[0], after[gi], append(sync, "trashCount")...)
+	// into a new workspace of hers, twice (the second time nothing is doubled). The server imports its own export, as
+	// Node imported its own; the exports themselves must be the same.
+	exp, data := raw(g, "anna", "GET", "/api/export", nil, "")
+	g.call(t, "anna", "POST", "/api/workspaces", map[string]any{"name": "Elsewhere"}, nil, "")
+	imp1, _ := raw(g, "anna", "POST", "/api/import", data, "application/zip")
+	imp2, _ := raw(g, "anna", "POST", "/api/import", data, "application/zip")
+	bad, _ := raw(g, "anna", "POST", "/api/import", []byte("not a zip"), "application/zip")
+	after := g.call(t, "anna", "GET", "/api/sync", nil, nil, "")
+	compare("export", exp)
+	compare("first import", imp1)
+	compare("second import", imp2)
+	compare("import of something else", bad)
+	compare("sync after the import", after, append(sync, "trashCount")...)
 
 	// Export and import with mail (written straight into the tables, with ids far from the steps' ones): marco's
 	// conversation, topic, message, attachment with its file, links, and texts that name them; into a new
-	// workspace of his on each side, where the tables must come out the same.
-	for _, s := range sides {
+	// workspace of his, where the tables must come out as Node's did.
+	{
+		s := g
 		d := db.OpenSqlite(filepath.Join(s.dir, wsFile(s)))
 		uid := ids["marco_id"]
 		now := "2026-10-27T10:00:00.000Z"
@@ -881,15 +819,11 @@ func TestSameAnswersAsNode(t *testing.T) {
 		d.Exec("UPDATE entries SET notes = replace(notes, '{d1}', ?) WHERE id = 9001", ids["d1"])
 		d.Close()
 	}
-	var mexp, mimp [2]answer
-	for i, s := range sides {
-		var data []byte
-		mexp[i], data = raw(s, "marco", "GET", "/api/export", nil, "")
-		s.call(t, "marco", "POST", "/api/workspaces", map[string]any{"name": "Mailbox"}, nil, "")
-		mimp[i], _ = raw(s, "marco", "POST", "/api/import", data, "application/zip")
-	}
-	compare("export with mail", mexp[0], mexp[gi])
-	compare("import with mail", mimp[0], mimp[gi])
+	mexp, mdata := raw(g, "marco", "GET", "/api/export", nil, "")
+	g.call(t, "marco", "POST", "/api/workspaces", map[string]any{"name": "Mailbox"}, nil, "")
+	mimp, _ := raw(g, "marco", "POST", "/api/import", mdata, "application/zip")
+	compare("export with mail", mexp)
+	compare("import with mail", mimp)
 	for _, q := range []string{"SELECT * FROM entries ORDER BY id", "SELECT * FROM mail_topics ORDER BY id", "SELECT * FROM mail_threads ORDER BY id",
 		"SELECT * FROM mail_messages ORDER BY id", "SELECT id, entry_id, doc_id, filename, mime, size, stored IS NOT NULL AS has_file, created_by FROM mail_attachments ORDER BY id",
 		"SELECT * FROM mail_thread_links ORDER BY thread_id, kind, target_id", "SELECT * FROM mail_topic_links ORDER BY topic_id, kind, target_id",
@@ -899,31 +833,27 @@ func TestSameAnswersAsNode(t *testing.T) {
 			defer d.Close()
 			return d.Get("SELECT file FROM workspaces WHERE name = 'Mailbox'").Str("file")
 		}
-		nv, gv, ok := check("imported with mail: "+q, rows(first, wsOf(first), q), rows(g, wsOf(g), q))
+		nv, gv, ok := check("imported with mail: "+q, rows(g, wsOf(g), q))
 		if l, _ := nv.([]any); len(l) == 0 || !ok {
 			t.Errorf("imported with mail, %s:\n node %s\n go   %s", q, js(nv), js(gv))
 		}
 	}
 
 	// The tour (tour.js) of marco, in Italian: its content, mail conversations included.
-	var start, tourSync [2]answer
-	for i, s := range sides {
-		start[i], _ = raw(s, "marco", "POST", "/api/tour/start", nil, "application/json")
-		s.call(t, "marco", "POST", fmt.Sprintf("/api/workspaces/%v/switch", start[i].body.(map[string]any)["workspace_id"]), nil, nil, "")
-		tourSync[i] = s.call(t, "marco", "GET", "/api/sync", nil, nil, "")
-	}
-	compare("tour start", start[0], start[gi])
-	compare("tour workspace", tourSync[0], tourSync[gi], "projects", "entries", "logs", "entryItems", "items", "itemLinks", "itemAliases",
+	start, _ := raw(g, "marco", "POST", "/api/tour/start", nil, "application/json")
+	g.call(t, "marco", "POST", fmt.Sprintf("/api/workspaces/%v/switch", start.body.(map[string]any)["workspace_id"]), nil, nil, "")
+	tourSync := g.call(t, "marco", "GET", "/api/sync", nil, nil, "")
+	compare("tour start", start)
+	compare("tour workspace", tourSync, "projects", "entries", "logs", "entryItems", "items", "itemLinks", "itemAliases",
 		"projectItems", "docs", "docNotes", "contacts", "shares", "users", "chatChannels", "chat", "itemVersions", "releases",
 		"mailTopics", "topicLinks", "mailThreads", "mailMsgs", "threadLinks")
 
 	// What was written: the notifications (titles in the recipient's language) and the workspace's tables.
 	same := func(what, file, q string) {
-		fa, fb := file, file
 		if file == "" {
-			fa, fb = wsFile(first), wsFile(g)
+			file = wsFile(g)
 		}
-		nv, gv, ok := check("table: "+what, rows(first, fa, q), rows(g, fb, q))
+		nv, gv, ok := check("table: "+what, rows(g, file, q))
 		if l, _ := nv.([]any); len(l) == 0 && (what == "notifications" || strings.Contains(q, "FROM entries ") || strings.Contains(q, "FROM documents ")) {
 			t.Errorf("%s: no rows on node", what)
 		}

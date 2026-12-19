@@ -1,41 +1,19 @@
 package webpage
 
-// The cleaning and the addresses against Node's own functions (server/webpage.js, the URL class): the same inputs
-// must give the same text. Node's answers are in testdata/node.json with the inputs they were given, recorded with
-// NODE_GOLDEN=1 (see internal/golden): when the cases below change, record again while Node is there.
+// The cleaning and the addresses against Node's own functions (the Node server's webpage.js, JavaScript's URL class):
+// the same inputs must give the same text. Node's answers are in testdata/node.json with the inputs they were given,
+// recorded while Node was in the repository.
 
 import (
-	"bytes"
 	"encoding/base64"
 	"encoding/json"
-	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 
-	"organizer/internal/config"
 	"organizer/internal/golden"
 )
-
-const nodeScript = `
-const input = JSON.parse(require('fs').readFileSync(0, 'utf8'));
-(async () => {
-  const w = await import(process.env.WEBPAGE_JS);
-  const abs = (u, b) => { try { return new URL(u, b ?? undefined).href; } catch { return null; } };
-  const out = {
-    urls: input.urls.map(([u, b]) => abs(u, b)),
-    clean: input.pages.map(([html, base, sheets, saved]) => w.cleanPage(html, base, { sheets: new Map(Object.entries(sheets)), savedAt: saved || null })),
-    fixCss: input.css.map(c => w.fixCss(c)),
-    absCss: input.css.map(c => w.absCss(c, 'https://s.example/css/main.css')),
-    needs: input.pages.map(([html]) => w.needsScripts(html)),
-    preview: input.pages.map(([html, base]) => w.preview(w.cleanPage(html, base, {}))),
-    decode: input.bytes.map(([b64, type]) => w.decodeHtml(Buffer.from(b64, 'base64'), type)),
-  };
-  process.stdout.write(JSON.stringify(out));
-})();
-`
 
 type nodeOut struct {
 	URLs    []*string `json:"urls"`
@@ -130,31 +108,14 @@ func TestSameAsNode(t *testing.T) {
 	pages = append(pages, pageCases...)
 	in, _ := json.Marshal(map[string]any{"urls": urls, "pages": pages, "css": cssCases, "bytes": byteCases})
 	file := filepath.Join("testdata", "node.json")
-	if golden.Update() {
-		cmd := exec.Command(golden.Node(t), "--disable-warning=ExperimentalWarning", "-e", nodeScript)
-		cmd.Dir = config.AppRoot
-		cmd.Env = append(os.Environ(), "DATA_DIR="+filepath.Join(t.TempDir(), "data"),
-			"WEBPAGE_JS="+filepath.Join(config.AppRoot, "server", "webpage.js"))
-		cmd.Stdin = bytes.NewReader(in)
-		var stderr bytes.Buffer
-		cmd.Stderr = &stderr
-		raw, err := cmd.Output()
-		if err != nil {
-			t.Fatalf("node: %v\n%s", err, stderr.String())
-		}
-		var out nodeOut
-		if err := json.Unmarshal(raw, &out); err != nil {
-			t.Fatal(err)
-		}
-		golden.WriteJSON(t, file, recorded{Input: in, Out: out})
-	}
 	var rec recorded
 	golden.ReadJSON(t, file, &rec)
 	var a, b any
 	json.Unmarshal(in, &a)
 	json.Unmarshal(rec.Input, &b)
 	if !reflect.DeepEqual(a, b) {
-		t.Fatal("the cases changed since Node's answers were recorded: NODE_GOLDEN=1 go test ./internal/webpage (needs node)")
+		t.Fatal("the cases are not those Node answered (testdata/node.json): a new case goes in both, its answer " +
+			"written by hand there (go/README.md, \"Node's answers, recorded\")")
 	}
 	want := rec.Out
 	for i, c := range urlCases {

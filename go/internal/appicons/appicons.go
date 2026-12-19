@@ -6,6 +6,11 @@
 //
 //	GET /icons/app/ID.svg · /icons/app/ID-180.png · -192.png · -512.png · -512-maskable.png
 //	GET /manifest.webmanifest?icon=ID  → the manifest with those icons
+//
+// The base icons in public/icons (the static manifest's, the first opening's, the source of the native app's
+// `cargo tauri icon`) are committed files, drawn by hand with the first version and never generated from here: the
+// Node script that could redraw them (tools/make-icons.js) went with Node. Changing them is editing icon.svg and
+// exporting the PNGs at 180, 192 and 512 with any SVG tool.
 package appicons
 
 //go:generate go run gen.go

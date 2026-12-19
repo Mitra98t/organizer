@@ -3,17 +3,15 @@ package mail
 import (
 	"bytes"
 	"encoding/json"
-	"os/exec"
 	"reflect"
-	"sync"
 	"testing"
 
 	"organizer/internal/golden"
 )
 
-// The vectors are the answers of the Node functions themselves: testdata/vectors.mjs takes them from server/ and runs
-// them; NODE_GOLDEN=1 writes testdata/vectors.json again (see internal/golden; vectors.mjs goes away with Node, the
-// JSON stays).
+// The vectors are the answers of the Node functions themselves (maildata.js bare, shortCode, matcher, cleanSubject;
+// mail.js safeNames), taken from the Node source and run on a list of inputs while Node was in the repository:
+// testdata/vectors.json. A new case is added there by hand, with the answer worked out from the rules (and reviewed).
 type vectors struct {
 	Bare         [][2]string   `json:"bare"`
 	Matcher      [][2]any      `json:"matcher"`
@@ -21,18 +19,7 @@ type vectors struct {
 	CleanSubject [][2]string   `json:"cleanSubject"`
 }
 
-var record sync.Once
-
 func load(t *testing.T) vectors {
-	if golden.Update() {
-		record.Do(func() {
-			out, err := exec.Command(golden.Node(t), "testdata/vectors.mjs").Output()
-			if err != nil {
-				t.Fatal(err)
-			}
-			golden.Write(t, "testdata/vectors.json", out)
-		})
-	}
 	data := golden.Read(t, "testdata/vectors.json")
 	var v vectors
 	if err := json.Unmarshal(data, &v); err != nil {

@@ -207,14 +207,4 @@ func TestJSParserAnswersTheVectors(t *testing.T) {
 		b.WriteString("\n")
 		os.WriteFile(vectorsFile, b.Bytes(), 0o644)
 	}
-	// While the Node suite exists its copy (test/parse-vectors.json, written by test/parse-vectors.test.js) must be
-	// this one: the two parsers are checked against the same answers. It goes away with test/.
-	if old, err := os.ReadFile(filepath.Join("..", "..", "..", "test", "parse-vectors.json")); err == nil {
-		var a, b any
-		json.Unmarshal(old, &a)
-		json.Unmarshal(data, &b)
-		if !reflect.DeepEqual(a, b) {
-			t.Error("test/parse-vectors.json differs from testdata/vectors.json: copy the new one over the old")
-		}
-	}
 }

@@ -1,16 +1,14 @@
 package auth
 
 import (
-	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
 	"organizer/internal/golden"
 )
 
-// Made by the Node server (server/auth.js hashPassword('test-password')).
+// Made by the Node server (its auth.js, hashPassword('test-password')).
 const nodeHash = "scrypt$ed6a4d612b6d325f2439fb563865a5c1$e46c7d16484d40bbf08c29339c9a8a782ba6ae85235729251e2697f8ecd9576608548a0e9451c7cb568696504de8100167ec9b9ca67791070e2f8446a5853879"
 
 func TestNodeHashVerifiesInGo(t *testing.T) {
@@ -28,8 +26,9 @@ func TestNodeHashVerifiesInGo(t *testing.T) {
 }
 
 // A hash Go made verifies in Node: testdata/node-verify.json is a hash made by Go and what Node's verifyPassword
-// answered for it, recorded with NODE_GOLDEN=1. Go verifies it the same way, and makes its hashes with the same
-// parameters (format, salt and key lengths), so what Node accepted then it accepts for any Go hash.
+// answered for it, recorded while Node was in the repository. Go verifies it the same way, and makes its hashes with
+// the same parameters (format, salt and key lengths), so what Node accepted then it accepts for any Go hash (the data
+// folder stays readable by the Node server of 0.35, should anyone go back to it).
 func TestGoHashVerifiesInGoAndNode(t *testing.T) {
 	h := HashPassword("test-password")
 	if !strings.HasPrefix(h, "scrypt$") || len(strings.Split(h, "$")[1]) != 32 || len(strings.Split(h, "$")[2]) != 128 {
@@ -44,22 +43,6 @@ func TestGoHashVerifiesInGoAndNode(t *testing.T) {
 		Wrong bool   `json:"wrong"` // Node's verifyPassword('nope-nope', hash)
 	}
 	file := filepath.Join("testdata", "node-verify.json")
-	if golden.Update() {
-		_, src, _, _ := runtime.Caller(0)
-		cmd := exec.Command(golden.Node(t), "--input-type=module", "-e",
-			`import { verifyPassword } from './server/auth.js'; console.log(await verifyPassword(process.argv[1], process.argv[2]), await verifyPassword('nope-nope', process.argv[2]))`,
-			"test-password", h)
-		cmd.Dir = filepath.Join(filepath.Dir(src), "..", "..", "..")
-		out, err := cmd.CombinedOutput()
-		if err != nil {
-			t.Fatalf("node: %v %s", err, out)
-		}
-		f := strings.Fields(string(out))
-		if len(f) != 2 {
-			t.Fatalf("node: %s", out)
-		}
-		golden.WriteJSON(t, file, verified{Hash: h, Right: f[0] == "true", Wrong: f[1] == "true"})
-	}
 	var v verified
 	golden.ReadJSON(t, file, &v)
 	if !v.Right || v.Wrong {

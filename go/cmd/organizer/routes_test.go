@@ -37,7 +37,7 @@ func TestRoutesAsInNode(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	node := map[string]string{} // "METHOD pattern" → file
+	nodeRoutes := map[string]string{} // "METHOD pattern" → file
 	var order []string
 	sc := bufio.NewScanner(f)
 	for sc.Scan() {
@@ -46,14 +46,14 @@ func TestRoutesAsInNode(t *testing.T) {
 			continue
 		}
 		p := strings.Fields(line)
-		node[p[0]+" "+p[1]] = p[2]
+		nodeRoutes[p[0]+" "+p[1]] = p[2]
 		order = append(order, p[0]+" "+p[1])
 	}
 	have := map[string]bool{}
 	for _, r := range api.Routes() {
 		k := r.Method + " " + r.Pattern
 		have[k] = true
-		if _, ok := node[k]; !ok {
+		if _, ok := nodeRoutes[k]; !ok {
 			t.Logf("only in Go: %s", k)
 		}
 	}
@@ -61,7 +61,7 @@ func TestRoutesAsInNode(t *testing.T) {
 	for _, k := range order {
 		if !have[k] {
 			missing++
-			t.Logf("to port: %s (%s)", k, node[k])
+			t.Logf("to port: %s (%s)", k, nodeRoutes[k])
 		}
 	}
 	t.Logf("%d of %d Node routes ported", len(order)-missing, len(order))

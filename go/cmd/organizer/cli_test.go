@@ -2,10 +2,8 @@ package main
 
 import (
 	"bytes"
-	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -116,8 +114,8 @@ func TestCommands(t *testing.T) {
 	}
 }
 
-// The tables are printed as Node's console.table prints them (testdata/node/console-table-N.txt, recorded with
-// NODE_GOLDEN=1).
+// The tables are printed as Node's console.table printed them (testdata/node/console-table-N.txt, recorded while
+// Node was in the repository): the maintenance commands' output did not change with the server.
 func TestConsoleTableAsNode(t *testing.T) {
 	rows := []*db.Row{
 		db.NewRow("id", int64(1), "username", "fede", "name", nil, "workspace", "Main (admin), Lab (member)"),
@@ -127,14 +125,6 @@ func TestConsoleTableAsNode(t *testing.T) {
 	}
 	for i, set := range [][]*db.Row{rows, {}} {
 		file := filepath.Join("testdata", "node", fmt.Sprintf("console-table-%d.txt", i))
-		if golden.Update() {
-			data, _ := json.Marshal(set)
-			out, err := exec.Command(golden.Node(t), "-e", "console.table(JSON.parse(process.argv[1]))", string(data)).Output()
-			if err != nil {
-				t.Fatal(err)
-			}
-			golden.Write(t, file, out)
-		}
 		want := golden.Read(t, file)
 		var got bytes.Buffer
 		consoleTable(&got, set)

@@ -5,9 +5,9 @@
 //   - errors (util.Fail) are translated when the response is sent, in the request's language;
 //   - texts generated during a request (default subjects, log lines…) use the request's language (api.Ctx.Tr);
 //   - notifications and other texts for someone else use that person's language (users.lang, see notify).
+//
+// it.json is the catalog, edited by hand (it began as the Node server's locales/it.js, merged in once).
 package i18n
-
-//go:generate go run gen.go
 
 import (
 	_ "embed"

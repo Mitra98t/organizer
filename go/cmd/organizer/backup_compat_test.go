@@ -1,41 +1,22 @@
 package main
 
-// A workspace's backup made by one server is restored by the other: Node → Go → Node. Node's backup is a fixture
-// (testdata/node/backup, recorded with NODE_GOLDEN=1); Node restoring Go's is checked only while recording, when Node
-// is there: the way back to Node means nothing once Node is gone.
+// A workspace's backup made by the Node server (0.35) is restored by the Go server, which then makes its own. Node's
+// backup is a fixture recorded while Node was in the repository (testdata/node/backup, see fixtures_test.go).
 
 import (
-	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"organizer/internal/accounts"
 	"organizer/internal/apitest"
-	"organizer/internal/db"
-	"organizer/internal/golden"
 	"organizer/internal/util"
 )
 
 func TestBackupsBetweenNodeAndGo(t *testing.T) {
-	// ---------- Node: a workspace with an entry, downloaded ----------
-	fixture, _ := nodeData(t, "backup", func(dir string) map[string]any {
-		n := startNode(t, filepath.Join(t.TempDir(), "node-a"))
-		defer n.stop()
-		_, _, cookie := n.call(t, "POST", "/api/setup", map[string]any{"username": "fede", "password": "test-password"}, nil)
-		h := map[string]string{"Cookie": cookie}
-		if st, _, _ := n.call(t, "POST", "/api/entries", map[string]any{"text": "calibrate the scale #SCH-042"}, h); st != 200 {
-			t.Fatalf("node entry: %d", st)
-		}
-		st, data := n.raw(t, "GET", "/api/admin/backup", nil, cookie)
-		if st != 200 {
-			t.Fatalf("node backup: %d", st)
-		}
-		golden.Write(t, filepath.Join(dir, "backup.bin"), data) // not .db: kept as Node gave it
-		return map[string]any{}
-	})
+	// ---------- Node: fede's workspace with the entry "calibrate the scale #SCH-042", downloaded ----------
+	fixture, _ := nodeData(t, "backup")
 	fromNode, err := os.ReadFile(filepath.Join(fixture, "backup.bin"))
 	if err != nil {
 		t.Fatal(err)
@@ -68,35 +49,5 @@ func TestBackupsBetweenNodeAndGo(t *testing.T) {
 	res.Body.Close()
 	if res.StatusCode != 200 {
 		t.Fatalf("go backup: %d %s", res.StatusCode, fromGo)
-	}
-
-	// ---------- Node: restores Go's ----------
-	if !golden.Update() {
-		return // checked while recording, with Node
-	}
-	dir := filepath.Join(t.TempDir(), "node-b")
-	n := startNode(t, dir)
-	_, _, cookie := n.call(t, "POST", "/api/setup", map[string]any{"username": "anna", "password": "test-password"}, nil)
-	st, data := n.raw(t, "POST", "/api/admin/restore", fromGo, cookie)
-	var out map[string]any
-	json.Unmarshal(data, &out)
-	n.stop()
-	// Go's schema ahead of Node's (Go's own migrations, the agents): Node refuses Go's backups as any of a newer
-	// version, the way back to Node is the data folder of before (see go/README.md, Migrations).
-	if v := version(t, filepath.Join(dir, "organizer.db")); v < db.SchemaVersion {
-		if st != 400 || !strings.Contains(string(data), "newer version") {
-			t.Fatalf("node restore of go's newer backup: %d %s", st, data)
-		}
-		return
-	}
-	if st != 200 || out["users"] != 1.0 {
-		t.Fatalf("node restore of go's backup: %d %s", st, data)
-	}
-	d := db.OpenSqlite(filepath.Join(dir, "organizer.db"))
-	defer d.Close()
-	for _, title := range []string{"written by go", "calibrate the scale #SCH-042"} {
-		if d.Get("SELECT 1 FROM entries WHERE title LIKE ?", title[:12]+"%") == nil {
-			t.Errorf("%q is not in node's workspace", title)
-		}
 	}
 }

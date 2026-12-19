@@ -8,15 +8,12 @@ import (
 	_ "image/png"
 	"io"
 	"net/http"
-	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"testing"
 
 	"organizer/internal/apitest"
 	"organizer/internal/appicons/iconsgen"
-	"organizer/internal/config"
 	"organizer/internal/golden"
 )
 
@@ -84,53 +81,30 @@ func TestIconsJSONIsTheApps(t *testing.T) {
 	}
 }
 
-// The same SVG and the same pixels as Node's server/appicons.js: testdata/node-icons.json, recorded with
-// NODE_GOLDEN=1 (see internal/golden), with the icons' descriptions it was recorded from (a changed icon asks for
-// a new recording while Node is there; once it is gone, for a look at the new picture).
+// The same SVG and the same pixels as the Node server's appicons.js drew: testdata/node-icons.json, recorded while
+// Node was in the repository, with the descriptions the icons had then. An icon whose description changed since is no
+// longer compared (there is no Node to draw it again): look at the new picture instead (/icons/app/ID-512.png).
 func TestSameAsNode(t *testing.T) {
 	ids := []string{"organizer", "organizer-light", "min-dark", "min-green", "min-dot", "min-ring", "min-tile", "t-nord", "t-synthwave", "t-latte"}
-	type drawn struct{ SVG, PNG, Mask string }
-	type recorded struct {
-		Icons json.RawMessage  `json:"icons"` // icons.json then
-		Drawn map[string]drawn `json:"drawn"`
+	var rec struct {
+		Icons []Icon `json:"icons"` // icons.json then
+		Drawn map[string]struct{ SVG, PNG, Mask string }
 	}
 	file := filepath.Join("testdata", "node-icons.json")
-	if golden.Update() {
-		script := `
-const { iconSvg, iconPng } = await import(process.env.APPICONS_JS);
-const { iconById } = await import(process.env.APPICONS_PUBLIC_JS);
-const out = {};
-for (const id of JSON.parse(process.argv[1])) {
-  const i = iconById(id);
-  out[id] = { svg: iconSvg(i), png: iconPng(i, 64).toString('base64'), mask: iconPng(i, 48, true).toString('base64') };
-}
-process.stdout.write(JSON.stringify(out));`
-		ids2, _ := json.Marshal(ids)
-		cmd := exec.Command(golden.Node(t), "--disable-warning=ExperimentalWarning", "--input-type=module", "-e", script, string(ids2))
-		cmd.Env = append(os.Environ(), "APPICONS_JS="+filepath.Join(config.AppRoot, "server", "appicons.js"),
-			"APPICONS_PUBLIC_JS="+filepath.Join(config.AppRoot, "public", "js", "appicons.js"))
-		var stderr bytes.Buffer
-		cmd.Stderr = &stderr
-		raw, err := cmd.Output()
-		if err != nil {
-			t.Fatalf("%v: %s", err, stderr.String())
-		}
-		var d map[string]drawn
-		if err := json.Unmarshal(raw, &d); err != nil {
-			t.Fatal(err)
-		}
-		golden.WriteJSON(t, file, recorded{Icons: iconsJSON, Drawn: d})
-	}
-	var rec recorded
 	golden.ReadJSON(t, file, &rec)
-	var a, b any
-	json.Unmarshal(rec.Icons, &a)
-	json.Unmarshal(iconsJSON, &b)
-	if !reflect.DeepEqual(a, b) {
-		t.Fatal("the icons changed since Node drew them: NODE_GOLDEN=1 go test ./internal/appicons (needs node)")
-	}
+	compared := 0
 	for _, id := range ids {
 		icon := ByID(id)
+		var then *Icon
+		for i := range rec.Icons {
+			if rec.Icons[i].ID == id {
+				then = &rec.Icons[i]
+			}
+		}
+		if icon == nil || then == nil || !reflect.DeepEqual(*icon, *then) {
+			t.Logf("%s: changed since Node drew it, not compared", id)
+			continue
+		}
 		r, ok := rec.Drawn[id]
 		if !ok {
 			t.Fatalf("%s: not in %s", id, file)
@@ -138,17 +112,22 @@ process.stdout.write(JSON.stringify(out));`
 		if SVG(icon) != r.SVG {
 			t.Errorf("%s svg:\n go: %s\nnode: %s", id, SVG(icon), r.SVG)
 		}
-		samePixels(t, id, PNG(icon, 64, false), r.PNG)
-		samePixels(t, id+" maskable", PNG(icon, 48, true), r.Mask)
+		nodePNG, _ := base64.StdEncoding.DecodeString(r.PNG)
+		nodeMask, _ := base64.StdEncoding.DecodeString(r.Mask)
+		samePixels(t, id, PNG(icon, 64, false), nodePNG)
+		samePixels(t, id+" maskable", PNG(icon, 48, true), nodeMask)
+		compared++
+	}
+	if compared < len(ids)/2 {
+		t.Errorf("only %d of %d icons still as Node drew them: choose others to compare", compared, len(ids))
 	}
 }
 
-// samePixels compares the decoded images (the compressed bytes differ: Go's zlib is not Node's).
-func samePixels(t *testing.T, what string, got []byte, nodeB64 string) {
+// samePixels compares the decoded images (the compressed bytes may differ: Go's zlib is not Node's).
+func samePixels(t *testing.T, what string, got, want []byte) {
 	t.Helper()
-	nb, _ := base64.StdEncoding.DecodeString(nodeB64)
 	a, _, err1 := image.Decode(bytes.NewReader(got))
-	b, _, err2 := image.Decode(bytes.NewReader(nb))
+	b, _, err2 := image.Decode(bytes.NewReader(want))
 	if err1 != nil || err2 != nil {
 		t.Fatalf("%s: %v %v", what, err1, err2)
 	}
