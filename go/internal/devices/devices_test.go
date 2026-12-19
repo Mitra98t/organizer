@@ -593,8 +593,7 @@ func TestNames(t *testing.T) {
 		"Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:133.0) Gecko/20100101 Firefox/133.0":                                      "Firefox on macOS",
 		"Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/604.1": "Safari on iOS",
 		"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36 Edg/131.0":     "Edge on Windows",
-		"organizer-cli/0.35.0": "CLI",
-		"":                     "Device",
+		"": "Device",
 	} {
 		if got := devices.NameFromAgent(ua); got != want {
 			t.Errorf("%q: %q, want %q", ua, got, want)

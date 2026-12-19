@@ -495,8 +495,6 @@ func ResetLimits() {
 func NameFromAgent(ua string) string {
 	browser := ""
 	switch {
-	case strings.Contains(ua, "organizer-cli"):
-		return "CLI"
 	case strings.Contains(ua, "Edg/"):
 		browser = "Edge"
 	case strings.Contains(ua, "Firefox/"):

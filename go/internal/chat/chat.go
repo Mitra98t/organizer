@@ -1,8 +1,8 @@
 package chat
 
-// The chat's routes (chat.js). Each channel has its own people (or belongs to everyone), see chatdata.go. The last
+// The chat's routes. Each channel has its own people (or belongs to everyone), see chatdata.go. The last
 // messages of each channel arrive with /api/sync; earlier ones are read here. Without ?channel= the first channel
-// applies (for the old CLI).
+// applies (the first one the caller reads, or writes in).
 
 import (
 	"math"
@@ -216,7 +216,7 @@ func nameTaken(w *db.WS, name string, selfID any) bool {
 }
 
 func init() {
-	// ?before=ID: earlier ones (to scroll back); ?after=ID: later ones (for whoever follows the chat, e.g. org chat -f).
+	// ?before=ID: earlier ones (to scroll back); ?after=ID: later ones (for whoever follows the chat, e.g. MCP).
 	api.Route("GET", "/api/chat", func(c *api.Ctx) any {
 		var ref any
 		if v, ok := c.Query["channel"]; ok {

@@ -76,8 +76,8 @@ func Str(v any, max ...int) string {
 	return Slice16(Trim(JSString(v)), 0, n)
 }
 
-// CanonRefs: links as they are stored, [[mail:206]], also when written with the CLI's name of the conversation
-// ([[mail:t206]]).
+// CanonRefs: links as they are stored, [[mail:206]], also when written with a t before the number ([[mail:t206]],
+// which the readers of links accept too).
 func CanonRefs(s string) string { return canonRe.ReplaceAllString(s, "[[$1:$2]]") }
 
 // WantsGzip: compressed (gzip) when the client accepts it and it is worth it. Behind the tunnel every answer

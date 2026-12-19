@@ -120,7 +120,7 @@ func init() {
 		return t
 	}, api.NoWS)
 
-	// From the CLI: username and password in exchange for a token. Same attempt limits as the login.
+	// A program signs in: username and password in exchange for a token. Same attempt limits as the login.
 	api.Route("POST", "/api/auth/token", func(c *api.Ctx) any {
 		b := c.Body()
 		u := core.CheckLogin(c.R, b)
@@ -129,7 +129,7 @@ func init() {
 		dev := devices.ForLogin(c, u.Int("id"))
 		name := b.Str("name", 60)
 		if name == "" {
-			name = "cli"
+			name = "script"
 		}
 		t := accounts.CreateAPITokenOn(u.Int("id"), name, 0, dev)
 		access.Log(c.R, "login", access.Who{UserID: u.Int("id"), Username: b.Get("username")})
@@ -137,8 +137,7 @@ func init() {
 		return t.Clone().Set("user", accounts.GetAccount(u.Get("id")))
 	}, api.AuthNone)
 
-	// The token in use names itself: the CLI signed in with a token made in the app ("cli") writes the computer's
-	// name.
+	// The token in use names itself (a program gives it the computer's name).
 	api.Route("PATCH", "/api/tokens/current", func(c *api.Ctx) any {
 		if c.User.APIToken == 0 {
 			util.Fail(400, "Only with a token")
