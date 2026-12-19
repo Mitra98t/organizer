@@ -156,22 +156,19 @@ code, .mono { font-family: var(--mono); font-size: 0.92em; }
 .status.wait { background: var(--today); }
 .status.off { background: var(--danger); }
 .status.busy { position: relative; }
-/* A bot answering: a ring turning around the dot (still, and fainter, with reduced motion). */
+/* An agent working: a ring turning around the dot (still, and fainter, with reduced motion). */
 .status.busy::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid transparent; border-top-color: var(--accent); border-right-color: var(--accent); animation: ring-spin 0.9s linear infinite; pointer-events: none; }
 @keyframes ring-spin { to { transform: rotate(360deg); } }
-/* A bot waiting for an approval this person may give: amber dot, steady outer ring. */
+/* Something waiting for this person's answer (an agent's approval, a link): amber dot, steady outer ring. */
 .status.ask { position: relative; cursor: pointer; background: var(--today); }
 .status.ask:not(.busy)::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid var(--today); pointer-events: none; }
 .status.ask.busy::after { border-top-color: var(--today); border-right-color: var(--today); }
 .status.busy { cursor: pointer; }
-/* What a bot is doing (click on the dot): its steps, the commands in monospace. */
+/* The agents' panel (click on the dot); .bot-steps: the steps of a task's run (agenttasks.js). */
 .popmenu:has(.bot-panel) { width: min(420px, calc(100vw - 16px)); max-width: none; }
 .bot-steps { margin: 2px 0 4px; padding: 0 8px 0 28px; font-size: 13px; display: flex; flex-direction: column; gap: 6px; }
 .bot-steps li { overflow-wrap: anywhere; }
 .bot-steps li span { color: var(--muted); }
-.bot-steps li span + code { display: block; margin-top: 2px; }
-.bot-steps code { font-family: var(--mono); font-size: 12px; color: var(--code-ink); background: var(--code-bg); border-radius: 4px; padding: 1px 4px; white-space: pre-wrap; }
-.bot-steps li.st-error { color: var(--danger); }
 @media (prefers-reduced-motion: reduce) { .status.busy::after { animation: none; border-color: var(--accent); opacity: 0.5; } }
 
 .quick { padding: 0 16px 8px; position: sticky; top: calc(var(--top-h, calc(56px + env(safe-area-inset-top))) - 1px); z-index: 19; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
@@ -291,7 +288,7 @@ code, .mono { font-family: var(--mono); font-size: 0.92em; }
 .chip.on { background: var(--accent-soft); border-color: var(--accent); color: var(--text); }
 .chip.warn { border-color: var(--today); color: var(--text); }
 :is(button, a).chip:not(.on):hover { border-color: var(--muted); }
-/* Accounts used by a program (bots): a small mark next to the name, everywhere it appears. */
+/* Agents' accounts: a small mark next to the name, everywhere it appears (core.js botTag). */
 .bot-tag { display: inline-block; margin-left: 5px; padding: 0 5px; border: 1px solid var(--line); border-radius: 4px; font-size: 10px; font-weight: 600; line-height: 15px; letter-spacing: 0.04em; text-transform: lowercase; color: var(--muted); vertical-align: 1px; }
 .chip .n { font-size: 11px; opacity: 0.7; }
 .chips { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -537,7 +534,6 @@ a.ext { color: var(--accent); text-decoration: underline; text-decoration-color:
 
 /* ---------- settings ---------- */
 .user-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; flex-wrap: wrap; }
-.bot-dir { flex: 1; min-width: 220px; font-size: 13px; }
 .invites { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 10px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .invite { display: flex; align-items: center; gap: 10px; width: 100%; }
 .invite code { font-size: 14px; letter-spacing: 0.08em; }
@@ -1508,11 +1504,7 @@ html, body { overflow-x: clip; }
 @media (max-width: 899px) { .bubbles .msg-b { max-width: 88%; } }
 /* The box to write: the text grows up to 40% of the screen, the send button lights up when there is something. */
 .chat-bar { padding: 8px 12px 12px; border-top: 1px solid var(--line); }
-/* Bots at work in the channel and what they ask (chat.js botLive, botAsks); the same cards in the dot's panel. */
-.chat-bots:empty { display: none; }
-.chat-bots { display: flex; flex-direction: column; gap: 8px; padding: 8px 12px 0; }
-.bot-live { display: flex; align-items: center; gap: 8px; font-size: 13px; min-height: 28px; }
-.bot-live .btn { margin-left: auto; }
+/* An agent at work (the dot's panel), and what agents ask (myagents.js agentAsks, consentAsks: the dot's panel, the bell, #/agenti). */
 .bot-live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: bot-pulse 1.2s ease-in-out infinite; flex: none; }
 @keyframes bot-pulse { 50% { opacity: 0.3; } }
 @media (prefers-reduced-motion: reduce) { .bot-live-dot { animation: none; } }
@@ -1523,8 +1515,6 @@ html, body { overflow-x: clip; }
 .bot-ask-what { font-family: var(--mono); font-size: 12px; color: var(--code-ink); background: var(--code-bg); border-radius: 6px; padding: 6px 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .bot-ask-b { display: flex; gap: 6px; flex-wrap: wrap; }
 .bot-panel .bot-ask { margin: 4px 8px; }
-.bot-panel .bot-live { padding: 0 8px 4px; }
-.bot-steps li.st-ask { color: var(--today); }
 .chat-box { display: flex; align-items: stretch; padding-left: 6px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); overflow: hidden; }
 .chat-box:focus-within { border-color: var(--accent); }
 /* One line is 20px + 2×12px = 44px in every browser; the field grows with the text up to 40% of the screen. */
@@ -1985,31 +1975,12 @@ dialog.pal::backdrop { background: rgb(0 0 0 / 40%); }
 :root[data-glow] .nav.on .ic, :root[data-glow] .tab.on .ic { filter: drop-shadow(0 0 5px var(--accent)); }
 :root[data-glow] .seg button.on, :root[data-glow] .fchip.on { box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 40%, transparent); }
 
-/* Settings → Agents: one card per bot, a row per setting (label on the left, on a phone above). */
-.agent-name { width: min(260px, 100%); }
-.agent-cmd { width: min(340px, 100%); }
-.agent-access { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; flex: 1 1 100%; font-size: 13px; }
-.agent-access .icon-btn { width: 26px; height: 26px; }
-.agent-access-ed { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); flex: 1 1 100%; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: var(--radius); }
-.agent-access-ed > .btn { display: inline-flex; }
-.agent-prompt { flex: 1 1 100%; width: 100%; font-size: 14px; }
-.agent-row { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); align-items: start; }
-.set-card > .agent-row:first-of-type { border-top: 0; }
-.agent-l { padding-top: 5px; font-size: 13px; color: var(--muted); }
-.agent-v { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
-.agent-dir { display: flex; align-items: center; gap: 8px; width: 100%; }
-.agent-dir input { flex: 1; min-width: 0; }
+/* Agents' settings (myagents.js): chips with a field to add one, numbers with their unit. */
 .agent-add { width: min(100%, 320px); }
-/* Fields as in the other forms; the one next to the chips as tall as them. */
-.agent-v input:not([type="checkbox"]):not(.mono) { font-size: 14px; }
-.agent-chips .agent-add { height: var(--ctl-sm); font-size: 13px; }
-.agent-default { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
 .agent-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; }
-.chip-x { padding: 0 0 0 6px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 15px; line-height: 1; cursor: pointer; }
-.chip-x:hover { color: var(--danger); }
+.agent-chips .agent-add { height: var(--ctl-sm); font-size: 13px; }
 .agent-num { display: flex; align-items: center; gap: 8px; width: 100%; }
 .agent-num input { width: 84px; flex: none; }
-@media (max-width: 600px) { .agent-row { grid-template-columns: minmax(0, 1fr); gap: 4px; } }
 
 /* ---------- inventory history, versions and releases (0.34) ---------- */
 .vtag { display: inline-flex; align-items: center; gap: 3px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-family: var(--mono); font-size: 12px; font-weight: 600; white-space: nowrap; }
@@ -2145,7 +2116,7 @@ details.st-block summary { cursor: pointer; font-size: 13px; }
 .act-who { font-size: 13px; color: var(--muted); }
 .act-row .hist-ch { flex: 1 1 260px; }
 
-/* Agents: the bots on the left, the chosen one on the right in tabs. */
+/* Agents: one's agents on the left, the chosen one on the right in tabs. */
 .agents-grid { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 24px; align-items: start; }
 .agents-list { position: sticky; top: calc(var(--top-h, 56px) + 12px); display: flex; flex-direction: column; gap: 8px; }
 .agents-list .toolbar { margin: 0 0 4px; }
@@ -2177,22 +2148,6 @@ details.st-block summary { cursor: pointer; font-size: 13px; }
 .agent-tabs { display: flex; flex-wrap: wrap; margin-bottom: 6px; }
 .agent-tabs button { padding: 7px 14px; gap: 6px; align-items: center; }
 .agent-tabs .count { font-size: 12px; opacity: 0.75; }
-.agent-pane > .agent-row:first-child { border-top: 0; }
-.task-list { display: flex; flex-direction: column; gap: 8px; }
-.task { display: flex; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
-.task.off { opacity: 0.65; }
-.task-main { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
-.task-t { display: flex; align-items: center; gap: 8px; font-size: 15px; }
-.task-when { display: flex; align-items: center; gap: 5px; font-size: 13px; color: var(--accent); }
-.task-when .ic { width: 14px; height: 14px; }
-.task-p { margin: 2px 0; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.task-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; }
-.task-meta span { display: inline-flex; align-items: center; gap: 3px; }
-.task-meta .ic { width: 12px; height: 12px; }
-.task-meta .err { color: var(--danger); }
-.task-a { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
-.task-a .check-row { margin: 0; font-size: 13px; }
-.task-a > div { display: flex; }
 .task-ed { display: flex; flex-direction: column; gap: 10px; padding: 14px; margin-bottom: 8px; border: 1px solid var(--accent); border-radius: var(--radius); background: color-mix(in srgb, var(--accent) 4%, var(--panel)); }
 .task-ed .f > textarea { font-size: 14px; color: var(--text); }
 .task-ed > p.muted { margin: -4px 0 0; font-size: 12px; }
@@ -2211,14 +2166,12 @@ details.st-block summary { cursor: pointer; font-size: 13px; }
   .agents-grid.has-bot .agents-list { display: none; }
   .agents-grid:not(.has-bot) .agent-detail { display: none; }
   .agent-back { display: inline-flex; }
-  .task { flex-direction: column; }
-  .task-a { flex-direction: row; flex-wrap: wrap; align-items: center; }
   .rel-plan-r { flex-wrap: wrap; }
   .rel-plan-r select { max-width: 100%; flex: 1 1 100%; }
   .rel-node { margin-left: calc(var(--d, 0) * 12px); }
 }
 
-/* Chat: the private chats under the channels, apart (a line above), each with the other's initial or the bot's mark. */
+/* Chat: the private chats under the channels, apart (a line above), each with the other's initial or the agent's mark. */
 .chans-h.priv { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
 .dm-av { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; background: hsl(var(--h, 210) 55% 52% / 0.18); color: hsl(var(--h, 210) 55% var(--tag-l, 40%)); font-size: 11px; font-weight: 700; }
 .dm-av .ic { width: 13px; height: 13px; }

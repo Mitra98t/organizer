@@ -151,7 +151,7 @@ export default {
 
   // private chats
   Private: 'Private',
-  'Your bot {name}: it writes to you here': 'Il tuo bot {name}: ti scrive qui',
+  'Your agent {name}: it writes to you here': 'Il tuo agente {name}: ti scrive qui',
   'No messages with {name} yet.': 'Ancora nessun messaggio con {name}.',
   'private: only the two of you': 'privata: solo voi due',
 };
