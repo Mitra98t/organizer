@@ -544,7 +544,8 @@ function connectPane(D, a) {
   const url = server?.url || mcpUrl();
   const placeholder = '<TOKEN>';
   const token = fresh || placeholder;
-  const fill = t => t.replace(/<TOKEN>|<token>|\{\{?token\}?\}/g, token);
+  // The server's snippets read the token from $ORGANIZER_TOKEN: here it goes in as it is, or <TOKEN> to replace by hand.
+  const fill = t => t.replace(/<TOKEN>|<token>|\{\{?token\}?\}|\$\{?ORGANIZER_TOKEN\}?/g, token);
   const snippets = server ? Object.fromEntries(Object.entries(server.list).map(([k, v]) => [k, fill(v)])) : localSnippets(url, token);
   const text = snippets[client] || localSnippets(url, token)[client];
   // One token per place it runs from ("Claude Code on lab-pc", the app's runner…): a new one leaves the others working.
