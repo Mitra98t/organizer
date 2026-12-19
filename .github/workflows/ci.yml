@@ -1,5 +1,6 @@
-# The checks of every push and pull request: the Go server (vet and its tests), the server's contract (test/, the
-# JS tests) against the Node server and against the Go binary, and the native app (clippy and its unit tests).
+# The checks of every push and pull request: the Go server (vet and its tests: the modules', the HTTP contract in
+# go/contract against the real binary, the app's JavaScript in goja; no Node, see go/README.md, Tests) and the native
+# app (clippy and its unit tests).
 name: CI
 
 on:
@@ -27,43 +28,12 @@ jobs:
         with:
           go-version-file: go/go.mod
           cache-dependency-path: go/go.sum
-      # Some Go tests compare with the Node server.
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22
       - name: go vet
         working-directory: go
         run: go vet ./...
       - name: go test
         working-directory: go
         run: go test ./...
-
-  contract:
-    name: Contract (${{ matrix.server }})
-    runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix:
-        server: [node, go]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        if: matrix.server == 'go'
-        with:
-          go-version-file: go/go.mod
-          cache-dependency-path: go/go.sum
-      - name: Go server binary
-        if: matrix.server == 'go'
-        working-directory: go
-        run: go build -trimpath -o bin/organizer ./cmd/organizer
-      # The same tests, the Node server or the Go binary behind them (test/README.md).
-      - name: node --test
-        run: |
-          if [ "${{ matrix.server }}" = go ]; then export ORGANIZER_SERVER_BIN=go/bin/organizer; fi
-          node --test
 
   app:
     name: Native app

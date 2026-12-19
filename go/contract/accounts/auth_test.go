@@ -103,7 +103,12 @@ func TestAuth(t *testing.T) {
 	})
 
 	t.Run("info and changelog: without a session, and the What's new page", func(t *testing.T) {
-		Equal(t, srv.JSON(t, "GET", "/info", nil, NoCookie).Body, map[string]any{"app": "organizer", "version": Version(t), "api": 1})
+		info := srv.JSON(t, "GET", "/info", nil, NoCookie).Obj()
+		// minApp: the oldest native app this server works with (semver; the app asks to be updated below it).
+		min, _ := info["minApp"].(string)
+		Match(t, min, `^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$`, "minApp")
+		delete(info, "minApp")
+		Equal(t, info, map[string]any{"app": "organizer", "version": Version(t), "api": 1})
 		r := srv.JSON(t, "GET", "/changelog", nil)
 		Equal(t, r.Status, 200)
 		Match(t, r.Header.Get("Content-Type"), `^text/markdown`, "content-type")
