@@ -1,6 +1,6 @@
 import {
   h, icon, S, ui, RS, api, act, render, richText, mdText, dueInfo, dayDiff, fmtDay, fmtLongDay, fmtTime, fmtSize,
-  userName, botTag, toast, save, patchEntry, addEntry, isMine, localDay, autosize, stop, copy, hue, trashIt, contactNames, shareBox, sharedWithOf,
+  userName, botTag, ownedByMe, toast, save, patchEntry, addEntry, isMine, localDay, autosize, stop, copy, hue, trashIt, contactNames, shareBox, sharedWithOf,
   popButton, popItem, popSep,
   updatePending, removePending,
   descendants, ancestors, catStyle, itemAttrs, docFileUrl, projectsOf, DOC_KINDS, kindLabel, projHue, catHue, huePicker,
@@ -334,9 +334,9 @@ function entryEditor(e) {
   const log = h('div.log',
       logs.map(l => h('div.log-l', { class: l.system ? 'sys' : null },
         h('span.log-t', fmtTime(l.created_at)),
-        D.users.length > 1 && h('span.log-u', userName(l.user_id)),
+        D.users.length > 1 && h('span.log-u', userName(l.user_id), botTag(l.user_id)),
         h('span.log-x', richText(l.text)),
-        (l.user_id === me.id || me.is_admin) && h('button.icon-btn.sm', { title: tr('Delete'), onclick: () => act(() => api('DELETE', `/logs/${l.id}`)) }, icon('x')))),
+        (ownedByMe(l.user_id) || me.is_admin) && h('button.icon-btn.sm', { title: tr('Delete'), onclick: () => act(() => api('DELETE', `/logs/${l.id}`)) }, icon('x')))),
       h('input.log-in', {
         placeholder: tr('Update: what did you find out? (also !date +user #CODE)'), 'data-fk': `log-${e.id}`,
         'data-ac': e.kind, 'data-ac-only': '!#+', 'data-ac-entry': e.id, autocomplete: 'off',
@@ -838,7 +838,7 @@ export function viewProject(id) {
       h('label.f', h('span', tr('Inside')), selectOf(p.parent_id ? String(p.parent_id) : '', parentOptions, v => patch({ parent_id: v ? +v : null }))),
       shareBox('project', p),
       h('span.grow'),
-      (p.created_by === me.id || me.is_admin) && h('button.btn.sm.danger', {
+      (ownedByMe(p.created_by) || me.is_admin) && h('button.btn.sm.danger', {
         onclick: async () => {
           if (!await askConfirm(tr('Move @{tag} to the trash? Its entries stay visible, without a project.', { tag: p.tag }), { ok: tr('Move to the trash'), danger: true })) return;
           trashIt('project', `/projects/${p.id}`, `@${p.tag}`).then(ok => { if (ok) location.hash = '#/progetti'; });

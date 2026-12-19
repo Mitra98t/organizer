@@ -29,6 +29,14 @@ Limits: an agent can never do more than its owner could (every check is `allowed
 becomes admin, never manages accounts, tokens, other agents' policies, links or workspace settings, and cannot create
 agents.
 
+What the owner sees of their agents: everything an agent **owns** is its owner's too — entries (todos, notes, mails),
+projects, contacts, notes on documents, its mail conversations and topics (a new mail it writes lives in a
+conversation of its own). The owner sees them in `/api/sync` and in link chips, and has the rights of their owner:
+changes, deletes, shares, deletes for good from the trash, sends its drafts. Not what someone else shared with the
+agent or assigned to it, nor its private chats with others: those are the other person's too. Admins get nothing
+more; the agent's own view does not change; after the agent is deleted its things stay, and stay its owner's. One
+rule in `vis` (`Mine` in SQL, `Owns` in Go: the owner column is the viewer or one of the viewer's agents).
+
 ### Policy: what an agent may do (whitelist)
 
 Stored as JSON on the agent (`users.agent_conf`, new shape). Everything not granted is denied.

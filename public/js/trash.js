@@ -1,5 +1,5 @@
 // Trash: deleted items, restorable for a few weeks before they are deleted for good.
-import { h, icon, S, ui, api, act, render, fmtTime, userName, richText, askConfirm } from './core.js';
+import { h, icon, S, ui, api, act, render, fmtTime, userName, richText, askConfirm, ownedByMe } from './core.js';
 import { tr, trn } from './i18n.js';
 
 const KINDS = { todo: 'todo', mail: 'mail', note: 'nota' };
@@ -21,7 +21,7 @@ export function viewTrash() {
   const T = ui.trash;
   if (T.loading && !T.entries) return h('div.empty', tr('Loading…'));
   const me = S.data.me;
-  const canPurge = el => me.is_admin || el.created_by === me.id || el.deleted_by === me.id;
+  const canPurge = el => me.is_admin || ownedByMe(el.created_by) || el.deleted_by === me.id;
 
   const row = (type, el, label, sub) => h('div.trash-row',
     h('div.trash-main',

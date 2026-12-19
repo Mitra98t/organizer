@@ -2,7 +2,7 @@
 // contacts (autocomplete with @ # + and "[["). Each channel has its own people (or belongs to everyone); whoever
 // manages channels (admin or "channels" permission) creates them, renames them, picks who reads and who writes.
 // The last 100 messages of each channel arrive with /api/sync, earlier ones on request.
-import { h, icon, S, ui, api, act, render, userName, botTag, chatText, fmtTime, fmtLongDay, localDay, can, save, load, askConfirm, hue, autosize, toast, notice } from './core.js';
+import { h, icon, S, ui, api, act, render, userName, botTag, ownedByMe, chatText, fmtTime, fmtLongDay, localDay, can, save, load, askConfirm, hue, autosize, toast, notice } from './core.js';
 import { tr, trn } from './i18n.js';
 
 const GROUP_MS = 5 * 60e3; // close messages from the same person: a single header
@@ -133,7 +133,7 @@ function editBox(m) {
 function message(m, D, head, canWrite) {
   const mine = m.user_id === D.me.id;
   const editing = ui.chatEdit === m.id;
-  const canDelete = mine || D.me.is_admin || D.canManageChannels;
+  const canDelete = ownedByMe(m.user_id) || D.me.is_admin || D.canManageChannels; // my agent's messages too
   const time = fmtTime(m.created_at).split(' ').pop();
   const bubbles = ui.chatStyle === 'bubbles'; // the time sits in the bubble's corner instead of the header
   return h('div.msg', { class: [mine && 'mine', head && 'first'].filter(Boolean).join(' ') || null, 'data-id': m.id },
