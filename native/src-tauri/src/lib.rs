@@ -165,7 +165,11 @@ fn grant(app: &AppHandle, origin: &str) -> Result<(), String> {
         .permission("allow-update-check")
         .permission("allow-update-install")
         .permission("allow-update-later")
-        .permission("allow-update-channel");
+        .permission("allow-update-channel")
+        // The notification plugin puts its own window.Notification into every page and asks this at once: without
+        // it every page logged a refusal, and Notification.permission never said what the system allows (Android:
+        // turned off in the system settings, shown in Settings → Notifications). Read only.
+        .permission("notification:allow-is-permission-granted");
     app.add_capability(cap).map_err(|e| e.to_string())?;
     granted.insert(origin.to_string());
     Ok(())
@@ -231,6 +235,11 @@ fn main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     let a = app.clone();
     let builder = WebviewWindowBuilder::new(app, MAIN, WebviewUrl::App("index.html".into()))
         .on_navigation(move |u| allowed(&a, u))
+        // macOS 14+ (WebKit's inactiveSchedulingPolicy): a page whose window is hidden (closed, on macOS) or covered
+        // is suspended a few seconds later by default: no live events, so no notifications, until the window shows
+        // again. Throttled it keeps running, slower. Elsewhere nothing changes (WebView2, WebKitGTK and Android's
+        // WebView do not suspend it this way).
+        .background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Throttle)
         // The app's own notice on a server whose UI does not use the app (notice.js).
         .initialization_script(include_str!("notice.js"));
     // Debug builds only: a script of the tester's, run in every page of the window (ORGANIZER_TEST_SCRIPT=file.js),
@@ -371,7 +380,24 @@ async fn connect(app: AppHandle, url: String, force: bool) -> Result<(), Problem
         list.save(&sh.file).map_err(fail)?;
     }
     grant(&app, &servers::origin(&base)).map_err(fail)?;
-    w.navigate(base).map_err(|e| fail(e.to_string()))
+    w.navigate(base).map_err(|e| fail(e.to_string()))?;
+    #[cfg(target_os = "android")]
+    ask_notifications(&app);
+    Ok(())
+}
+
+/// Android 13+: an app that targets them must ask for the notifications itself (POST_NOTIFICATIONS), otherwise the
+/// system drops them without a word. Asked once, while the app is in front (connecting); after a no the person
+/// turns them on in the system settings (Settings → Notifications says so).
+#[cfg(target_os = "android")]
+fn ask_notifications(app: &AppHandle) {
+    use tauri::plugin::PermissionState;
+    let a = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        if matches!(a.notification().permission_state(), Ok(PermissionState::Prompt)) {
+            let _ = a.notification().request_permission();
+        }
+    });
 }
 
 /// The webview's cookies of the server (desktop: the webview's own store).
